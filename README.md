@@ -55,14 +55,21 @@ pip install -r requirements.txt
 python -m redbot
 ```
 
-Or with Docker:
+Or with Docker (recommended on a server, works on any Linux machine incl. Raspberry Pi):
 
 ```bash
-docker build -t redbot .
-docker run -d --name redbot --restart unless-stopped --env-file .env -v redbot-data:/data redbot
+git clone https://github.com/Celevius/RedBot.git && cd RedBot
+cp .env.example .env        # put the bot token into .env
+docker compose up -d --build
+docker compose logs -f      # should say "Logged in as ..."
 ```
 
-The bot has to run 24/7 somewhere: a small VPS, a Raspberry Pi or any Docker host works fine.
+Updating later: `git pull && docker compose up -d --build`. Data lives in the `redbot-data` volume and survives updates.
+
+Without Docker, run `python -m redbot` as a service (e.g. systemd) so it restarts after a reboot.
+
+The bot has to run 24/7. It needs very little: about 100 MB RAM, no open ports (it only connects out to Discord,
+Steam and the Discord CDN), and no database server.
 
 ### 3. Set up the board
 

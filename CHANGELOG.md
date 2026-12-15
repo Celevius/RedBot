@@ -21,4 +21,4 @@ First release: the "now playing" board.
   member's activity. Admins can set any icon with `/board game-icon`.
 - Short names and aliases ("LoL", "CS2") are mapped to the official name, so typed and detected entries share a card.
 - Admin commands: `/board channel`, `/board refresh`, `/board game-icon`.
-- SQLite storage, Dockerfile and tests.
+- SQLite storage, Dockerfile, docker-compose.yml and tests.
