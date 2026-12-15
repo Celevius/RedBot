@@ -22,3 +22,4 @@ First release: the "now playing" board.
 - Short names and aliases ("LoL", "CS2") are mapped to the official name, so typed and detected entries share a card.
 - Admin commands: `/board channel`, `/board refresh`, `/board game-icon`.
 - SQLite storage, Dockerfile, docker-compose.yml and tests.
+- GitHub Actions: tests on every PR, and automatic tag + GitHub release from this changelog when a new version lands on `main`.

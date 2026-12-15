@@ -117,5 +117,13 @@ and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (S
 
 ### Releases
 
-Every release gets an entry in [CHANGELOG.md](CHANGELOG.md), the version in `pyproject.toml` and
-`redbot/__init__.py`, and a git tag `vX.Y.Z` on the merged commit.
+Releases are automatic. To ship a new version:
+
+1. Bump the version in `pyproject.toml` and `redbot/__init__.py` (e.g. `0.2.0`).
+2. Add a `## [0.2.0] - YYYY-MM-DD` section to [CHANGELOG.md](CHANGELOG.md).
+3. Merge to `main`.
+
+The **Release** workflow then creates the tag `v0.2.0` and a GitHub release with that changelog section as
+release notes. If the version already has a tag, nothing happens, so merges without a version bump are fine.
+The **Tests** workflow runs `pytest` on every PR and checks that the version and changelog agree
+(`python scripts/release_info.py check`).
