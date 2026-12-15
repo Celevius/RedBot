@@ -9,7 +9,7 @@ Current version: **0.1.0** (see [CHANGELOG.md](CHANGELOG.md)).
 
 A **board channel** shows one card per game that is being played on the server:
 
-- the game's icon (and a link to its Steam page if it has one),
+- the game's icon (and a link to its Steam page if it has one), from Steam or Discord's own game list,
 - everyone playing it, and since when,
 - who is **looking for players** (listed first, card turns orange), with their note, e.g. "ranked, need 2 more".
 
@@ -84,8 +84,16 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 
 ## Good to know
 
-- **Icons** come from the Steam store. Games that aren't on Steam (e.g. Valorant, League of Legends) use the
-  artwork Discord shows for the activity if there is one; otherwise an admin can set one with `/board game-icon`.
+- **Icons** are looked up in this order, none of them needs an API key:
+  1. an icon an admin set with `/board game-icon`,
+  2. Discord's own list of games it can detect (covers Riot, Battle.net, Epic, EA, Ubisoft, Xbox PC and Steam games;
+     it also maps short names like "LoL" or "CS2" to the official name so everyone lands on the same card),
+  3. the Steam store (also adds a link to the store page),
+  4. the artwork shown in the member's Discord activity.
+
+  Console and mobile games are often in none of these; an admin can set their icon once with `/board game-icon`.
+  Discord's game list is not an officially documented API. If Discord changes it, the bot keeps working and just
+  falls back to Steam.
 - **Automatic detection** only sees what members share publicly in their Discord status. If someone hides their
   activity in Discord, or uses `/auto-detect enabled:False`, they're not added automatically.
 - New games are added at the bottom of the board channel; existing cards are edited in place.

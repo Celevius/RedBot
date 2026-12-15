@@ -1,15 +1,27 @@
-"""Game name normalisation and icon lookup (Steam store search, no API key needed)."""
+"""Game name normalisation and icon lookup.
+
+Icon sources, none of them need an API key:
+1. Discord's own list of games it can detect (covers Riot, Battle.net, Epic, EA, Xbox PC, Steam ...).
+2. The Steam store search (adds a store link and a fallback picture).
+"""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+import time
 import unicodedata
 from dataclasses import dataclass
 
 import aiohttp
 
 log = logging.getLogger(__name__)
+
+DISCORD_DETECTABLE_URL = "https://discord.com/api/v10/applications/detectable"
+DISCORD_APP_RPC_URL = "https://discord.com/api/v10/applications/{app_id}/rpc"
+DISCORD_APP_ICON_URL = "https://cdn.discordapp.com/app-icons/{app_id}/{icon}.png?size=256"
+CATALOG_MAX_AGE = 24 * 3600
 
 STEAM_SEARCH_URL = "https://store.steampowered.com/api/storesearch/"
 STEAM_HEADER_URL = "https://cdn.akamai.steamstatic.com/steam/apps/{appid}/header.jpg"
@@ -36,7 +48,7 @@ class GameInfo:
 
 
 def pick_steam_match(query: str, items: list[dict]) -> dict | None:
-    """Prefer an exact (normalised) name match, otherwise the first app result."""
+    """Only accept an exact (normalised) name match."""
     apps = [i for i in items if i.get("type", "app") == "app" and "id" in i]
     if not apps:
         return None
@@ -44,11 +56,7 @@ def pick_steam_match(query: str, items: list[dict]) -> dict | None:
     for item in apps:
         if game_key(item.get("name", "")) == key:
             return item
-    # Loose fallback: the query must at least be contained in the result name,
-    # otherwise "Minecraft" could end up showing some random DLC.
-    for item in apps:
-        if key and key in game_key(item.get("name", "")):
-            return item
+    # No loose matching: "Minecraft" (not on Steam) must not show "Minecraft Dungeons".
     return None
 
 
@@ -71,3 +79,70 @@ async def lookup_steam(session: aiohttp.ClientSession, name: str) -> GameInfo | 
         icon_url=STEAM_HEADER_URL.format(appid=appid),
         store_url=STEAM_STORE_URL.format(appid=appid),
     )
+
+
+def discord_icon_url(app: dict) -> str | None:
+    if app.get("id") and app.get("icon"):
+        return DISCORD_APP_ICON_URL.format(app_id=app["id"], icon=app["icon"])
+    return None
+
+
+async def lookup_discord_app(session: aiohttp.ClientSession, app_id: int | str) -> GameInfo | None:
+    """Exact lookup for an activity that carries Discord's application id."""
+    try:
+        async with session.get(DISCORD_APP_RPC_URL.format(app_id=app_id),
+                               timeout=aiohttp.ClientTimeout(total=8)) as resp:
+            if resp.status != 200:
+                return None
+            app = await resp.json(content_type=None)
+    except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+        log.warning("Discord app lookup for %s failed: %s", app_id, exc)
+        return None
+    if not app.get("name"):
+        return None
+    return GameInfo(name=clean_name(app["name"]), icon_url=discord_icon_url(app))
+
+
+class DiscordCatalog:
+    """Discord's list of detectable games, indexed by normalised name and aliases. Refreshed daily."""
+
+    def __init__(self) -> None:
+        self._by_key: dict[str, dict] = {}
+        self._loaded_at = 0.0
+        self._lock = asyncio.Lock()
+
+    def load(self, apps: list[dict]) -> None:
+        index: dict[str, dict] = {}
+        for app in apps:
+            name = app.get("name")
+            if not name:
+                continue
+            for alias in [name, *(app.get("aliases") or [])]:
+                key = game_key(alias)
+                # Keep the first entry, but prefer one that has an icon.
+                if key and (key not in index or (not index[key].get("icon") and app.get("icon"))):
+                    index[key] = app
+        self._by_key = index
+        self._loaded_at = time.time()
+
+    async def ensure_loaded(self, session: aiohttp.ClientSession) -> None:
+        if time.time() - self._loaded_at < CATALOG_MAX_AGE:
+            return
+        async with self._lock:
+            if time.time() - self._loaded_at < CATALOG_MAX_AGE:
+                return
+            try:
+                async with session.get(DISCORD_DETECTABLE_URL, timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                    resp.raise_for_status()
+                    apps = await resp.json(content_type=None)
+                self.load(apps)
+                log.info("Loaded %d detectable games from Discord", len(self._by_key))
+            except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+                log.warning("Could not load Discord's game list: %s", exc)
+                self._loaded_at = time.time() - CATALOG_MAX_AGE + 600  # retry in 10 minutes
+
+    def find(self, name: str) -> GameInfo | None:
+        app = self._by_key.get(game_key(name))
+        if not app:
+            return None
+        return GameInfo(name=clean_name(app["name"]), icon_url=discord_icon_url(app))

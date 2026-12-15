@@ -4,7 +4,7 @@ import pytest
 
 from redbot.board import GameResolver, embed_hash, group_sessions, render_game
 from redbot.db import Database, Game, Session
-from redbot.games import GameInfo
+from redbot.games import DiscordCatalog, GameInfo
 
 
 def make(user, key="cs2", name="Counter-Strike 2", lfg=False, note=None, source="manual", started=1000.0):
@@ -62,7 +62,7 @@ async def test_resolver_uses_steam_then_cache(db, monkeypatch):
         return GameInfo("ELDEN RING", "https://img/elden.jpg", "https://store/elden")
 
     monkeypatch.setattr("redbot.board.lookup_steam", fake_lookup)
-    resolver = GameResolver(db, http=None)
+    resolver = GameResolver(db, http=None, catalog=loaded_catalog([]))
     g1 = await resolver.resolve("elden ring")
     g2 = await resolver.resolve("Elden Ring")
     assert g1.display_name == "ELDEN RING" and g1.icon_url == "https://img/elden.jpg"
@@ -75,8 +75,37 @@ async def test_resolver_falls_back_to_discord_art(db, monkeypatch):
         return None
 
     monkeypatch.setattr("redbot.board.lookup_steam", no_match)
-    game = await GameResolver(db, http=None).resolve("VALORANT", fallback_icon="https://discord/art.png")
-    assert game.display_name == "VALORANT" and game.icon_url == "https://discord/art.png"
+    game = await GameResolver(db, http=None, catalog=loaded_catalog([])).resolve(
+        "Some Indie Game", fallback_icon="https://discord/art.png")
+    assert game.display_name == "Some Indie Game" and game.icon_url == "https://discord/art.png"
+
+
+async def test_resolver_finds_non_steam_games_in_discord_catalog(db, monkeypatch):
+    async def no_match(session, name):
+        return None
+
+    monkeypatch.setattr("redbot.board.lookup_steam", no_match)
+    catalog = loaded_catalog([{"id": "700136079562375258", "name": "VALORANT", "icon": "abc", "aliases": []}])
+    game = await GameResolver(db, http=None, catalog=catalog).resolve("valorant")
+    assert game.display_name == "VALORANT"
+    assert game.icon_url == "https://cdn.discordapp.com/app-icons/700136079562375258/abc.png?size=256"
+
+
+async def test_resolver_prefers_discord_icon_but_keeps_steam_link(db, monkeypatch):
+    async def steam(session, name):
+        return GameInfo("Counter-Strike 2", "https://steam/header.jpg", "https://store/730")
+
+    monkeypatch.setattr("redbot.board.lookup_steam", steam)
+    catalog = loaded_catalog([{"id": "1", "name": "Counter-Strike 2", "icon": "ic"}])
+    game = await GameResolver(db, http=None, catalog=catalog).resolve("counter strike 2")
+    assert game.icon_url.startswith("https://cdn.discordapp.com/app-icons/1/ic")
+    assert game.store_url == "https://store/730"
+
+
+def loaded_catalog(apps):
+    catalog = DiscordCatalog()
+    catalog.load(apps)
+    return catalog
 
 
 class FakeMessage:
@@ -118,3 +147,15 @@ async def test_board_sync_posts_edits_and_deletes(db):
     await db.upsert_session(make(11, lfg=True))
     await board.sync(1)  # second player -> edit in place
     assert partial.edit.await_count == 1
+
+
+async def test_alias_groups_with_official_name(db, monkeypatch):
+    async def no_match(session, name):
+        return None
+
+    monkeypatch.setattr("redbot.board.lookup_steam", no_match)
+    catalog = loaded_catalog([{"id": "1", "name": "League of Legends", "icon": "lol", "aliases": ["LoL"]}])
+    resolver = GameResolver(db, http=None, catalog=catalog)
+    typed = await resolver.resolve("lol")
+    detected = await resolver.resolve("League of Legends")
+    assert typed.game_key == detected.game_key and typed.display_name == "League of Legends"

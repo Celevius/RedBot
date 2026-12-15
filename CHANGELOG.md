@@ -16,7 +16,9 @@ First release: the "now playing" board.
   automatically. Typed entries always win over detected ones. Members can opt out with `/auto-detect`.
 - Board channel with one message per game: game icon, everyone playing it, who is looking for players
   (listed first and highlighted in orange) and since when. Updated in batches, every 60 seconds by default.
-- Game icons and store links are looked up on Steam. Games not on Steam use the artwork Discord shows for the
-  activity, and admins can set any icon with `/board game-icon`.
+- Game icons work for games outside Steam too: they come from Discord's own list of detectable games
+  (Riot, Battle.net, Epic, EA, ...), then the Steam store (which also adds a store link), then the artwork in the
+  member's activity. Admins can set any icon with `/board game-icon`.
+- Short names and aliases ("LoL", "CS2") are mapped to the official name, so typed and detected entries share a card.
 - Admin commands: `/board channel`, `/board refresh`, `/board game-icon`.
 - SQLite storage, Dockerfile and tests.

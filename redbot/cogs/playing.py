@@ -15,12 +15,12 @@ from ..games import clean_name
 log = logging.getLogger(__name__)
 
 
-def playing_activity(member: discord.Member) -> tuple[str, str | None] | None:
-    """Return (game name, artwork url) of the game shown in the member's Discord status, if any."""
+def playing_activity(member: discord.Member) -> tuple[str, str | None, int | None] | None:
+    """Return (game name, artwork url, Discord application id) of the game in the member's status, if any."""
     for activity in member.activities:
         if activity.type is discord.ActivityType.playing and activity.name:
             icon = getattr(activity, "large_image_url", None)
-            return activity.name, icon
+            return activity.name, icon, getattr(activity, "application_id", None)
     return None
 
 
@@ -181,8 +181,8 @@ class Playing(commands.Cog):
                 await self.bot.db.delete_session(gid, uid, source="auto")
                 self.bot.board.mark_dirty(gid)
             return
-        name, icon = activity
-        game = await self.bot.resolver.resolve(name, fallback_icon=icon)
+        name, icon, application_id = activity
+        game = await self.bot.resolver.resolve(name, fallback_icon=icon, application_id=application_id)
         if current and current.game_key == game.game_key:
             return
         await self.bot.db.upsert_session(Session(
@@ -193,8 +193,9 @@ class Playing(commands.Cog):
 
     @commands.Cog.listener()
     async def on_presence_update(self, before: discord.Member, after: discord.Member) -> None:
-        if playing_activity(before) == playing_activity(after):
-            return
+        old, new = playing_activity(before), playing_activity(after)
+        if (old and old[0]) == (new and new[0]):
+            return  # same game (rich presence details changing), nothing to do
         try:
             await self.update_from_presence(after)
         except Exception:

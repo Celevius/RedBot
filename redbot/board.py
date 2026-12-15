@@ -13,7 +13,7 @@ import aiohttp
 import discord
 
 from .db import Database, Game, Session
-from .games import GameInfo, clean_name, game_key, lookup_steam
+from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discord_app, lookup_steam
 
 log = logging.getLogger(__name__)
 
@@ -88,15 +88,34 @@ def embed_hash(embed: discord.Embed) -> str:
 
 
 class GameResolver:
-    """Turns a typed or detected game name into a Game with a canonical name and icon."""
+    """Turns a typed or detected game name into a Game with a canonical name and icon.
 
-    def __init__(self, db: Database, http: aiohttp.ClientSession):
+    Icon priority: admin override > Discord's game list > Steam > artwork from the member's activity.
+    """
+
+    def __init__(self, db: Database, http: aiohttp.ClientSession, catalog: DiscordCatalog | None = None):
         self.db = db
         self.http = http
+        self.catalog = catalog or DiscordCatalog()
         self._locks: dict[str, asyncio.Lock] = {}
 
-    async def resolve(self, raw_name: str, fallback_icon: str | None = None) -> Game:
+    async def _lookup(self, name: str, application_id: int | None) -> tuple[GameInfo | None, GameInfo | None]:
+        discord_info = None
+        if application_id:
+            discord_info = await lookup_discord_app(self.http, application_id)
+        if discord_info is None:
+            discord_info = self.catalog.find(name)
+        steam_info = await lookup_steam(self.http, name)
+        return discord_info, steam_info
+
+    async def resolve(self, raw_name: str, fallback_icon: str | None = None,
+                      application_id: int | None = None) -> Game:
         name = clean_name(raw_name)
+        # Aliases ("LoL", "CS2") map to Discord's official name, so typed and detected entries group together.
+        await self.catalog.ensure_loaded(self.http)
+        known = self.catalog.find(name)
+        if known:
+            name = known.name
         key = game_key(name)
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
@@ -106,17 +125,19 @@ class GameResolver:
                 not game.icon_locked and not game.icon_url and now - (game.looked_up_at or 0) > RETRY_LOOKUP_AFTER
             )
             if needs_lookup:
-                info: GameInfo | None = await lookup_steam(self.http, name)
+                discord_info, steam_info = await self._lookup(name, application_id)
+                # Only adopt a canonical spelling that still means the same game.
+                canonical = next((i.name for i in (discord_info, steam_info) if i and game_key(i.name) == key), None)
                 game = Game(
                     game_key=key,
-                    display_name=info.name if info and game_key(info.name) == key else (game.display_name if game else name),
-                    icon_url=info.icon_url if info else (game.icon_url if game else None),
-                    store_url=info.store_url if info else (game.store_url if game else None),
+                    display_name=canonical or (game.display_name if game else name),
+                    icon_url=(discord_info and discord_info.icon_url) or (steam_info and steam_info.icon_url)
+                             or (game.icon_url if game else None),
+                    store_url=(steam_info and steam_info.store_url) or (game.store_url if game else None),
                     icon_locked=False,
                     looked_up_at=now,
                 )
             if not game.icon_url and fallback_icon:
-                # Not on Steam (e.g. Valorant, League): use the art Discord shows for the activity.
                 game.icon_url = fallback_icon
             await self.db.save_game(game)
             return game
