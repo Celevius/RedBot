@@ -1,0 +1,11 @@
+services:
+  redbot:
+    build: .
+    container_name: redbot
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - redbot-data:/data
+
+volumes:
+  redbot-data:
