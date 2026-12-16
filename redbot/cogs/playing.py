@@ -460,7 +460,9 @@ class Playing(commands.Cog):
                     await self.update_from_presence(member)
                 except Exception:  # one odd activity must not stop the scan for everyone else
                     log.exception("Could not add %s (%s)", member.display_name, member.id)
-        if await self.bot.db.delete_auto_sessions_except(guild.id, playing_now):
+        offline_since = getattr(self.bot, "offline_since", None)
+        ended_at = offline_since if isinstance(offline_since, (int, float)) else None
+        if await self.bot.db.delete_auto_sessions_except(guild.id, playing_now, ended_at=ended_at):
             self.bot.board.mark_dirty(guild.id)
         self.bot.board.mark_dirty(guild.id)
 

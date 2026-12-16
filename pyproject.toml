@@ -8,6 +8,7 @@ dependencies = [
     "aiosqlite>=0.20",
     "aiohttp>=3.9",
     "certifi>=2024.2.2",
+    "tzdata>=2024.1",  # time zones on Windows (no system tz database there)
 ]
 
 [project.optional-dependencies]

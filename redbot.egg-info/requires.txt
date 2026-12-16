@@ -1,0 +1,8 @@
+discord.py<3,>=2.4
+aiosqlite>=0.20
+aiohttp>=3.9
+certifi>=2024.2.2
+
+[dev]
+pytest>=8
+pytest-asyncio>=0.23
