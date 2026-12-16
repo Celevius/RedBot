@@ -369,7 +369,8 @@ class Servers(commands.Cog):
             hint = explain(status, check_address, check_port)
             result = (f"🔴 It doesn't answer right now ({status.error})." + (f"\n💡 {hint}\n" if hint else " ")
                       + "If it is running: the query port must be "
-                      "open and forwarded to the internet (Valheim: game port + 1, UDP)"
+                      "open and forwarded to the internet. Valheim answers on its query port (game port + 1, e.g. "
+                      "2457): put that port into the status check field"
                       + (". If it runs on the bot's own machine, type `host` in the status check field "
                          "(**Manage → Change details**)" if admin and check_address != HOST_ALIAS else "")
                       + ". More tips in the README.")

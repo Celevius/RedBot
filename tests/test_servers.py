@@ -62,13 +62,14 @@ async def test_steam_query_with_challenge():
     assert status.name == "Redemption Valheim" and status.method == f"steam:{port}"
 
 
-async def test_auto_finds_valheim_query_port_plus_one():
+async def test_auto_uses_exactly_the_entered_port():
     transport, query_port = await start_fake_a2s()
     try:
+        assert (await probe("auto", "127.0.0.1", query_port, timeout=0.5)).method == f"steam:{query_port}"
         status = await probe("auto", "127.0.0.1", query_port - 1, timeout=0.5)
     finally:
         transport.close()
-    assert status.online and status.method == f"steam:{query_port}"
+    assert not status.online and f":{query_port}" not in status.error  # no guessing of port + 1
 
 
 async def test_tcp_check_and_offline():
@@ -332,7 +333,7 @@ def test_explain_offline():
         "TCP connection to 172.20.0.1:2456: connection refused or unreachable (The remote computer refused the "
         "network connection)"))
     hint = explain(firewall, "host", 2456)
-    assert "firewall" in hint and "UDP 2456-2457" in hint and "172.20.0.1" in hint
+    assert "firewall" in hint and "UDP 2456" in hint and "2457" in hint and "172.20.0.1" in hint
     assert "Nothing answers" in explain(ServerStatus(False, 0, address="1.2.3.4", error=(
         "Steam query to 1.2.3.4:2456: no answer within 3 s; Steam query to 1.2.3.4:2457: no answer within 3 s; "
         "TCP connection to 1.2.3.4:2456: no answer within 3 s")),
