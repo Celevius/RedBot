@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
 ### Added
 - **Planned sessions**: `/session game when [note] [slots] [hours]` plans a session, e.g. "World of Warcraft,
   Friday 20:00". Times are read in server time (Europe/Berlin), in English or German ("fr 20 uhr", "morgen 19.30",
