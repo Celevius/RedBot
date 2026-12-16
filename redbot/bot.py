@@ -13,6 +13,7 @@ from .planner import CalendarButton, PickSession, SessionButton
 from . import __version__
 from .config import Config
 from .db import Database
+from .health import Health, default_health_file
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +36,13 @@ class RedBot(commands.Bot):
         self.db = Database(config.database_path)
         self.http_session: aiohttp.ClientSession | None = None
         self.resolver: GameResolver | None = None
-        self.board = BoardManager(self, self.db, config.refresh_seconds)
+        self.health = Health(
+            self, version=__version__, refresh_seconds=config.refresh_seconds,
+            health_file=config.health_file or default_health_file(config.database_path),
+            alert_webhook_url=config.alert_webhook_url, alert_mention=config.alert_mention,
+            heartbeat_url=config.heartbeat_url,
+        )
+        self.board = BoardManager(self, self.db, config.refresh_seconds, self.health)
         self._scanned = False
         self.started_at = time.time()
         # When the bot was last seen running before this start (for play-time stats), if it was down for a while.

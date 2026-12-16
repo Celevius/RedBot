@@ -1,43 +1,44 @@
 <#
 .SYNOPSIS
-  Builds the RedBot Windows container and (re)starts it. Run it again after every `git pull`
-  and after every change to .env (Docker reads .env only when the container is created).
+  Builds the RedBot Windows container from this folder and (re)starts it, keeping .env and the data volume.
+  Waits until the new version is logged in and healthy; if it isn't, the previous version is started again.
+
+  Run it after every change to .env (Docker reads .env only when the container is created).
+  Updates are installed automatically once the auto-updater is set up (install-host-tasks.ps1), so you only need
+  this script for the first start and after changing .env.
 
 .EXAMPLE
   .\scripts\windows\docker-deploy.ps1
-  .\scripts\windows\docker-deploy.ps1 -WindowsTag ltsc2022   # on Windows Server 2022
+  .\scripts\windows\docker-deploy.ps1 -WindowsTag ltsc2022   # force a base image
+  .\scripts\windows\docker-deploy.ps1 -SkipHealthCheck       # don't wait for the bot to log in
 #>
 param(
-    # Must match the host's Windows Server version, see Dockerfile.windows.
+    # Must match the host's Windows Server version, see Dockerfile.windows. Detected automatically if empty.
     [string]$WindowsTag = "",
     [string]$Name = "redbot",
-    [string]$Volume = "redbot-data"
+    [string]$Volume = "redbot-data",
+    [switch]$SkipHealthCheck
 )
-$ErrorActionPreference = "Stop"
-Set-Location (Resolve-Path "$PSScriptRoot\..\..")
+$script:LogName = "deploy.log"
+. "$PSScriptRoot\common.ps1"
+Set-Location $RepoRoot
 
 # --- Check the code is up to date -------------------------------------------------
 # Updates only arrive if this folder is on the "main" branch and up to date with GitHub.
 $branch = "unknown"
 try {
-    # Windows PowerShell turns git's stderr output into errors, so relax error handling here.
-    $ErrorActionPreference = "Continue"
-    $branch = (git rev-parse --abbrev-ref HEAD 2>$null)
-    git fetch --quiet origin main 2>$null | Out-Null
-    $behind = (git rev-list --count "HEAD..origin/main" 2>$null)
+    $branch = (Invoke-Git @("rev-parse", "--abbrev-ref", "HEAD") -AllowFail | Select-Object -First 1)
+    Invoke-Git @("fetch", "--quiet", "origin", "main") -AllowFail | Out-Null
+    $behind = (Invoke-Git @("rev-list", "--count", "HEAD..origin/main") -AllowFail | Select-Object -First 1)
     if ($branch -and $branch -ne "main") {
         Write-Warning ("This folder is on branch '$branch', not 'main', so it does not get updates. Switch with:`n" +
                        "  git fetch origin`n  git checkout -f -B main origin/main")
-    } elseif ($behind -and [int]$behind -gt 0) {
+    } elseif ($behind -match '^\d+$' -and [int]$behind -gt 0) {
         Write-Warning "This folder is $behind commit(s) behind GitHub. Run 'git pull' first (or: git reset --hard origin/main)."
     }
 } catch {
     Write-Warning "Could not check the git branch: $_"
-} finally {
-    $ErrorActionPreference = "Stop"
 }
-$version = (Select-String -Path "redbot\__init__.py" -Pattern '__version__\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-Write-Host "Building RedBot $version from branch '$branch'"
 
 # --- Check .env ---------------------------------------------------------------
 if (-not (Test-Path ".env") -and (Test-Path ".env.txt")) {
@@ -49,52 +50,23 @@ if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
     throw "Created .env from .env.example. Put the bot token into .env (DISCORD_TOKEN=...) and run this script again."
 }
+if (-not (Test-DockerRunning)) { throw "Docker is not running (docker version failed)." }
 
-# Docker's --env-file is picky: no BOM, no UTF-16, no quotes around values. Write a clean copy for it.
-# Get-Content detects UTF-8/UTF-16 byte order marks by itself.
-$clean = foreach ($line in Get-Content ".env") {
-    $line = $line.Trim().TrimStart([char]0xFEFF)
-    if (-not $line -or $line.StartsWith("#") -or -not $line.Contains("=")) { continue }
-    $key, $value = $line.Split("=", 2)
-    $key = $key.Trim() -replace "^export\s+", ""
-    $value = $value.Trim()
-    if ($value.Length -ge 2 -and ($value[0] -eq '"' -or $value[0] -eq "'") -and $value[-1] -eq $value[0]) {
-        $value = $value.Substring(1, $value.Length - 2)
-    }
-    "$key=$value"
-}
-$token = ($clean | Where-Object { $_ -like "DISCORD_TOKEN=*" } | Select-Object -First 1)
-if (-not $token -or $token -eq "DISCORD_TOKEN=") {
-    throw "DISCORD_TOKEN is empty in $((Resolve-Path .env).Path). Put a line DISCORD_TOKEN=<your bot token> in it and run this script again."
-}
-$dockerEnv = Join-Path $env:TEMP "redbot-docker.env"
-[System.IO.File]::WriteAllLines($dockerEnv, [string[]]$clean, (New-Object System.Text.UTF8Encoding($false)))
-
-# --- Build ----------------------------------------------------------------------
-if (-not $WindowsTag) {
-    # Pick the base image that matches this host's build number.
-    $build = [int](Get-CimInstance Win32_OperatingSystem).BuildNumber
-    $WindowsTag = switch ($build) {
-        { $_ -ge 26100 } { "ltsc2025"; break }
-        { $_ -ge 20348 } { "ltsc2022"; break }
-        { $_ -ge 17763 } { "ltsc2019"; break }
-        default { throw "Windows build $build is too old for this image (needs Windows Server 2019 or newer)." }
-    }
-    Write-Host "Host build $build -> base image $WindowsTag"
+if (Test-UpdateRunning) { throw "An automatic update is running right now. Try again in a few minutes." }
+$lock = Lock-RedBotUpdate
+try {
+    $result = Invoke-RedBotDeploy -Name $Name -Volume $Volume -WindowsTag $WindowsTag -SkipHealthCheck:$SkipHealthCheck
+} finally {
+    if ($lock) { $lock.Close() }
 }
 
-docker build -f Dockerfile.windows --build-arg "WINDOWS_TAG=$WindowsTag" -t redbot:latest .
-if ($LASTEXITCODE -ne 0) { Remove-Item $dockerEnv -ErrorAction SilentlyContinue; throw "docker build failed" }
-
-# --- (Re)start --------------------------------------------------------------------
-# Replace any old container (also one from an earlier attempt); the data volume is kept.
-if (docker ps -aq --filter "name=^${Name}$") {
-    Write-Host "Removing old container '$Name'"
-    docker rm -f $Name | Out-Null
+if ($result.Ok) {
+    Write-Log "RedBot $($result.Version) from branch '$branch' is running and healthy ($($result.Reason))."
+    Write-Host "Check in Discord with /version. Logs: cmd /c `"docker logs -f $Name 2>&1`""
+} elseif ($result.RolledBack) {
+    throw "RedBot $($result.Version) did not start properly ($($result.Reason)). The previous version is running again. Logs: logs\deploy.log"
+} elseif ($result.Offline) {
+    throw "RedBot $($result.Version) did not start properly ($($result.Reason)) and there was no previous version to go back to. Logs: cmd /c `"docker logs $Name 2>&1`""
+} else {
+    throw "$($result.Reason). The bot that was running before is unchanged."
 }
-docker run -d --name $Name --restart unless-stopped --env-file $dockerEnv -v "${Volume}:C:\data" redbot:latest
-$runExit = $LASTEXITCODE
-Remove-Item $dockerEnv -ErrorAction SilentlyContinue  # contains the token
-if ($runExit -ne 0) { throw "docker run failed" }
-
-Write-Host "RedBot $version is running. Check in Discord with /version. Logs: cmd /c `"docker logs -f $Name 2>&1`""

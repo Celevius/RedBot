@@ -90,6 +90,13 @@ class Config:
     timezone: str = "Europe/Berlin"
     # How many minutes before a planned session the reminder goes out.
     session_reminder_minutes: int = 15
+    # Health alerts (see redbot/health.py). Webhook of an admin channel; who to ping there, e.g. <@123> or <@&456>.
+    alert_webhook_url: str | None = None
+    alert_mention: str = ""
+    # Optional dead man's switch (e.g. healthchecks.io): called every minute while the bot is healthy.
+    heartbeat_url: str | None = None
+    # Heartbeat file for Docker's health check. Default: redbot-health.json next to the database.
+    health_file: str | None = None
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -107,4 +114,8 @@ class Config:
             refresh_seconds=int(os.environ.get("BOARD_REFRESH_SECONDS", "60")),
             timezone=os.environ.get("TIMEZONE", "").strip() or "Europe/Berlin",
             session_reminder_minutes=int(os.environ.get("SESSION_REMINDER_MINUTES", "") or "15"),
+            alert_webhook_url=os.environ.get("ALERT_WEBHOOK_URL", "").strip() or None,
+            alert_mention=os.environ.get("ALERT_MENTION", "").strip(),
+            heartbeat_url=os.environ.get("HEARTBEAT_URL", "").strip() or None,
+            health_file=os.environ.get("HEALTH_FILE", "").strip() or None,
         )
