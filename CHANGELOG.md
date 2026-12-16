@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-16
+
 ### Changed
 - Server cards (Dominik's pick, design A + C): a big **🟢 ONLINE / 🔴 OFFLINE** badge above the game's artwork and a
   **players bar** (🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛ 3 / 10 players). Offline servers show when they were last seen online.
