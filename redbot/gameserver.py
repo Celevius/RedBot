@@ -166,7 +166,7 @@ async def query_steam(ip: str, port: int, timeout: float = DEFAULT_TIMEOUT) -> d
             except asyncio.TimeoutError:
                 raise QueryError(f"no answer within {timeout:g} s") from None
             if isinstance(packet, Exception):
-                raise QueryError(f"nothing answers on UDP port {port} ({packet})")
+                raise QueryError(f"port closed, nothing listens there ({packet})")
             if not packet.startswith(SIMPLE_HEADER):
                 raise QueryError("answer in an unknown format")
             body = packet[4:]
@@ -191,6 +191,13 @@ async def check_tcp(ip: str, port: int, timeout: float = DEFAULT_TIMEOUT) -> Non
         await writer.wait_closed()
     except OSError:
         pass
+
+
+def describe(method: str, ip: str | None) -> str:
+    """"steam:2457" + "172.20.0.1" -> "Steam query to 172.20.0.1:2457" (what people read in Discord and the log)."""
+    kind, port = method.split(":")
+    label = "Steam query to" if kind == "steam" else "TCP connection to"
+    return f"{label} {ip or '?'}:{port}"
 
 
 def auto_methods(port: int, last: str | None = None) -> list[str]:
@@ -233,8 +240,30 @@ async def probe(kind: str, address: str, port: int, timeout: float = DEFAULT_TIM
         try:
             return await _probe_method(method, ip, timeout)
         except (QueryError, OSError, IndexError, ValueError) as e:
-            errors.append(f"{method}: {e or type(e).__name__}")
+            errors.append(f"{describe(method, ip)}: {e or type(e).__name__}")
     return ServerStatus(False, time.time(), error="; ".join(errors), address=ip)
+
+
+def explain(status: ServerStatus, address: str, port: int) -> str | None:
+    """A hint in plain words why a server counts as offline, from the errors of the single checks."""
+    error = status.error or ""
+    if status.online or not error or "private/LAN" in error:
+        return None
+    if error.startswith("can't resolve"):
+        return f"The address `{address}` doesn't exist (typo?)."
+    parts = error.split("; ")
+    steam_silent = any(p.startswith("Steam query") and "no answer within" in p for p in parts)
+    tcp_refused = any(p.startswith("TCP") and "refused" in p for p in parts)
+    where = "this machine" if address.lower() == HOST_ALIAS else f"`{address}`"
+    if steam_silent and tcp_refused:
+        return (f"{where} ({status.address}) is reachable (it refused a TCP connection), but nothing replies on the "
+                f"UDP query port ({port} or {port + 1}). Most likely a firewall drops UDP from the bot: allow UDP "
+                f"{port}-{port + 1} inbound for all networks (on Windows also the Docker network). Or the game "
+                "server doesn't answer Steam queries (Valheim with -crossplay).")
+    if steam_silent:
+        return (f"Nothing answers at {where} ({status.address}): wrong address or port, the machine is off, or a "
+                "firewall/router drops the packets.")
+    return None
 
 
 def main() -> int:
@@ -243,6 +272,9 @@ def main() -> int:
         return 2
     status = asyncio.run(probe(sys.argv[1], sys.argv[2], int(sys.argv[3])))
     print(status)
+    hint = explain(status, sys.argv[2], int(sys.argv[3]))
+    if hint:
+        print(hint)
     return 0 if status.online else 1
 
 

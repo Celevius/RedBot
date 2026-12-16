@@ -391,8 +391,14 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
    that way. An admin types `host` into the status check field (**Manage → Change details**).
 6. Windows container: `host` is the container's gateway, i.e. the host's virtual network card. The Windows
    firewall must allow the game's query port (UDP) on **all** network profiles, also for the virtual Docker network
-   (`vEthernet (nat)`), not only "Private". Alternative: set `GAME_SERVER_HOST=<the server's LAN IP>` in `.env` and
-   run `docker-deploy.ps1` again.
+   (`vEthernet (nat)`), not only "Private". Typical sign in the log or in **Check now**: `steam:…: no answer within
+   3 s` but `tcp:…: connection refused` (the machine answers, the UDP query is dropped). Fix, in an admin PowerShell
+   on the host (Valheim; use the game's ports for other games):
+   ```powershell
+   New-NetFirewallRule -DisplayName "Valheim query (RedBot)" -Direction Inbound -Protocol UDP -LocalPort 2456-2457 -Action Allow -Profile Any
+   ```
+   Then press **Check now** again. Alternative: set `GAME_SERVER_HOST=<the server's LAN IP>` in `.env` and run
+   `docker-deploy.ps1` again (needs the same firewall rule).
 7. Test from the bot's side: `docker exec redbot C:\Python\python.exe -m redbot.gameserver auto host 2456`
    (without Docker: `python -m redbot.gameserver auto 127.0.0.1 2456`).
 
