@@ -8,13 +8,6 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
-## [0.8.0] - 2026-12-16
-
-### Added
-- **➕ Add a game** button on the board's last message: a form with the game, "Looking for players?", an optional
-  note and how long to show it. No slash command needed any more (`/playing` still works). The last message also
-  lists the games that don't fit ("Also played"); unused messages now sit at the top of the board.
-
 ### Fixed
 - The session calendar picture (0.7.0) failed with "403 Missing Permissions" when the bot isn't allowed to attach
   files in the sessions channel, so the calendar stayed old and `/session` showed an error even though the session
@@ -24,14 +17,23 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
   log includes it (`permissions=117760`).
 
 ### Changed
-- Manual entries last **days** instead of hours: `/playing ... days` (1-14), the form and "I'm playing this too"
-  default to 1 day. The setting is now `DEFAULT_PLAYING_DAYS` (`DEFAULT_PLAYING_HOURS` is no longer used).
-- `/stats` counts only automatically detected play time. Manual entries can be listed for days, which would have
-  inflated the numbers. They still show under "Last played" on the board, with their real end time.
 - **Plan a session** form: the day, time and max. players are now picked from dropdowns instead of typed, so a
   wrong date can't happen. Times from 00:00 to 01:00 belong to the night after the chosen day.
 - A time that has already passed, or a `/session` time the bot can't read, no longer ends in a dead-end error: the
   answer has a **Fix it** button that opens the form again with everything filled in.
+
+## [0.8.0] - 2026-12-16
+
+### Added
+- **➕ Add a game** button on the board's last message: a form with the game, "Looking for players?", an optional
+  note and how long to show it. No slash command needed any more (`/playing` still works). The last message also
+  lists the games that don't fit ("Also played"); unused messages now sit at the top of the board.
+
+### Changed
+- Manual entries last **days** instead of hours: `/playing ... days` (1-14), the form and "I'm playing this too"
+  default to 1 day. The setting is now `DEFAULT_PLAYING_DAYS` (`DEFAULT_PLAYING_HOURS` is no longer used).
+- `/stats` counts only automatically detected play time. Manual entries can be listed for days, which would have
+  inflated the numbers. They still show under "Last played" on the board, with their real end time.
 
 ## [0.7.0] - 2026-12-16
 
