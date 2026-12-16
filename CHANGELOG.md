@@ -3,6 +3,15 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
+## [Unreleased]
+
+### Added
+- App icon for the Discord application and bot avatar: a red bot head with a controller visor
+  (`assets/icon/redbot-icon-bot.svg`, plus 1024 px and 512 px PNGs). Shown in the README.
+
+### Fixed
+- `pip install -e .` no longer fails when the repo has non-code folders next to `redbot/` (package discovery is now limited to `redbot`).
+
 ## [0.2.0] - 2026-12-16
 
 New card design: big cards (option B) with buttons (option C).
