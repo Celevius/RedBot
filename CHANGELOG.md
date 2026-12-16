@@ -5,6 +5,7 @@ and each release is tagged in git as `vX.Y.Z`.
 
 ## [0.1.5] - 2026-12-16
 
+### Added
 - App icon for the Discord application and bot avatar, in three designs (bot, controller, signal) as SVG source
   plus 1024 px and 512 px PNGs in `assets/icon/`, with a preview of how they look as round Discord avatars.
   The bot design is the default and is shown in the README.
