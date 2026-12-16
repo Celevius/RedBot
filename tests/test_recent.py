@@ -8,7 +8,7 @@ import aiosqlite
 import discord
 import pytest
 
-from redbot.board import MAX_CARDS, MORE_KEY, BoardManager, board_games
+from redbot.board import BOARD_SLOTS, MAX_CARDS, BoardManager, board_games
 from redbot.cards import render_card
 from redbot.db import Database, Game, RecentPlay, Session
 
@@ -121,6 +121,23 @@ async def test_board_folds_extra_games_into_one_card(db):
     client.get_guild.return_value = None
     await BoardManager(client, db, 1).sync(1)
     messages = await db.board_messages(1)
-    assert len(messages) == MAX_CARDS + 1 and MORE_KEY in messages
+    assert len(messages) == BOARD_SLOTS == MAX_CARDS + 1
     more = str(channel.send.await_args_list[-1].kwargs["view"].to_components())
-    assert "Also played recently" in more and more.count("1 player") == 3
+    assert "Also played" in more and more.count("1 player") == 3
+
+
+async def test_old_one_message_per_game_board_shrinks_to_fixed_slots(db):
+    await db.set_board_channel(1, 99)
+    for i in range(15):  # board from before: one message per game
+        await db.set_board_message(1, f"game{i}", 1000 + i, "v2:old")
+    channel = MagicMock(spec=discord.TextChannel)
+    channel.send = AsyncMock()
+    partial = MagicMock(edit=AsyncMock(), delete=AsyncMock())
+    channel.get_partial_message.return_value = partial
+    client = MagicMock()
+    client.get_channel.return_value = channel
+    client.get_guild.return_value = None
+    await BoardManager(client, db, 1).sync(1)
+    channel.send.assert_not_awaited()  # the oldest messages are reused
+    assert partial.delete.await_count == 15 - BOARD_SLOTS
+    assert sorted(m for m, _ in (await db.board_messages(1)).values()) == list(range(1000, 1000 + BOARD_SLOTS))

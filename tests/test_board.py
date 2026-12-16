@@ -138,7 +138,7 @@ async def test_board_sync_posts_edits_and_deletes(db):
 
     import discord
 
-    from redbot.board import BoardManager
+    from redbot.board import BOARD_SLOTS, BoardManager
 
     channel = MagicMock(spec=discord.TextChannel)
     ids = iter(range(100, 200))
@@ -154,25 +154,35 @@ async def test_board_sync_posts_edits_and_deletes(db):
     board = BoardManager(client, db, refresh_seconds=1)
     await db.set_board_channel(1, 555)
 
-    await board.sync(1)  # empty board -> placeholder message
-    assert channel.send.await_count == 1
+    await board.sync(1)  # first sync: the fixed set of board messages is posted once, silently
+    assert channel.send.await_count == BOARD_SLOTS
+    assert all(c.kwargs["silent"] and c.kwargs["allowed_mentions"].users is False
+               for c in channel.send.await_args_list)
+    assert len(await db.board_messages(1)) == BOARD_SLOTS
 
     await db.upsert_session(make(10))
-    await board.sync(1)  # placeholder removed, game posted
-    assert partial.delete.await_count == 1
-    assert channel.send.await_count == 2
+    await board.sync(1)  # a game starts: the first message is edited, nothing new is posted
+    assert channel.send.await_count == BOARD_SLOTS and partial.delete.await_count == 0
+    assert partial.edit.await_count == 1
+    assert channel.get_partial_message.call_args.args[0] == 100  # top message
+    assert partial.edit.await_args.kwargs["allowed_mentions"].users is True  # clickable names, no ping on edits
 
     await board.sync(1)  # nothing changed -> no API calls
-    assert channel.send.await_count == 2 and partial.edit.await_count == 0
-
-    await db.upsert_session(make(11, lfg=True))
-    await board.sync(1)  # second player -> edit in place
     assert partial.edit.await_count == 1
-    assert "view" in partial.edit.await_args.kwargs
-    # Names are mentions: posted without pings, then made clickable by an edit (edits don't notify anyone).
-    assert channel.send.await_args.kwargs["allowed_mentions"].users is False
-    assert partial.edit.await_args.kwargs["allowed_mentions"].users is True
-    assert FakeMessage.edits and FakeMessage.edits[-1][1]["allowed_mentions"].users is True
+
+    await db.upsert_session(make(11, "valheim", "Valheim"))
+    await db.upsert_session(make(12, "valheim", "Valheim"))
+    await board.sync(1)  # Valheim has more players: it moves to the top, CS2 to the second message
+    assert channel.send.await_count == BOARD_SLOTS and partial.edit.await_count == 3
+    edited = [c.args[0] for c in channel.get_partial_message.call_args_list[-2:]]
+    assert edited == [100, 101]
+
+    await db.delete_session(1, 11)
+    await db.delete_session(1, 12)
+    await db.delete_session(1, 10)
+    await db.set_setting(1, "board_retention_days", 0)
+    await board.sync(1)  # everyone stopped: back to "nobody is playing", still no new message
+    assert channel.send.await_count == BOARD_SLOTS and partial.delete.await_count == 0
 
 
 async def test_alias_groups_with_official_name(db, monkeypatch):

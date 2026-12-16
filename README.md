@@ -39,8 +39,11 @@ Games get on the board in two ways:
    from "Playing now" to "Last played".
 
 A member can be on several cards at once, e.g. playing WoW now and GTA yesterday, or a `/playing` entry for one
-game while Discord detects another. Games being played right now come first. With more than 20 games, the
-rest are listed together on one compact "Also played recently" card.
+game while Discord detects another. Games being played right now come first.
+
+The board is a **fixed set of 11 messages**: the top 10 games as big cards and one compact **"Also played"** card
+for the rest. The bot posts them once (silently) when the board channel is set and from then on only edits
+them, so a game starting never creates a new post, notification or unread badge. Unused messages show a small "·".
 
 Button presses show up right away. Everything else is refreshed every 60 seconds (configurable). It is deliberately not live, to stay well within
 Discord's rate limits.
@@ -368,8 +371,10 @@ contains `Dockerfile.windows` and run `git pull`.
   falls back to Steam.
 - **Automatic detection** only sees what members share publicly in their Discord status. If someone hides their
   activity in Discord, or uses `/auto-detect enabled:False`, they're not added automatically.
-- New games are added at the bottom of the board channel; existing cards are edited in place, so a game that
-  gets played again keeps its spot. Cards older than the retention window are removed (checked every hour).
+- The board's 11 messages are always edited in place and re-sorted on every refresh (live games first, then the
+  most recently played). Games older than the retention window drop off (checked every hour). If someone deletes
+  one of the messages, the bot posts a replacement silently. Leave the board channel to the bot, otherwise other
+  messages end up between the cards.
 - "Last played" comes from the same play-time log as `/stats`, so after updating, the board already shows what
   was played in the days before. Very short stretches (under a minute) aren't counted.
 
