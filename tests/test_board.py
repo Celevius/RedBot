@@ -2,7 +2,8 @@ import time
 
 import pytest
 
-from redbot.board import GameResolver, embed_hash, group_sessions, render_game
+from redbot.board import GameResolver, group_sessions
+from redbot.cards import card_hash, render_card
 from redbot.db import Database, Game, Session
 from redbot.games import DiscordCatalog, GameInfo
 
@@ -16,16 +17,31 @@ def test_group_sessions_orders_by_player_count():
     assert list(groups) == ["b", "a"]
 
 
-def test_render_game_shows_icon_lfg_and_players():
+def _texts(view):
+    import json
+    return json.dumps(view.to_components(), ensure_ascii=False)
+
+
+def test_render_card_shows_icon_lfg_players_and_buttons():
     game = Game("cs2", "Counter-Strike 2", "https://img/x.jpg", "https://store/730", False, None)
-    embed = render_game(game, [make(1), make(2, lfg=True, note="need 2 more", source="auto")])
-    assert embed.title == "🎮 Counter-Strike 2"
-    assert embed.thumbnail.url == "https://img/x.jpg"
-    lines = embed.description.splitlines()
-    assert lines[0].startswith("<@2>") and "looking for players" in lines[0] and "need 2 more" in lines[0]
-    assert "(auto)" in lines[0]
-    assert "2 playing · 1 looking for players" in embed.footer.text
-    assert embed_hash(embed) == embed_hash(render_game(game, [make(1), make(2, lfg=True, note="need 2 more", source="auto")]))
+    players = [make(1), make(2, lfg=True, note="need 2 more", source="auto")]
+    view = render_card(game, players, {1: "Luna_*"})
+    text = _texts(view)
+    assert "NOW PLAYING · 2" in text and "1 LOOKING FOR PLAYERS" in text
+    assert "[Counter-Strike 2](https://store/730)" in text
+    assert "https://img/x.jpg" in text
+    assert "„need 2 more“" in text
+    assert "**Luna\\\\_\\\\***" in text  # escaped display name
+    assert text.index("<@2>") < text.index("Luna")  # looking-for-players first
+    ids = [c["custom_id"] for c in view.to_components()[0]["components"][-1]["components"]]
+    assert ids == ["board:join:cs2", "board:lfg:cs2", "board:leave:cs2"]
+    assert card_hash(view) == card_hash(render_card(game, players, {1: "Luna_*"}))
+    assert card_hash(view).startswith("v2:")
+
+
+def test_card_without_icon_has_no_thumbnail():
+    text = _texts(render_card(None, [make(1)]))
+    assert '"type": 11' not in text and "Counter-Strike 2" in text
 
 
 @pytest.fixture
@@ -148,6 +164,7 @@ async def test_board_sync_posts_edits_and_deletes(db):
     await db.upsert_session(make(11, lfg=True))
     await board.sync(1)  # second player -> edit in place
     assert partial.edit.await_count == 1
+    assert "view" in partial.edit.await_args.kwargs
 
 
 async def test_alias_groups_with_official_name(db, monkeypatch):
@@ -162,8 +179,29 @@ async def test_alias_groups_with_official_name(db, monkeypatch):
     assert typed.game_key == detected.game_key and typed.display_name == "League of Legends"
 
 
-def test_render_uses_display_names_not_mentions():
-    embed = render_game(None, [make(1), make(2)], names={1: "Luna_*"})
-    lines = embed.description.splitlines()
-    assert lines[0].startswith("**Luna\\_\\***")  # markdown escaped
-    assert lines[1].startswith("<@2>")  # unknown member falls back to a mention
+def test_big_card_uses_banner_and_lists_lfg():
+    game = Game("wowf", "World of Warcraft: Forever", "https://icon.png", None, False, None,
+                banner_url="https://banner.jpg")
+    players = [make(1, "wowf"), make(2, "wowf", lfg=True, note="Raid tonight")]
+    comps = render_card(game, players, {1: "garkan17", 2: "UseLess"}).to_components()[0]["components"]
+    assert [c["type"] for c in comps] == [10, 12, 10, 14, 1]  # header, gallery, players, separator, buttons
+    assert comps[1]["items"][0]["media"]["url"] == "https://banner.jpg"
+    text = comps[2]["content"]
+    assert text.splitlines()[0] == "**UseLess** · **garkan17**"
+    assert "🔎 **UseLess** is **looking for players**: „Raid tonight“" in text
+
+
+async def test_old_database_gets_banner_column(tmp_path):
+    import aiosqlite
+
+    path = str(tmp_path / "old.sqlite3")
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute("CREATE TABLE games (game_key TEXT PRIMARY KEY, display_name TEXT NOT NULL, icon_url TEXT,"
+                           " store_url TEXT, icon_locked INTEGER NOT NULL DEFAULT 0, looked_up_at REAL)")
+        await conn.execute("INSERT INTO games VALUES ('x', 'X', NULL, NULL, 0, 12345)")
+        await conn.commit()
+    db = Database(path)
+    await db.connect()
+    game = await db.get_game("x")
+    assert game.banner_url is None and game.looked_up_at == 0  # will be looked up again
+    await db.close()
