@@ -1,5 +1,7 @@
 # RedBot
 
+<img src="assets/icon/redbot-icon-bot-512.png" alt="RedBot icon" width="128" align="right">
+
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
@@ -58,6 +60,8 @@ Rules: what a member types with `/playing` always wins over what is detected aut
    (only needed for automatic detection; set `AUTO_DETECT_GAMES=false` otherwise).
 3. **OAuth2 → URL Generator**: scopes `bot` and `applications.commands`; bot permissions
    *View Channels*, *Send Messages*, *Embed Links*, *Read Message History*. Open the URL and add the bot to the server.
+4. Optional, the icon: **General Information → App Icon** and **Bot → Icon** both take
+   `assets/icon/redbot-icon-bot-1024.png` (see [App icon](#app-icon)).
 
 ### 2. Run it
 
@@ -223,6 +227,14 @@ contains `Dockerfile.windows` and run `git pull`.
 - **Automatic detection** only sees what members share publicly in their Discord status. If someone hides their
   activity in Discord, or uses `/auto-detect enabled:False`, they're not added automatically.
 - New games are added at the bottom of the board channel; existing cards are edited in place.
+
+## App icon
+
+The icon is in [`assets/icon/`](assets/icon/): `redbot-icon-bot.svg` (editable source) plus `redbot-icon-bot-1024.png`
+and `redbot-icon-bot-512.png`. Discord wants at least 512x512; upload the 1024 px PNG for the sharpest result.
+
+Discord shows bot avatars as circles, so everything important sits inside the center circle; the corners are background only.
+To change it, edit the SVG and export it again at 1024x1024 (any browser, Inkscape or `rsvg-convert -w 1024`).
 
 ## Development
 

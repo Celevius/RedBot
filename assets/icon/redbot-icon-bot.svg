@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>RedBot icon: bot</title>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="70%">
+      <stop offset="0" stop-color="#2b2d38"/>
+      <stop offset="1" stop-color="#14151b"/>
+    </radialGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff4b55"/>
+      <stop offset="1" stop-color="#b8101c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g transform="translate(512 512) scale(1.12) translate(-512 -495)">
+  <rect x="502" y="262" width="20" height="110" rx="10" fill="#c3121f"/>
+  <circle cx="512" cy="258" r="38" fill="#3ddc84"/>
+  <rect x="250" y="470" width="50" height="140" rx="22" fill="#9b0f1a"/>
+  <rect x="724" y="470" width="50" height="140" rx="22" fill="#9b0f1a"/>
+  <rect x="285" y="360" width="454" height="370" rx="110" fill="url(#red)"/>
+  <rect x="340" y="442" width="344" height="196" rx="84" fill="#1a0a0e"/>
+  <g fill="#ffffff">
+    <rect x="384" y="527" width="96" height="30" rx="10"/>
+    <rect x="417" y="494" width="30" height="96" rx="10"/>
+    <circle cx="592" cy="542" r="40"/>
+  </g>
+</g>
+</svg>
