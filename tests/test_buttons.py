@@ -144,7 +144,7 @@ async def test_ignored_games_are_not_detected(setup):
     i.guild_id = 1
     i.response.defer = AsyncMock()
     i.followup.send = AsyncMock()
-    await Playing.board_ignore.callback(cog, i, "curseforge")
+    await cog.board_ignore(i, "curseforge")
     assert await db.get_session(1, 10) is None  # removed right away
     assert "Ignored: CurseForge" in i.followup.send.await_args.args[0]
 
@@ -153,7 +153,7 @@ async def test_ignored_games_are_not_detected(setup):
 
     i.response.send_message = AsyncMock()
     i.guild = None
-    await Playing.board_unignore.callback(cog, i, "CurseForge")
+    await cog.board_unignore(i, "CurseForge")
     assert "detected automatically again" in i.response.send_message.await_args.args[0]
     await cog.update_from_presence(m)
     assert (await db.get_session(1, 10)).game_name == "CurseForge"

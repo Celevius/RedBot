@@ -42,12 +42,15 @@ Discord's rate limits.
 | `/stop-playing` | everyone | Remove yourself from the board. |
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
-| `/board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
-| `/board refresh` | Manage Server | Rebuild the board right now. |
-| `/board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. |
-| `/board ignore game` | Manage Server | Never pick up this game automatically (e.g. launchers like CurseForge). `/playing` still works for it. |
-| `/board unignore game` | Manage Server | Detect an ignored game automatically again. |
-| `/board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
+| `/redbot board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
+| `/redbot board refresh` | Manage Server | Rebuild the board right now. |
+| `/redbot board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. |
+| `/redbot board ignore game` | Manage Server | Never pick up this game automatically (e.g. launchers like CurseForge). `/playing` still works for it. |
+| `/redbot board unignore game` | Manage Server | Detect an ignored game automatically again. |
+| `/redbot board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
+
+All server management commands start with `/redbot`. Discord shows them only to people with the **Manage Server**
+permission; you can change who sees them under Server Settings → Integrations → RedBot.
 
 Rules: what a member types with `/playing` always wins over what is detected automatically. One entry per member.
 
@@ -136,7 +139,7 @@ Steam and the Discord CDN), and no database server.
 ### 3. Set up the board
 
 In Discord, create a channel such as `#now-playing`, ideally where only the bot can post, then run
-`/board channel #now-playing`.
+`/redbot board channel #now-playing`.
 
 ## Configuration
 
@@ -160,7 +163,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 3. Docker reads `.env` only when the container is **created**. After changing `.env`, run the deploy script
    again (Windows) or `docker compose up -d` (Linux). `docker restart` is not enough.
 
-**`/board channel` says "Failed to convert … to TextChannel"** (0.1.1 and older), or the bot says it isn't a member
+**`/redbot board channel` says "Failed to convert … to TextChannel"** (0.1.1 and older), or the bot says it isn't a member
 1. In the bot's log, the line `Logged in as … in N server(s): …` must list your server. If not, the bot was added
    without the `bot` scope: open the invite link (Setup, step 1.3) again and add it to the server.
 2. Make sure the bot's role can **View Channel**, **Send Messages**, **Embed Links** and **Read Message History**
@@ -183,13 +186,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1
 ```
 
 **The board doesn't change any more / old cards stay**
-Run `/board debug @member`. If it says *Board channel: not set*, the bot's database no longer knows the board
-(for example because the container was recreated without its `redbot-data` volume). Run `/board channel` again
+Run `/redbot board debug @member`. If it says *Board channel: not set*, the bot's database no longer knows the board
+(for example because the container was recreated without its `redbot-data` volume). Run `/redbot board channel` again
 and delete the old board messages by hand. Check the volume with `docker inspect redbot --format "{{json .Mounts}}"`:
 it should list `redbot-data` mounted at `C:\data`.
 
 **Someone is playing but doesn't show up on the board**
-Run `/board debug @member`. It lists what the bot sees:
+Run `/redbot board debug @member`. It lists what the bot sees:
 - *No activities visible*: the member has "Share your detected activities with others" turned off
   (Discord Settings → Activity Privacy), or the bot's Presence Intent is off (Developer Portal → Bot).
 - An activity with type `custom`: that's a custom status text, not a detected game. Use `/playing` instead.
@@ -215,13 +218,13 @@ contains `Dockerfile.windows` and run `git pull`.
 ## Good to know
 
 - **Icons** are looked up in this order, none of them needs an API key:
-  1. an icon an admin set with `/board game-icon`,
+  1. an icon an admin set with `/redbot board game-icon`,
   2. Discord's own list of games it can detect (covers Riot, Battle.net, Epic, EA, Ubisoft, Xbox PC and Steam games;
      it also maps short names like "LoL" or "CS2" to the official name so everyone lands on the same card),
   3. the Steam store (also adds a link to the store page),
   4. the artwork shown in the member's Discord activity.
 
-  Console and mobile games are often in none of these; an admin can set their icon once with `/board game-icon`.
+  Console and mobile games are often in none of these; an admin can set their icon once with `/redbot board game-icon`.
   Discord's game list is not an officially documented API. If Discord changes it, the bot keeps working and just
   falls back to Steam.
 - **Automatic detection** only sees what members share publicly in their Discord status. If someone hides their
@@ -243,7 +246,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Code layout: `redbot/cogs/playing.py` (commands and activity detection), `redbot/board.py` (board rendering
+Code layout: `redbot/cogs/playing.py` (member commands and activity detection),
+`redbot/cogs/admin.py` (the `/redbot` server management commands), `redbot/board.py` (board rendering
 and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (SQLite).
 
 ### Releases
