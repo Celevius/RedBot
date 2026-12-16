@@ -1,9 +1,11 @@
 # RedBot
 
+<img src="assets/icon/redbot-icon-bot-512.png" alt="RedBot icon" width="128" align="right">
+
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.2.0** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.3.0** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -58,6 +60,8 @@ Rules: what a member types with `/playing` always wins over what is detected aut
    (only needed for automatic detection; set `AUTO_DETECT_GAMES=false` otherwise).
 3. **OAuth2 → URL Generator**: scopes `bot` and `applications.commands`; bot permissions
    *View Channels*, *Send Messages*, *Embed Links*, *Read Message History*. Open the URL and add the bot to the server.
+4. Optional, the icon: **General Information → App Icon** and **Bot → Icon** both take
+   `assets/icon/redbot-icon-bot-1024.png` (see [App icon](#app-icon)).
 
 ### 2. Run it
 
@@ -224,6 +228,14 @@ contains `Dockerfile.windows` and run `git pull`.
   activity in Discord, or uses `/auto-detect enabled:False`, they're not added automatically.
 - New games are added at the bottom of the board channel; existing cards are edited in place.
 
+## App icon
+
+The icon is in [`assets/icon/`](assets/icon/): `redbot-icon-bot.svg` (editable source) plus `redbot-icon-bot-1024.png`
+and `redbot-icon-bot-512.png`. Discord wants at least 512x512; upload the 1024 px PNG for the sharpest result.
+
+Discord shows bot avatars as circles, so everything important sits inside the center circle; the corners are background only.
+To change it, edit the SVG and export it again at 1024x1024 (any browser, Inkscape or `rsvg-convert -w 1024`).
+
 ## Development
 
 ```bash
@@ -236,13 +248,19 @@ and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (S
 
 ### Releases
 
-Releases are automatic. To ship a new version:
+Releases are automatic, and **pull requests never change the version number**. That way, pull requests that are
+worked on at the same time can't claim the same version.
 
-1. Bump the version in `pyproject.toml` and `redbot/__init__.py` (e.g. `0.2.0`).
-2. Add a `## [0.2.0] - YYYY-MM-DD` section to [CHANGELOG.md](CHANGELOG.md).
-3. Merge to `main`.
+1. In your pull request, describe the change in [CHANGELOG.md](CHANGELOG.md) under `## [Unreleased]`, in a
+   `### Added`, `### Changed`, `### Fixed` or `### Removed` section.
+2. Merge it to `main`.
 
-The **Release** workflow then creates the tag `v0.2.0` and a GitHub release with that changelog section as
-release notes. If the version already has a tag, nothing happens, so merges without a version bump are fine.
-The **Tests** workflow runs `pytest` on every PR and checks that the version and changelog agree
-(`python scripts/release_info.py check`).
+The **Release** workflow then picks the next version (minor if something was *Added* or *Removed*, otherwise
+patch), moves the notes under `## [x.y.z] - date`, updates `pyproject.toml`, `redbot/__init__.py` and the version
+at the top of this README, commits that to `main` as "Release vX.Y.Z", and creates the tag and a GitHub release
+with those notes. Merges with nothing under `[Unreleased]` (for example README fixes) release nothing.
+To force a bigger step (e.g. 1.0.0), run the Release workflow by hand in the Actions tab and choose the bump.
+
+The **Tests** workflow runs `pytest` on every PR and fails if a PR changes the version or the version files
+disagree (`python scripts/release_info.py check-pr origin/main`). Pull `main` before you start new work, since the
+release commit changes it after every merge.

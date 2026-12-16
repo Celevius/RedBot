@@ -1,6 +1,6 @@
 [project]
 name = "redbot"
-version = "0.2.0"
+version = "0.3.0"
 description = "Discord bot for the Redemption community server"
 requires-python = ">=3.11"
 dependencies = [
@@ -13,6 +13,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[tool.setuptools.packages.find]
+include = ["redbot*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
