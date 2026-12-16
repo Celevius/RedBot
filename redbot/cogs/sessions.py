@@ -14,6 +14,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from ..board import get_text_channel
+from ..members import display_names
 from ..db import PlannedSession
 from ..planner import render_calendar, render_session_card, view_hash
 from ..timeparse import TimeParseError, parse_when
@@ -127,7 +128,7 @@ class Sessions(commands.Cog):
         for s in planned:
             signups = await self.bot.db.signups(s.id)
             counts[s.id] = (len(signups.get("going", [])), len(signups.get("maybe", [])))
-        names = await self.bot.board._display_names(guild_id, {s.organizer_id for s in planned})
+        names = await display_names(self.bot, guild_id, {s.organizer_id for s in planned})
         return render_calendar(planned, counts, names, now, self.tz)
 
     async def sync_calendar(self, guild_id: int) -> None:
@@ -167,7 +168,7 @@ class Sessions(commands.Cog):
     async def _card(self, interaction: discord.Interaction, s: PlannedSession):
         signups = await self.bot.db.signups(s.id)
         ids = {s.organizer_id, *signups.get("going", []), *signups.get("maybe", [])}
-        names = await self.bot.board._display_names(s.guild_id, ids)
+        names = await display_names(self.bot, s.guild_id, ids)
         game = await self.bot.db.get_game(s.game_key)
         return render_session_card(s, game, signups, names, time.time(), self._can_cancel(interaction, s))
 

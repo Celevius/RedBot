@@ -1,0 +1,124 @@
+"""Runs the session and stats features on a real RedBot (real database, real board, real cogs) instead of mocks.
+
+Unit tests mock the bot, so they can't notice when one feature calls something another feature renamed or
+removed. v0.6.2 crashed that way: the sessions calendar called a private board helper that the board no longer had.
+"""
+
+import os
+import sys
+import time
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import discord
+import pytest
+
+from redbot.bot import RedBot
+from redbot.config import Config
+from redbot.members import display_names
+
+
+class FakeGuild:
+    def __init__(self, members: dict[int, str], api_members: dict[int, str] | None = None):
+        self.id = 1
+        self._members = members
+        self._api = api_members or {}
+
+    def get_member(self, uid):
+        name = self._members.get(uid)
+        return SimpleNamespace(id=uid, display_name=name) if name else None
+
+    async def fetch_member(self, uid):
+        if uid in self._api:
+            return SimpleNamespace(id=uid, display_name=self._api[uid])
+        raise discord.NotFound(MagicMock(status=404), "Unknown Member")
+
+
+@pytest.fixture
+async def bot(tmp_path, monkeypatch):
+    b = RedBot(Config("x", str(tmp_path / "bot.sqlite3"), None, True, 3, 60))
+    await b.db.connect()
+    for ext in ("redbot.cogs.playing", "redbot.cogs.sessions", "redbot.cogs.stats", "redbot.cogs.admin"):
+        await b.load_extension(ext)
+    stop_loops(b)  # the background loops would wait for a Discord login; the tests call their steps directly
+    guild = FakeGuild({10: "UseLess"}, api_members={20: "Luna"})
+    monkeypatch.setattr(b, "get_guild", lambda gid: guild if gid == 1 else None)
+    yield b
+    await b.db.close()
+
+
+def stop_loops(b):
+    for cog in b.cogs.values():
+        for loop in ("loop", "rescan"):
+            if hasattr(cog, loop):
+                getattr(cog, loop).cancel()
+
+
+async def test_display_names_uses_cache_then_api_and_skips_members_who_left(bot):
+    assert await display_names(bot, 1, {10, 20, 30}) == {10: "UseLess", 20: "Luna"}
+    assert await display_names(bot, 999, {10}) == {}
+
+
+async def test_calendar_and_session_card_render_on_the_real_bot(bot):
+    sessions = bot.get_cog("Sessions")
+    s = await bot.db.create_planned(1, 10, "wow", "World of Warcraft", "raid", time.time() + 3600,
+                                    time.time() + 7200, 5)
+    await bot.db.set_signup(s.id, 20, "maybe")
+    text = str((await sessions._calendar_view(1)).to_components())
+    assert "World of Warcraft" in text and "UseLess" in text
+
+    interaction = MagicMock()
+    interaction.guild_id = 1
+    interaction.user.id = 10
+    interaction.response.send_message = AsyncMock()
+    await sessions.show_session(interaction, s.id)
+    card = str(interaction.response.send_message.await_args.kwargs["view"].to_components())
+    assert "UseLess" in card and "Luna" in card
+
+
+async def test_sync_calendar_posts_and_then_edits_in_place(bot, monkeypatch):
+    sessions = bot.get_cog("Sessions")
+    await bot.db.set_setting(1, "sessions_channel_id", 55)
+    channel = MagicMock()
+    channel.send = AsyncMock(return_value=SimpleNamespace(id=777))
+    edit = AsyncMock()
+    channel.get_partial_message.return_value.edit = edit
+    monkeypatch.setattr(sys.modules[type(sessions).__module__], "get_text_channel", AsyncMock(return_value=channel))
+    await sessions.sync_calendar(1)
+    assert channel.send.await_count == 1
+    await bot.db.create_planned(1, 10, "wow", "World of Warcraft", None, time.time() + 3600, time.time() + 7200, None)
+    await sessions.sync_calendar(1)
+    assert channel.send.await_count == 1 and edit.await_count == 1
+
+
+async def test_session_loop_runs_without_errors(bot, monkeypatch, caplog):
+    sessions = bot.get_cog("Sessions")
+    await bot.db.set_setting(1, "sessions_channel_id", 55)
+    monkeypatch.setattr(sys.modules[type(sessions).__module__], "get_text_channel", AsyncMock(return_value=None))
+    await sessions.loop.coro(sessions)
+    assert "Session loop failed" not in caplog.text
+
+
+async def test_stats_render_on_the_real_bot(bot):
+    stats = bot.get_cog("Stats")
+    now = time.time()
+    await bot.db.conn.execute(
+        "INSERT INTO play_log (guild_id, user_id, game_key, game_name, source, started_at, ended_at) "
+        "VALUES (1, 10, 'wow', 'World of Warcraft', 'auto', ?, ?)", (now - 7200, now - 3600))
+    await bot.db.conn.commit()
+    text = str((await stats.build(1, now - 86400, now, "Last 7 days")).to_components())
+    assert "World of Warcraft" in text and "UseLess" in text
+
+
+def test_cogs_only_use_public_helpers_of_other_modules():
+    """Feature cogs must not reach into another component's private methods (self.bot.<x>._name)."""
+    import re
+    root = os.path.join(os.path.dirname(__file__), "..", "redbot", "cogs")
+    offenders = []
+    for name in os.listdir(root):
+        if name.endswith(".py"):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                for i, line in enumerate(f, 1):
+                    if re.search(r"self\.bot\.\w+\._[a-z]", line):
+                        offenders.append(f"{name}:{i}: {line.strip()}")
+    assert not offenders, "\n".join(offenders)

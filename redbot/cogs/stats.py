@@ -13,6 +13,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from ..board import get_text_channel
+from ..members import display_names
 from ..stats import aggregate, last_week_range, render_member_stats, render_stats, week_id
 
 log = logging.getLogger(__name__)
@@ -63,7 +64,7 @@ class Stats(commands.Cog):
         result = aggregate(entries, since, until)
         if member is not None:
             return render_member_stats(result, label, member.display_name, member.id)
-        names = await self.bot.board._display_names(guild_id, {p.user_id for p in result.players[:5]})
+        names = await display_names(self.bot, guild_id, {p.user_id for p in result.players[:5]})
         return render_stats(result, label, names, footer)
 
     # ------------------------------------------------------------------ weekly post
