@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-16
+
 ### Changed
 - The board is sorted by **most played**: the game with the most players in the last days (playing now and
   last played together) is on the top message, then most players right now, then the most recent activity.
