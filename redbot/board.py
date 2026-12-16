@@ -12,6 +12,7 @@ import discord
 
 from .cards import card_hash, render_card, render_empty
 from .db import Database, Game, Session
+from .health import Health
 from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discord_app, lookup_steam
 
 log = logging.getLogger(__name__)
@@ -103,8 +104,9 @@ class GameResolver:
 class BoardManager:
     """Keeps each guild's board channel in sync. Changes are batched and applied every few seconds."""
 
-    def __init__(self, client: discord.Client, db: Database, refresh_seconds: int):
+    def __init__(self, client: discord.Client, db: Database, refresh_seconds: int, health: Health | None = None):
         self.client = client
+        self.health = health
         self.db = db
         self.refresh_seconds = refresh_seconds
         self._dirty: set[int] = set()
@@ -125,22 +127,69 @@ class BoardManager:
     async def _loop(self) -> None:
         await self.client.wait_until_ready()
         while True:
-            try:
-                for gid in await self.db.expire_sessions():
-                    self.mark_dirty(gid)
-                dirty, self._dirty = self._dirty, set()
-                for gid in dirty:
-                    await self.sync(gid)
-            except asyncio.CancelledError:
-                raise
-            except Exception:  # never let one bad sync kill the loop
-                log.exception("Board refresh failed")
+            await self.run_once()
             await asyncio.sleep(self.refresh_seconds)
+
+    async def run_once(self) -> None:
+        """One round of the refresh loop. Failed servers stay dirty, so they are tried again next round."""
+        try:
+            for gid in await self.db.expire_sessions():
+                self.mark_dirty(gid)
+            dirty, self._dirty = self._dirty, set()
+            for gid in dirty:
+                try:
+                    status = await self.sync(gid)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:  # never let one bad server kill the loop
+                    log.exception("Board refresh failed for guild %s", gid)
+                    status = "error"
+                if status in ("error", "channel_missing"):
+                    self.mark_dirty(gid)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Board refresh failed")
+        if self.health:
+            try:
+                await self.health.tick(getattr(self.client, "http_session", None))
+            except Exception:
+                log.exception("Health report failed")
 
     async def sync(self, guild_id: int) -> str:
         """Bring the board up to date. Returns "ok", "no_channel" or "channel_missing"."""
         async with self._sync_lock:
-            return await self._sync(guild_id)
+            try:
+                status = await self._sync(guild_id)
+            except Exception as exc:
+                self._report(guild_id, "error", exc)
+                raise
+        await self._report_async(guild_id, status)
+        return status
+
+    def _report(self, guild_id: int, status: str, exc: BaseException | None = None) -> None:
+        if not self.health:
+            return
+        if status == "error":
+            text = f"{type(exc).__name__}: {exc}"[:300]
+            if isinstance(exc, discord.Forbidden):
+                text = ("the bot lacks permissions in the board channel (it needs View Channel, Send Messages, "
+                        f"Embed Links and Read Message History). {text}")
+            self.health.board_problem(guild_id, f"refreshing the board fails: {text}")
+        elif status == "no_channel":
+            self.health.board_problem(guild_id, "no board channel is set (any more), so nothing is shown. "
+                                                "Run `/board channel`.", immediate=True)
+        elif status == "channel_missing":
+            self.health.board_problem(guild_id, "the board channel was deleted or the bot can't see it any more. "
+                                                "Run `/board channel` again.")
+
+    async def _report_async(self, guild_id: int, status: str) -> None:
+        if not self.health:
+            return
+        if status == "ok":
+            await self.health.resolved(guild_id, self.health.board_ok(guild_id))
+        else:
+            self._report(guild_id, status)
 
     async def _sync(self, guild_id: int) -> str:
         channel_id = await self.db.get_board_channel(guild_id)

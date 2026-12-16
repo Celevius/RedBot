@@ -8,6 +8,29 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Health alerts.** With `ALERT_WEBHOOK_URL` (a Discord webhook of an admin channel) and optionally
+  `ALERT_MENTION` in `.env`, the bot reports when the board can't be refreshed 3 times in a row, the board
+  channel is gone or no board channel is set, and again when it works.
+- Health check: the bot writes `redbot-health.json` next to its database after every refresh round, and
+  `python -m redbot.health` says whether it is connected to Discord and its board loop is running. Both
+  Dockerfiles use it as `HEALTHCHECK`, so `docker ps` shows `(healthy)` or `(unhealthy)`.
+- `HEARTBEAT_URL` (e.g. healthchecks.io): called every minute while the bot is healthy, so an outside service
+  can alert when the whole server is down.
+- **Automatic updates on Windows** (`scripts\windows\auto-update.ps1`, every 15 minutes): installs the newest
+  GitHub release, waits until it is healthy and rolls back to the previous version if it isn't. Local edits to
+  tracked files no longer block updates. Results are posted to the alert channel.
+- **Watchdog on Windows** (`scripts\windows\watchdog.ps1`, every 5 minutes): alerts when the bot is stopped,
+  keeps crashing or is unhealthy, reminds every 6 hours, restarts an unhealthy bot once after 15 minutes, and
+  says when it's back.
+- `scripts\windows\install-host-tasks.ps1` registers both as scheduled tasks, warns about other tasks that
+  start the bot, and posts a test alert.
+
+### Changed
+- `docker-deploy.ps1` waits until the new version is healthy and starts the previous one again if it isn't.
+  Each build is tagged with its version (`redbot:0.3.0`); old images are cleaned up.
+- A server whose board fails to refresh is retried on the next round instead of waiting for the next change.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added

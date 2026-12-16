@@ -83,8 +83,17 @@ powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1   #
 cmd /c "docker logs -f redbot 2>&1"                                            # should say "Logged in as ..."
 ```
 
-To update later, run `git pull` and then the deploy script again. The data lives in the `redbot-data` volume
-and is kept when the bot is updated.
+The deploy script waits until the bot is logged in and healthy. If the new build doesn't get there, it starts
+the version that ran before again. The data lives in the `redbot-data` volume and is kept on every update.
+
+Then set up automatic updates and health alerts once (see [Automatic updates and health alerts](#automatic-updates-and-health-alerts)):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\install-host-tasks.ps1   # elevated PowerShell
+```
+
+After that, new releases are installed by themselves. Run the deploy script by hand only after changing `.env`.
+Don't start the bot with any other script or task: Docker starts it again after a reboot by itself.
 
 Good to know:
 - The Windows version inside the image has to match the host. The script detects it (Server 2019 → `ltsc2019`,
@@ -138,6 +147,69 @@ Steam and the Discord CDN), and no database server.
 In Discord, create a channel such as `#now-playing`, ideally where only the bot can post, then run
 `/board channel #now-playing`.
 
+## Automatic updates and health alerts
+
+### Alerts
+
+Alerts are posted by a Discord **webhook**, so they arrive even when the bot itself is offline.
+
+1. Create a private channel for admins, e.g. `#bot-alerts`. Channel settings → **Integrations** → **Webhooks** →
+   **New Webhook** → **Copy Webhook URL**.
+2. Put it into `.env` on the server, plus who should be pinged (right-click a user → *Copy User ID*, with
+   Developer Mode on):
+   ```
+   ALERT_WEBHOOK_URL=https://discord.com/api/webhooks/...
+   ALERT_MENTION=<@123456789012345678>
+   ```
+3. Run the deploy script again (Docker reads `.env` only when the container is created).
+
+What sends alerts:
+
+| Who | When |
+| --- | --- |
+| The bot | The board can't be refreshed 3 times in a row (e.g. missing permissions, Discord errors), the board channel was deleted or no board channel is set. And a message once it works again. |
+| Watchdog (Windows task, every 5 min) | The bot is stopped, keeps crashing, isn't logged in to Discord, or its board loop is stuck. And when it's back. While it's still down, a reminder every 6 hours. If it stays unhealthy for 15 minutes, the watchdog restarts it once. |
+| Auto-updater (Windows task, every 15 min) | A new release was installed, or an update failed and was rolled back. |
+| Outside service (optional) | The whole server is down, so neither the bot nor the watchdog can report anything. See below. |
+
+**Whole server down:** create a free check on [healthchecks.io](https://healthchecks.io) (period 5 minutes,
+grace 10 minutes, add its Discord or e-mail integration) and put its ping URL into `.env` as
+`HEARTBEAT_URL=https://hc-ping.com/...`. The bot calls it every minute while it's healthy. When the calls stop,
+healthchecks.io alerts you.
+
+**How "healthy" is decided:** after every board refresh round, the bot writes `redbot-health.json` next to its
+database. `python -m redbot.health` reads it and says *unhealthy* if the bot hasn't been connected to Discord for
+5 minutes, the board loop stopped, or refreshing keeps failing. Docker runs that check every minute
+(`HEALTHCHECK` in the Dockerfiles), so `docker ps` shows `(healthy)` or `(unhealthy)` next to the bot.
+
+### Automatic updates (Windows with Docker)
+
+`scripts\windows\install-host-tasks.ps1` (elevated PowerShell) registers two scheduled tasks that run as SYSTEM,
+also when nobody is logged in: **RedBot Auto-Update** (every 15 minutes) and **RedBot Watchdog** (every
+5 minutes). It also warns about other tasks that start the bot, and posts a test alert.
+
+Each auto-update run:
+1. Looks up the newest release (`vX.Y.Z` tag) on GitHub and the version of the running container.
+2. If there is a newer one, puts the folder on that release. Local edits to tracked files (e.g. `.env.example`)
+   are discarded so they can't block the update. `.env` and the data volume are kept.
+3. Builds it and replaces the container. If the new version isn't logged in and healthy within about
+   7 minutes, the previous version is started again and the folder is put back. That release isn't tried again;
+   the next newer one is.
+4. Posts the result to the alert channel.
+
+A bot that was stopped on purpose (`docker stop redbot`) is not updated or started. Useful commands:
+
+```powershell
+Start-ScheduledTask -TaskName "RedBot Auto-Update"                      # check for an update now
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\auto-update.ps1 -Force   # retry a failed release
+Get-Content .\logs\auto-update.log -Tail 30                             # what happened
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\install-host-tasks.ps1 -NoAutoUpdate  # only alerts
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\install-host-tasks.ps1 -Uninstall     # remove both
+```
+
+Without Docker (`install-task.ps1`) or on Linux there is no auto-updater yet: update with `git pull` and the
+steps of that section. The bot's own alerts and `HEARTBEAT_URL` work everywhere.
+
 ## Configuration
 
 All settings are environment variables (or lines in `.env`), see [.env.example](.env.example).
@@ -151,6 +223,10 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
 | `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored. |
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |
+| `ALERT_WEBHOOK_URL` | empty | Discord webhook for health alerts (bot, watchdog and auto-updater). |
+| `ALERT_MENTION` | empty | Who to ping in alerts, e.g. `<@user id>` or `<@&role id>`. |
+| `HEARTBEAT_URL` | empty | Called every minute while the bot is healthy (e.g. healthchecks.io), to notice when the whole server is down. |
+| `HEALTH_FILE` | next to the database | Where the heartbeat file for the health check is written. |
 
 ## Troubleshooting
 
@@ -169,10 +245,13 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 **Is the update really running?**
 Run `/version` in Discord (0.1.4 and newer). Or check the first lines of the log: `RedBot 0.1.4 logged in as …` and `Commands registered in 1 server(s): …`.
 Windows: `cmd /c "docker logs redbot 2>&1" | findstr /C:"logged in" /C:"Commands registered"`.
-If the version is old, the container wasn't rebuilt: run `git pull` and the deploy script again.
+If the version is old, the container wasn't rebuilt: see the next point.
 
 **Updates don't arrive (`/version` shows an old version or doesn't exist)**
-The folder is probably not on the `main` branch (very early copies were on a `claude/...` branch), or `git pull`
+With the auto-updater: check `logs\auto-update.log` and the alert channel. A release that failed to start is
+skipped until a newer one comes out; retry it with `auto-update.ps1 -Force`.
+
+Without it: the folder is probably not on the `main` branch (very early copies were on a `claude/...` branch), or `git pull`
 stopped with an error. Check with `git status`: it must say `On branch main` and `up to date with 'origin/main'`.
 To fix it (keeps your `.env`):
 ```powershell
