@@ -41,12 +41,13 @@ Games get on the board in two ways:
    from "Playing now" to "Last played".
 
 A member can be on several cards at once, e.g. playing WoW now and GTA yesterday, or a `/playing` entry for one
-game while Discord detects another. Games being played right now come first.
+game while Discord detects another. The **most played games are at the top**: most players in the last days (playing
+now and last played together), then most players right now, then the most recent activity.
 
 The board is a **fixed set of 11 messages**: the top 10 games as big cards and, at the bottom, one compact card
 with **"Also played"** (the games that don't fit) and the **➕ Add a game** button. The bot posts them once (silently) when the board channel is set and from then on only edits
 them, so a game starting never creates a new post, notification or unread badge. Unused messages show a small "·"
-at the top of the board.
+above the "Add a game" message.
 
 Button presses show up right away. Everything else is refreshed every 60 seconds (configurable). It is deliberately not live, to stay well within
 Discord's rate limits.
@@ -394,8 +395,7 @@ contains `Dockerfile.windows` and run `git pull`.
   falls back to Steam.
 - **Automatic detection** only sees what members share publicly in their Discord status. If someone hides their
   activity in Discord, or uses `/auto-detect enabled:False`, they're not added automatically.
-- The board's 11 messages are always edited in place and re-sorted on every refresh (live games first, then the
-  most recently played). Games older than the retention window drop off (checked every hour). If someone deletes
+- The board's 11 messages are always edited in place and re-sorted on every refresh (most played first). Games older than the retention window drop off (checked every hour). If someone deletes
   one of the messages, the bot posts a replacement silently. Leave the board channel to the bot, otherwise other
   messages end up between the cards.
 - "Last played" comes from the same play-time log as `/stats`, so after updating, the board already shows what

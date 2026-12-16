@@ -100,12 +100,15 @@ def test_card_shows_playing_now_and_last_played():
     assert "PLAYING NOW" not in str(only_recent.to_components())
 
 
-def test_board_order_live_first_then_most_recent():
+def test_board_order_most_played_first():
     t = time.time()
-    games = board_games([sess(1, "A", t)], [RecentPlay(2, "b", "B", t - 100), RecentPlay(3, "c", "C", t - 10),
-                                            RecentPlay(4, "a", "A", t - 50)])
-    assert [g.key for g in games] == ["a", "c", "b"]
-    assert [r.user_id for r in games[0].recent] == [4]
+    games = board_games(
+        [sess(1, "A", t), sess(5, "D", t)],
+        [RecentPlay(2, "b", "B", t - 100), RecentPlay(3, "c", "C", t - 10), RecentPlay(4, "a", "A", t - 50),
+         RecentPlay(6, "b", "B", t - 200), RecentPlay(7, "b", "B", t - 300)])
+    # B: 3 players (all earlier), A: 2 (1 now), D: 1 now, C: 1 earlier
+    assert [g.key for g in games] == ["b", "a", "d", "c"]
+    assert [r.user_id for r in games[1].recent] == [4]
 
 
 async def test_board_folds_extra_games_into_one_card(db):
