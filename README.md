@@ -18,6 +18,8 @@ A **board channel** shows one big card per game that members of the server have 
 - 🟢 **Playing now**: everyone in the game at the moment, and since when,
 - 🕒 **Last played**: everyone who played it in the last days, each with a "2 hours ago" / "3 days ago" time
   (shown in every reader's own time zone). Cards nobody is playing right now turn grey,
+- player names are clickable: click one to open the profile and send a message. Nobody gets pinged by the
+  board,
 - who is **looking for players** (🔎, card turns green), with their note, e.g. "ranked, need 2 more",
 - three buttons:
   - **🎮 I'm playing this too**: puts you on the card (for 3 hours by default),

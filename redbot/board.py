@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from collections import OrderedDict
@@ -20,7 +21,12 @@ log = logging.getLogger(__name__)
 EMPTY_KEY = "__empty__"
 MORE_KEY = "__more__"
 MAX_CARDS = 20                            # more games than this are listed together on one compact card
-FULL_REFRESH_EVERY = 3600                 # re-check all boards hourly, so games older than the window drop off
+FULL_REFRESH_EVERY = 3600
+# Player names are clickable mentions. A new card is posted without any mentions allowed, so nobody gets pinged,
+# and then edited with user mentions allowed: Discord doesn't notify on edits, but it does then send the mentioned
+# users along with the message, so everyone's app can show the name (instead of a raw ID) and open the profile.
+NO_PING = discord.AllowedMentions.none()
+RESOLVE_MENTIONS = discord.AllowedMentions(everyone=False, roles=False, users=True, replied_user=False)                 # re-check all boards hourly, so games older than the window drop off
 RETRY_LOOKUP_AFTER = 24 * 3600            # retry games without an icon once a day
 
 
@@ -240,13 +246,12 @@ class BoardManager:
         sessions = await self.db.guild_sessions(guild_id)
         days = await self.db.retention_days(guild_id)
         recent = await self.db.recent_plays(guild_id, time.time() - days * 86400) if days else []
+        recent = self._still_members(guild_id, recent)
         games = board_games(sessions, recent)
         shown, more = games[:MAX_CARDS], games[MAX_CARDS:]
-        names = await self._display_names(
-            guild_id, {s.user_id for g in shown for s in g.live} | {r.user_id for g in shown for r in g.recent})
         wanted: "OrderedDict[str, discord.ui.LayoutView]" = OrderedDict()
         for g in shown:
-            wanted[g.key] = render_card(await self.db.get_game(g.key), g.live, names, g.recent)
+            wanted[g.key] = render_card(await self.db.get_game(g.key), g.live, g.recent)
         if more:
             wanted[MORE_KEY] = render_more([(g.name, len(g.live) + len(g.recent), None if g.live else g.last_activity)
                                            for g in more])
@@ -269,7 +274,8 @@ class BoardManager:
                     continue
                 if old_digest and old_digest.startswith("v2:"):
                     try:
-                        await channel.get_partial_message(message_id).edit(view=view)
+                        await channel.get_partial_message(message_id).edit(view=view,
+                                                                           allowed_mentions=RESOLVE_MENTIONS)
                         await self.db.set_board_message(guild_id, key, message_id, digest)
                         continue
                     except discord.NotFound:
@@ -277,23 +283,21 @@ class BoardManager:
                 else:
                     # Old embed-style card: Discord can't turn it into the new layout, so replace it.
                     await self._delete(channel, message_id)
-            msg = await channel.send(view=view, allowed_mentions=discord.AllowedMentions.none())
+            msg = await channel.send(view=view, allowed_mentions=NO_PING)
             await self.db.set_board_message(guild_id, key, msg.id, digest)
+            if "<@" in json.dumps(view.to_components()):
+                try:
+                    await msg.edit(view=view, allowed_mentions=RESOLVE_MENTIONS)
+                except discord.HTTPException:
+                    log.warning("Could not add clickable names to board card %s", msg.id)
         return "ok"
 
-    async def _display_names(self, guild_id: int, user_ids: set[int]) -> dict[int, str]:
+    def _still_members(self, guild_id: int, recent: list[RecentPlay]) -> list[RecentPlay]:
+        """Drop "last played" entries of people who left the server (only when the member list is complete)."""
         guild = self.client.get_guild(guild_id)
-        names: dict[int, str] = {}
-        for uid in user_ids:
-            member = guild.get_member(uid) if guild else None
-            if member is None and guild is not None:
-                try:
-                    member = await guild.fetch_member(uid)
-                except discord.HTTPException:
-                    member = None
-            if member is not None:
-                names[uid] = member.display_name
-        return names
+        if not isinstance(guild, discord.Guild) or not guild.chunked:
+            return recent
+        return [r for r in recent if guild.get_member(r.user_id) is not None]
 
     async def reset(self, guild_id: int, old_channel_id: int | None) -> None:
         """Forget (and try to delete) old board messages, e.g. when the board channel changes."""
