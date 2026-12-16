@@ -1,3 +1,3 @@
 """RedBot: a Discord bot for the Redemption community server."""
 
-__version__ = "0.1.6"
+__version__ = "0.2.0"

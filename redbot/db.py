@@ -45,6 +45,22 @@ CREATE TABLE IF NOT EXISTS auto_opt_out (
     PRIMARY KEY (guild_id, user_id)
 );
 
+-- "Leave" on a card of an automatically detected game hides it until the member plays something else.
+CREATE TABLE IF NOT EXISTS auto_dismissed (
+    guild_id INTEGER NOT NULL,
+    user_id  INTEGER NOT NULL,
+    game_key TEXT    NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+);
+
+-- Games admins don't want detected automatically (launchers like CurseForge, etc.).
+CREATE TABLE IF NOT EXISTS ignored_games (
+    guild_id     INTEGER NOT NULL,
+    game_key     TEXT    NOT NULL,
+    display_name TEXT    NOT NULL,
+    PRIMARY KEY (guild_id, game_key)
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -76,6 +92,7 @@ class Game:
     store_url: str | None
     icon_locked: bool
     looked_up_at: float | None
+    banner_url: str | None = None
 
 
 class Database:
@@ -87,7 +104,16 @@ class Database:
         self.conn = await aiosqlite.connect(self.path)
         self.conn.row_factory = aiosqlite.Row
         await self.conn.executescript(SCHEMA)
+        await self._migrate()
         await self.conn.commit()
+
+    async def _migrate(self) -> None:
+        async with self.conn.execute("PRAGMA table_info(games)") as cur:
+            columns = {r[1] for r in await cur.fetchall()}
+        if "banner_url" not in columns:
+            # 0.2.0: wide banner artwork. Mark every game for a fresh lookup so they get one.
+            await self.conn.execute("ALTER TABLE games ADD COLUMN banner_url TEXT")
+            await self.conn.execute("UPDATE games SET looked_up_at = 0")
 
     async def close(self) -> None:
         if self.conn:
@@ -175,6 +201,10 @@ class Database:
         ) as cur:
             return [_session(r) for r in await cur.fetchall()]
 
+    async def active_game_names(self) -> list[str]:
+        async with self.conn.execute("SELECT DISTINCT game_name FROM sessions") as cur:
+            return [r[0] for r in await cur.fetchall()]
+
     async def known_game_names(self, guild_id: int, prefix: str, limit: int = 25) -> list[str]:
         """Names for autocomplete: games played in this guild plus every game we know an icon for."""
         like = f"%{prefix}%"
@@ -204,6 +234,52 @@ class Database:
         ) as cur:
             return await cur.fetchone() is not None
 
+    # ---- "leave" for detected games ------------------------------------
+    async def set_dismissed(self, guild_id: int, user_id: int, game_key: str | None) -> None:
+        if game_key:
+            await self.conn.execute(
+                "INSERT INTO auto_dismissed (guild_id, user_id, game_key) VALUES (?, ?, ?) "
+                "ON CONFLICT(guild_id, user_id) DO UPDATE SET game_key = excluded.game_key",
+                (guild_id, user_id, game_key))
+        else:
+            await self.conn.execute("DELETE FROM auto_dismissed WHERE guild_id = ? AND user_id = ?",
+                                    (guild_id, user_id))
+        await self.conn.commit()
+
+    async def get_dismissed(self, guild_id: int, user_id: int) -> str | None:
+        async with self.conn.execute(
+            "SELECT game_key FROM auto_dismissed WHERE guild_id = ? AND user_id = ?", (guild_id, user_id)
+        ) as cur:
+            row = await cur.fetchone()
+        return row[0] if row else None
+
+    # ---- ignore list ----------------------------------------------------
+    async def set_ignored(self, guild_id: int, game_key: str, display_name: str, ignored: bool) -> bool:
+        if ignored:
+            cur = await self.conn.execute(
+                "INSERT OR IGNORE INTO ignored_games (guild_id, game_key, display_name) VALUES (?, ?, ?)",
+                (guild_id, game_key, display_name))
+            # Drop current automatic entries for it right away.
+            await self.conn.execute(
+                "DELETE FROM sessions WHERE guild_id = ? AND game_key = ? AND source = 'auto'", (guild_id, game_key))
+        else:
+            cur = await self.conn.execute(
+                "DELETE FROM ignored_games WHERE guild_id = ? AND game_key = ?", (guild_id, game_key))
+        await self.conn.commit()
+        return cur.rowcount > 0
+
+    async def is_ignored(self, guild_id: int, game_key: str) -> bool:
+        async with self.conn.execute(
+            "SELECT 1 FROM ignored_games WHERE guild_id = ? AND game_key = ?", (guild_id, game_key)
+        ) as cur:
+            return await cur.fetchone() is not None
+
+    async def ignored_games(self, guild_id: int) -> list[tuple[str, str]]:
+        async with self.conn.execute(
+            "SELECT game_key, display_name FROM ignored_games WHERE guild_id = ? ORDER BY display_name", (guild_id,)
+        ) as cur:
+            return [(r[0], r[1]) for r in await cur.fetchall()]
+
     # ---- games ----------------------------------------------------------
     async def get_game(self, key: str) -> Game | None:
         async with self.conn.execute("SELECT * FROM games WHERE game_key = ?", (key,)) as cur:
@@ -213,15 +289,27 @@ class Database:
         return Game(
             game_key=row["game_key"], display_name=row["display_name"], icon_url=row["icon_url"],
             store_url=row["store_url"], icon_locked=bool(row["icon_locked"]), looked_up_at=row["looked_up_at"],
+            banner_url=row["banner_url"],
         )
+
+    async def get_game_by_key_prefix(self, key: str) -> Game | None:
+        """Button IDs carry at most 80 characters of the game key."""
+        game = await self.get_game(key)
+        if game or len(key) < 80:
+            return game
+        async with self.conn.execute(
+            "SELECT game_key FROM games WHERE substr(game_key, 1, ?) = ? LIMIT 1", (len(key), key)
+        ) as cur:
+            row = await cur.fetchone()
+        return await self.get_game(row[0]) if row else None
 
     async def save_game(self, g: Game) -> None:
         await self.conn.execute(
-            "INSERT INTO games (game_key, display_name, icon_url, store_url, icon_locked, looked_up_at) "
-            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(game_key) DO UPDATE SET display_name = excluded.display_name, "
+            "INSERT INTO games (game_key, display_name, icon_url, store_url, icon_locked, looked_up_at, banner_url) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(game_key) DO UPDATE SET display_name = excluded.display_name, "
             "icon_url = excluded.icon_url, store_url = excluded.store_url, icon_locked = excluded.icon_locked, "
-            "looked_up_at = excluded.looked_up_at",
-            (g.game_key, g.display_name, g.icon_url, g.store_url, int(g.icon_locked), g.looked_up_at),
+            "looked_up_at = excluded.looked_up_at, banner_url = excluded.banner_url",
+            (g.game_key, g.display_name, g.icon_url, g.store_url, int(g.icon_locked), g.looked_up_at, g.banner_url),
         )
         await self.conn.commit()
 

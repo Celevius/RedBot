@@ -4,6 +4,7 @@ redbot/__init__.py
 redbot/__main__.py
 redbot/board.py
 redbot/bot.py
+redbot/cards.py
 redbot/certs.py
 redbot/config.py
 redbot/db.py
@@ -18,6 +19,7 @@ redbot/cogs/playing.py
 tests/test_board.py
 tests/test_board_channel.py
 tests/test_bot.py
+tests/test_buttons.py
 tests/test_config.py
 tests/test_games.py
 tests/test_main.py
