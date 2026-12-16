@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-16
+
 ### Changed
 - An offline game server now comes with a plain explanation (in **Check now**, after saving and in the log), e.g.
   "reachable, but nothing replies on the UDP query port: most likely a firewall". Every check names the exact address
