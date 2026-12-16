@@ -15,6 +15,11 @@ log = logging.getLogger(__name__)
 
 class RedBot(commands.Bot):
     def __init__(self, config: Config):
+        # The bot never joins voice channels, so discord.py's "PyNaCl/davey is not installed, voice will NOT be
+        # supported" warnings at startup are just noise.
+        discord.VoiceClient.warn_nacl = False
+        if hasattr(discord.VoiceClient, "warn_dave"):
+            discord.VoiceClient.warn_dave = False
         intents = discord.Intents.default()
         if config.auto_detect:
             # Both are "privileged" intents: enable them in the Discord Developer Portal (Bot tab).

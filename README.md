@@ -3,7 +3,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.1.2** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.1.3** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -62,7 +62,7 @@ cd RedBot
 powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1   # first run creates .env
 notepad .env                                                                  # put DISCORD_TOKEN=... in
 powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1   # builds and starts the bot
-docker logs -f redbot                                                         # should say "Logged in as ..."
+cmd /c "docker logs -f redbot 2>&1"                                            # should say "Logged in as ..."
 ```
 
 To update later, run `git pull` and then the deploy script again. The data lives in the `redbot-data` volume
@@ -147,6 +147,10 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
    without the `bot` scope: open the invite link (Setup, step 1.3) again and add it to the server.
 2. Make sure the bot's role can **View Channel**, **Send Messages**, **Embed Links** and **Read Message History**
    in the board channel (channel settings → Permissions). Private channels need the role added explicitly.
+
+**Red `NativeCommandError` around `docker logs` in PowerShell**
+Not an error. Windows PowerShell shows everything a program writes to stderr in red, and Python logs to stderr.
+Use `cmd /c "docker logs -f redbot 2>&1"` to see the log without it.
 
 **"CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate"**
 Fixed in 0.1.1: the bot brings its own certificate bundle. Run `git pull` and the deploy script again

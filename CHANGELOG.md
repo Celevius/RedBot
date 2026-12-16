@@ -3,6 +3,13 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
+## [0.1.3] - 2026-12-16
+
+### Changed
+- No more "PyNaCl/davey is not installed, voice will NOT be supported" warnings at startup. The bot doesn't use
+  voice, so they were only confusing.
+- README: how to read the Docker log in PowerShell without red `NativeCommandError` noise.
+
 ## [0.1.2] - 2026-12-16
 
 ### Fixed
