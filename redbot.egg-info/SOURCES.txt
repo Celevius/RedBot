@@ -9,12 +9,14 @@ redbot/certs.py
 redbot/config.py
 redbot/db.py
 redbot/games.py
+redbot/health.py
 redbot.egg-info/PKG-INFO
 redbot.egg-info/SOURCES.txt
 redbot.egg-info/dependency_links.txt
 redbot.egg-info/requires.txt
 redbot.egg-info/top_level.txt
 redbot/cogs/__init__.py
+redbot/cogs/admin.py
 redbot/cogs/playing.py
 tests/test_board.py
 tests/test_board_channel.py
@@ -22,5 +24,6 @@ tests/test_bot.py
 tests/test_buttons.py
 tests/test_config.py
 tests/test_games.py
+tests/test_health.py
 tests/test_main.py
 tests/test_release_info.py

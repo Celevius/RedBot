@@ -35,7 +35,7 @@ async def test_board_channel_when_bot_is_not_in_server():
     bot = MagicMock()
     bot.get_guild.return_value = None
     interaction = make_interaction()
-    await Playing.board_channel.callback(Playing(bot), interaction, SimpleNamespace(id=5))
+    await Playing(bot).board_channel(interaction, SimpleNamespace(id=5))
     assert sent_text(interaction) == NOT_IN_SERVER
 
 
@@ -44,7 +44,7 @@ async def test_board_channel_when_bot_cannot_see_channel(monkeypatch):
     bot.get_guild.return_value = MagicMock()
     monkeypatch.setattr("redbot.cogs.playing.get_text_channel", AsyncMock(return_value=None))
     interaction = make_interaction()
-    await Playing.board_channel.callback(Playing(bot), interaction, SimpleNamespace(id=5))
+    await Playing(bot).board_channel(interaction, SimpleNamespace(id=5))
     assert "View Channel" in sent_text(interaction)
 
 
@@ -56,7 +56,7 @@ async def test_board_channel_reports_missing_permissions(monkeypatch):
     channel.permissions_for.return_value = discord.Permissions(view_channel=True, send_messages=True)
     monkeypatch.setattr("redbot.cogs.playing.get_text_channel", AsyncMock(return_value=channel))
     interaction = make_interaction()
-    await Playing.board_channel.callback(Playing(bot), interaction, SimpleNamespace(id=5))
+    await Playing(bot).board_channel(interaction, SimpleNamespace(id=5))
     assert "Embed Links" in sent_text(interaction) and "Read Message History" in sent_text(interaction)
 
 
@@ -123,6 +123,6 @@ async def test_refresh_without_board_channel_says_so(tmp_path):
     bot.board = BoardManager(MagicMock(), db, refresh_seconds=1)
     bot.config.auto_detect = True
     interaction = make_interaction()
-    await Playing.board_refresh.callback(Playing(bot), interaction)
+    await Playing(bot).board_refresh(interaction)
     assert sent_text(interaction) == BOARD_STATUS["no_channel"]
     await db.close()

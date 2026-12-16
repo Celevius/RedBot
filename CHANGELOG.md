@@ -31,6 +31,14 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
   Each build is tagged with its version (`redbot:0.3.0`); old images are cleaned up.
 - A server whose board fails to refresh is retried on the next round instead of waiting for the next change.
 
+## [0.3.1] - 2026-12-16
+
+### Changed
+- All server management commands now start with `/redbot`: `/redbot board channel`, `/redbot board refresh`,
+  `/redbot board game-icon`, `/redbot board ignore`, `/redbot board unignore` and `/redbot board debug`
+  (before: `/board ...`). Member commands (`/playing`, `/stop-playing`, `/auto-detect`, `/version`) stay as they
+  are. The old `/board` commands disappear automatically when the bot restarts. The board channel setting is kept.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added

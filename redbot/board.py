@@ -178,10 +178,10 @@ class BoardManager:
             self.health.board_problem(guild_id, f"refreshing the board fails: {text}")
         elif status == "no_channel":
             self.health.board_problem(guild_id, "no board channel is set (any more), so nothing is shown. "
-                                                "Run `/board channel`.", immediate=True)
+                                                "Run `/redbot board channel`.", immediate=True)
         elif status == "channel_missing":
             self.health.board_problem(guild_id, "the board channel was deleted or the bot can't see it any more. "
-                                                "Run `/board channel` again.")
+                                                "Run `/redbot board channel` again.")
 
     async def _report_async(self, guild_id: int, status: str) -> None:
         if not self.health:
