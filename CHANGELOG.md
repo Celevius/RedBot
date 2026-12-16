@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-16
+
 ### Changed
 - The board no longer posts a new message for every new game. It is a fixed set of 11 messages, the top 10 games as
   big cards plus one "Also played" card for the rest, posted once (silently) and from then on only edited. No more
