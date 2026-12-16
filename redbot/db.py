@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS planned_sessions (
     ends_at           REAL    NOT NULL,
     slots             INTEGER,              -- max. players, NULL = no limit
     status            TEXT    NOT NULL DEFAULT 'planned',  -- planned | cancelled
+    remind            INTEGER NOT NULL DEFAULT 0,  -- organizer wants a DM reminder for everyone signed up
     reminded          INTEGER NOT NULL DEFAULT 0,
     reminder_channel_id INTEGER,
     reminder_message_id INTEGER,
@@ -185,6 +186,7 @@ class PlannedSession:
     reminder_message_id: int | None
     event_id: int | None
     created_at: float
+    remind: bool = False
 
 
 @dataclass
@@ -282,6 +284,11 @@ class Database:
         for column, kind in GUILD_SETTING_COLUMNS.items():
             if column not in settings_columns:
                 await self.conn.execute(f"ALTER TABLE guild_settings ADD COLUMN {column} {kind}")
+        async with self.conn.execute("PRAGMA table_info(planned_sessions)") as cur:
+            planned_columns = {r[1] for r in await cur.fetchall()}
+        if "remind" not in planned_columns:
+            # 0.9: reminders are opt-in per session (by DM). Older sessions get none.
+            await self.conn.execute("ALTER TABLE planned_sessions ADD COLUMN remind INTEGER NOT NULL DEFAULT 0")
 
     async def close(self) -> None:
         if self.conn:
@@ -655,12 +662,13 @@ class Database:
 
     # ---- planned sessions --------------------------------------------------
     async def create_planned(self, guild_id: int, organizer_id: int, game_key: str, game_name: str,
-                             note: str | None, starts_at: float, ends_at: float, slots: int | None) -> PlannedSession:
+                             note: str | None, starts_at: float, ends_at: float, slots: int | None,
+                             remind: bool = False) -> PlannedSession:
         now = time.time()
         cur = await self.conn.execute(
             "INSERT INTO planned_sessions (guild_id, organizer_id, game_key, game_name, note, starts_at, ends_at, "
-            "slots, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (guild_id, organizer_id, game_key, game_name, note, starts_at, ends_at, slots, now))
+            "slots, remind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (guild_id, organizer_id, game_key, game_name, note, starts_at, ends_at, slots, int(remind), now))
         session_id = cur.lastrowid
         await self.conn.execute(
             "INSERT INTO planned_signups (session_id, user_id, status, signed_at) VALUES (?, ?, 'going', ?)",
@@ -687,7 +695,7 @@ class Database:
 
     async def planned_due_for_reminder(self, before: float) -> list[PlannedSession]:
         async with self.conn.execute(
-            "SELECT * FROM planned_sessions WHERE status = 'planned' AND reminded = 0 AND starts_at <= ? "
+            "SELECT * FROM planned_sessions WHERE status = 'planned' AND remind = 1 AND reminded = 0 AND starts_at <= ? "
             "AND ends_at > ?", (before, time.time())
         ) as cur:
             return [_planned(r) for r in await cur.fetchall()]
@@ -792,7 +800,7 @@ def _planned(row) -> PlannedSession:
         game_name=row["game_name"], note=row["note"], starts_at=row["starts_at"], ends_at=row["ends_at"],
         slots=row["slots"], status=row["status"], reminded=bool(row["reminded"]),
         reminder_channel_id=row["reminder_channel_id"], reminder_message_id=row["reminder_message_id"],
-        event_id=row["event_id"], created_at=row["created_at"],
+        event_id=row["event_id"], created_at=row["created_at"], remind=bool(row["remind"]),
     )
 
 

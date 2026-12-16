@@ -102,7 +102,7 @@ def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str,
         going, maybe = people.get("going", []), people.get("maybe", [])
         when = "🔴 now" if s.starts_at <= now else f"`{day:%H:%M}`"
         count = going_text(s, len(going)) + (" · **full**" if s.slots and len(going) >= s.slots else "")
-        line = f"{when} **{_esc(s.game_name)}** · {count} · by <@{s.organizer_id}>"
+        line = f"{when} **{_esc(s.game_name)}**{' 🔔' if s.remind else ''} · {count} · by <@{s.organizer_id}>"
         if s.note:
             line += f" · „{_esc(s.note)}“"
         if server_lines and s.game_key in server_lines and s.starts_at < now + SERVER_STATUS_AHEAD:
@@ -151,7 +151,7 @@ def _options(sessions: list[PlannedSession], counts: dict[int, tuple[int, int]],
     for s in sessions:
         going, _ = counts.get(s.id, (0, 0))
         when = local(s.starts_at, tz)
-        label = f"{WEEKDAY_NAMES[when.weekday()][:3]} {when:%d.%m. %H:%M} · {s.game_name}"
+        label = f"{WEEKDAY_NAMES[when.weekday()][:3]} {when:%d.%m. %H:%M} · {s.game_name}" + (" 🔔" if s.remind else "")
         options.append(discord.SelectOption(label=label[:100], value=str(s.id),
                                             description=(going_text(s, going) + (f" · {s.note}" if s.note else ""))[:100]))
     return options
@@ -189,6 +189,8 @@ def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str,
         lines.append(f"📝 „{_esc(s.note)}“")
     hours = (s.ends_at - s.starts_at) / 3600
     lines.append(f"⏱️ about {hours:g} hour{'s' if hours != 1 else ''}")
+    if s.remind:
+        lines.append("🔔 Everyone signed up gets a DM reminder shortly before it starts")
     if server_line and s.status == "planned" and s.ends_at > now:
         lines.append(f"{server_line} right now")
     head = f"✅ **Going ({len(going)}{'/' + str(s.slots) if s.slots else ''})**"

@@ -23,7 +23,6 @@ TIMES = ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "16:30",
          "01:00"]
 AFTER_MIDNIGHT = {"00:00", "00:30", "01:00"}
 DEFAULT_TIME = "20:00"
-SLOT_CHOICES = ["none", *map(str, range(2, 11)), "12", "15", "20", "25", "30", "40", "50"]
 
 
 @dataclass
@@ -33,7 +32,8 @@ class FormValues:
     day: str | None = None      # ISO date
     time: str = DEFAULT_TIME
     note: str = ""
-    slots: str = "none"
+    slots: str = "none"         # only set from /session (the form has no room for it, see PlanModal)
+    remind: bool = False        # DM everyone signed up shortly before the start
 
 
 def day_options(today: date, selected: str | None) -> list[discord.SelectOption]:
@@ -52,11 +52,6 @@ def day_options(today: date, selected: str | None) -> list[discord.SelectOption]
 def time_options(selected: str) -> list[discord.SelectOption]:
     return [discord.SelectOption(label=t + (" (after midnight)" if t in AFTER_MIDNIGHT else ""), value=t,
                                  default=t == selected) for t in TIMES]
-
-
-def slot_options(selected: str) -> list[discord.SelectOption]:
-    return [discord.SelectOption(label="No limit" if s == "none" else f"{s} players", value=s, default=s == selected)
-            for s in SLOT_CHOICES]
 
 
 def start_time(day_iso: str, clock: str, tz: ZoneInfo) -> datetime:
@@ -79,17 +74,21 @@ class PlanModal(ui.Modal, title="Plan a session"):
         self.time = ui.Select(options=time_options(v.time))
         self.note = ui.TextInput(required=False, max_length=150, placeholder="e.g. raid, need a healer",
                                  default=v.note or None)
-        self.slots = ui.Select(options=slot_options(v.slots), required=False)
+        # A form holds at most 5 fields, so the reminder checkbox took the place of "Max. players"
+        # (still available as /session slots). A limit set there survives "Fix it".
+        self.slots_value = v.slots
+        self.remind = ui.Checkbox(default=v.remind)
         self.add_item(ui.Label(text="Game", component=self.game))
         self.add_item(ui.Label(text="Day", component=self.day))
         self.add_item(ui.Label(text="Time", description=f"{cog.tz.key.replace('_', ' ')} time", component=self.time))
         self.add_item(ui.Label(text="Note (optional)", component=self.note))
-        self.add_item(ui.Label(text="Max. players (optional)", component=self.slots))
+        self.add_item(ui.Label(text="🔔 Reminder", description="DM everyone signed up shortly before it starts",
+                               component=self.remind))
 
     def values(self) -> FormValues:
         return FormValues(game=self.game.value.strip(), day=(self.day.values or [None])[0],
                           time=(self.time.values or [DEFAULT_TIME])[0], note=self.note.value.strip(),
-                          slots=(self.slots.values or ["none"])[0])
+                          slots=self.slots_value, remind=bool(self.remind.value))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.cog.plan_from_form(interaction, self.values())

@@ -79,12 +79,13 @@ class Sessions(commands.Cog):
         note="Optional: e.g. 'raid, need a healer'",
         slots="Optional: max. number of players",
         hours="About how long (default 2 hours)",
+        reminder="DM everyone who signs up a reminder shortly before it starts (default: no)",
     )
     async def session(self, interaction: discord.Interaction, game: app_commands.Range[str, 1, 100],
                       when: app_commands.Range[str, 1, 60], note: app_commands.Range[str, 1, 150] | None = None,
                       slots: app_commands.Range[int, 1, 100] | None = None,
-                      hours: app_commands.Range[int, 1, 12] | None = None) -> None:
-        await self.plan(interaction, game, when, note, slots, hours)
+                      hours: app_commands.Range[int, 1, 12] | None = None, reminder: bool = False) -> None:
+        await self.plan(interaction, game, when, note, slots, hours, remind=reminder)
 
     @session.autocomplete("game")
     async def _game_autocomplete(self, interaction: discord.Interaction, current: str):
@@ -92,7 +93,7 @@ class Sessions(commands.Cog):
         return await playing.game_autocomplete(interaction, current) if playing else []
 
     async def plan(self, interaction: discord.Interaction, game: str, when: str | datetime, note: str | None,
-                   slots: int | None, hours: int | None) -> None:
+                   slots: int | None, hours: int | None, remind: bool = False) -> None:
         """when: what was typed in /session, or the moment picked in the form."""
         if interaction.guild_id is None:
             await interaction.response.send_message("This only works inside a server.", ephemeral=True)
@@ -111,7 +112,7 @@ class Sessions(commands.Cog):
                 start = parse_when(when, datetime.now(timezone.utc), self.tz)
         except TimeParseError as e:
             # Not a dead end: "Fix it" opens the form again with everything filled in.
-            values = FormValues(game=game, note=note or "", slots=str(slots) if slots else "none")
+            values = FormValues(game=game, note=note or "", slots=str(slots) if slots else "none", remind=remind)
             if isinstance(when, datetime):
                 values.day, values.time = self._form_day_time(when)
             text = ("That time has already passed. Pick a later time or another day." if isinstance(when, datetime)
@@ -124,15 +125,17 @@ class Sessions(commands.Cog):
         starts_at = start.timestamp()
         ends_at = starts_at + (hours or DEFAULT_SESSION_HOURS) * 3600
         planned = await self.bot.db.create_planned(gid, interaction.user.id, resolved.game_key,
-                                                   resolved.display_name, note, starts_at, ends_at, slots)
+                                                   resolved.display_name, note, starts_at, ends_at, slots,
+                                                   remind=remind)
         log.info("%s planned %s for %s (session %s)", interaction.user, resolved.display_name,
                  start.isoformat(), planned.id)
         event_note = await self._create_event(planned, channel_id)
         await self.sync_calendar(gid)
+        reminder_note = (f" 🔔 Everyone who signs up gets a DM {self.bot.config.session_reminder_minutes} "
+                         "minutes before it starts." if remind else "")
         await interaction.followup.send(
             f"Planned **{resolved.display_name}** for <t:{int(starts_at)}:F> (<t:{int(starts_at)}:R>). "
-            f"You're signed up. It's in the calendar in <#{channel_id}>, and everyone who signs up gets a "
-            f"reminder {self.bot.config.session_reminder_minutes} minutes before." + event_note,
+            f"You're signed up. It's in the calendar in <#{channel_id}>." + reminder_note + event_note,
             ephemeral=True)
 
     async def plan_from_form(self, interaction: discord.Interaction, values: FormValues) -> None:
@@ -142,7 +145,7 @@ class Sessions(commands.Cog):
             return
         slots = None if values.slots == "none" else int(values.slots)
         await self.plan(interaction, values.game, start_time(values.day, values.time, self.tz),
-                        values.note or None, slots, None)
+                        values.note or None, slots, None, remind=values.remind)
 
     def _form_day_time(self, when: datetime) -> tuple[str, str]:
         clock = f"{when:%H:%M}"
@@ -335,7 +338,8 @@ class Sessions(commands.Cog):
                     "in the server's Events list.")
         channel = guild.get_channel(channel_id)
         location = f"Sign up in #{channel.name}" if channel else "Discord"
-        description = (s.note + "\n\n" if s.note else "") + "Sign up in the session calendar so you get a reminder."
+        description = (s.note + "\n\n" if s.note else "") + ("Sign up in the session calendar to get a DM reminder before it starts." if s.remind
+                    else "Sign up in the session calendar.")
         kwargs: dict[str, Any] = {}
         game = await self.bot.db.get_game(s.game_key)
         image = await self._fetch_image(game.banner_url if game else None)
@@ -391,32 +395,31 @@ class Sessions(commands.Cog):
         await self.bot.wait_until_ready()
 
     async def _send_reminders(self) -> None:
+        """A DM to everyone signed up, for sessions whose organizer ticked "Reminder". No channel ping, so nobody
+        else gets a notification."""
         window = self.bot.config.session_reminder_minutes * 60
         for s in await self.bot.db.planned_due_for_reminder(time.time() + window):
             await self.bot.db.update_planned(s.id, reminded=1)
             if s.created_at > s.starts_at - window:
                 continue  # planned at short notice: everyone just saw it, no reminder needed
             signups = await self.bot.db.signups(s.id)
-            going, maybe = signups.get("going", []), signups.get("maybe", [])
-            if not going and not maybe:
-                continue
-            text = (f"⏰ **{discord.utils.escape_markdown(s.game_name)}** starts <t:{int(s.starts_at)}:R>! "
-                    + " ".join(f"<@{u}>" for u in going))
-            if maybe:
-                text += "\n-# Maybe: " + " ".join(f"<@{u}>" for u in maybe)
             channel_id = await self.bot.db.get_setting(s.guild_id, "sessions_channel_id")
-            channel = await get_text_channel(self.bot, channel_id) if channel_id else None
-            msg = None
-            if channel is not None:
-                try:
-                    msg = await channel.send(text, allowed_mentions=discord.AllowedMentions(users=True))
-                except discord.HTTPException:
-                    log.warning("Could not post the reminder for session %s in #%s", s.id, channel)
-            if msg is not None:
-                await self.bot.db.update_planned(s.id, reminder_channel_id=channel.id, reminder_message_id=msg.id)
-            else:
-                for uid in going + maybe:  # channel not usable: remind by DM instead
-                    await self._dm(uid, text)
+            guild = self.bot.get_guild(s.guild_id)
+            where = f" on **{discord.utils.escape_markdown(guild.name)}**" if guild else ""
+            base = (f"⏰ **{discord.utils.escape_markdown(s.game_name)}** starts <t:{int(s.starts_at)}:R>"
+                    f" (<t:{int(s.starts_at)}:t>){where}.")
+            if s.note:
+                base += f"\n📝 „{discord.utils.escape_markdown(s.note)}“"
+            if channel_id:
+                base += f"\nCalendar: <#{channel_id}>"
+            failed = 0
+            for status in ("going", "maybe"):
+                for uid in signups.get(status, []):
+                    text = base + ("\n-# You said maybe." if status == "maybe" else "")
+                    if not await self._dm(uid, text):
+                        failed += 1
+            if failed:  # DMs closed for this server: nothing we can do, one line per session
+                log.info("Reminder for session %s: %d member(s) don't accept DMs from the bot", s.id, failed)
 
     async def _tidy_reminders(self) -> None:
         """Reminder pings are deleted once the session is over, so the channel stays just the calendar."""
