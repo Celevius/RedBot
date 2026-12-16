@@ -90,13 +90,13 @@ async def test_old_sessions_table_is_migrated(tmp_path):
 def test_card_shows_playing_now_and_last_played():
     game = Game("gta", "GTA", None, None, False, None)
     t = int(time.time())
-    view = render_card(game, [sess(1, "GTA", t - 60)], {1: "Luna", 2: "Dominik"}, [RecentPlay(2, "gta", "GTA", t - 7200)])
+    view = render_card(game, [sess(1, "GTA", t - 60)], [RecentPlay(2, "gta", "GTA", t - 7200)])
     text = str(view.to_components())
     assert "1 PLAYING NOW · 1 PLAYED RECENTLY" in text
-    assert "🟢 **Playing now:** **Luna**" in text
-    assert f"🕒 **Last played:** **Dominik** <t:{t - 7200}:R>" in text
+    assert "🟢 **Playing now:** <@1>" in text
+    assert f"🕒 **Last played:** <@2> <t:{t - 7200}:R>" in text
 
-    only_recent = render_card(game, [], {}, [RecentPlay(2, "gta", "GTA", t)])
+    only_recent = render_card(game, [], [RecentPlay(2, "gta", "GTA", t)])
     assert "PLAYING NOW" not in str(only_recent.to_components())
 
 
@@ -115,7 +115,7 @@ async def test_board_folds_extra_games_into_one_card(db):
     await db.delete_auto_sessions_except(1, set(), ended_at=t - 60)
     await db.set_board_channel(1, 99)
     channel = MagicMock(spec=discord.TextChannel)
-    channel.send = AsyncMock(side_effect=[SimpleNamespace(id=n) for n in range(1, 100)])
+    channel.send = AsyncMock(side_effect=[SimpleNamespace(id=n, edit=AsyncMock()) for n in range(1, 100)])
     client = MagicMock()
     client.get_channel.return_value = channel
     client.get_guild.return_value = None

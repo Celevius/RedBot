@@ -25,17 +25,16 @@ def _texts(view):
 def test_render_card_shows_icon_lfg_players_and_buttons():
     game = Game("cs2", "Counter-Strike 2", "https://img/x.jpg", "https://store/730", False, None)
     players = [make(1), make(2, lfg=True, note="need 2 more", source="auto")]
-    view = render_card(game, players, {1: "Luna_*"})
+    view = render_card(game, players)
     text = _texts(view)
     assert "2 PLAYING NOW" in text and "1 LOOKING FOR PLAYERS" in text
     assert "[Counter-Strike 2](https://store/730)" in text
     assert "https://img/x.jpg" in text
     assert "„need 2 more“" in text
-    assert "**Luna\\\\_\\\\***" in text  # escaped display name
-    assert text.index("<@2>") < text.index("Luna")  # looking-for-players first
+    assert text.index("<@2>") < text.index("<@1>")  # looking-for-players first, names are clickable mentions
     ids = [c["custom_id"] for c in view.to_components()[0]["components"][-1]["components"]]
     assert ids == ["board:join:cs2", "board:lfg:cs2", "board:leave:cs2"]
-    assert card_hash(view) == card_hash(render_card(game, players, {1: "Luna_*"}))
+    assert card_hash(view) == card_hash(render_card(game, players))
     assert card_hash(view).startswith("v2:")
 
 
@@ -125,8 +124,13 @@ def loaded_catalog(apps):
 
 
 class FakeMessage:
+    edits: list = []
+
     def __init__(self, mid):
         self.id = mid
+
+    async def edit(self, **kwargs):
+        FakeMessage.edits.append((self.id, kwargs))
 
 
 async def test_board_sync_posts_edits_and_deletes(db):
@@ -165,6 +169,10 @@ async def test_board_sync_posts_edits_and_deletes(db):
     await board.sync(1)  # second player -> edit in place
     assert partial.edit.await_count == 1
     assert "view" in partial.edit.await_args.kwargs
+    # Names are mentions: posted without pings, then made clickable by an edit (edits don't notify anyone).
+    assert channel.send.await_args.kwargs["allowed_mentions"].users is False
+    assert partial.edit.await_args.kwargs["allowed_mentions"].users is True
+    assert FakeMessage.edits and FakeMessage.edits[-1][1]["allowed_mentions"].users is True
 
 
 async def test_alias_groups_with_official_name(db, monkeypatch):
@@ -183,12 +191,12 @@ def test_big_card_uses_banner_and_lists_lfg():
     game = Game("wowf", "World of Warcraft: Forever", "https://icon.png", None, False, None,
                 banner_url="https://banner.jpg")
     players = [make(1, "wowf"), make(2, "wowf", lfg=True, note="Raid tonight")]
-    comps = render_card(game, players, {1: "garkan17", 2: "UseLess"}).to_components()[0]["components"]
+    comps = render_card(game, players).to_components()[0]["components"]
     assert [c["type"] for c in comps] == [10, 12, 10, 14, 1]  # header, gallery, players, separator, buttons
     assert comps[1]["items"][0]["media"]["url"] == "https://banner.jpg"
     text = comps[2]["content"]
-    assert text.splitlines()[0] == "🟢 **Playing now:** **UseLess** · **garkan17**"
-    assert "🔎 **UseLess** is **looking for players**: „Raid tonight“" in text
+    assert text.splitlines()[0] == "🟢 **Playing now:** <@2> · <@1>"
+    assert "🔎 <@2> is **looking for players**: „Raid tonight“" in text
 
 
 async def test_old_database_gets_banner_column(tmp_path):
