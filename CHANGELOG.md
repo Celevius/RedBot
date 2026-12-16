@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-16
+
 ### Fixed
 - Steam status queries accept answers that come back from another address or port than the one asked. Some servers
   (Valheim on a Windows host, asked from the bot's Docker container) answer that way, and the bot dropped those
