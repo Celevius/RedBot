@@ -5,7 +5,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.6.2** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.6.3** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -285,7 +285,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `AUTO_DETECT_GAMES` | `true` | Read games from members' Discord status. |
 | `DEFAULT_PLAYING_HOURS` | `3` | How long a `/playing` entry lasts by default. |
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
-| `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored. |
+| `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored without Docker. With Docker it is always the data volume (`C:\data` / `/data`), whatever `.env` says. |
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |
 | `TIMEZONE` | `Europe/Berlin` | Time zone for planned sessions (what members type) and the weekly stats. |
 | `SESSION_REMINDER_MINUTES` | `15` | How many minutes before a planned session the reminder goes out. |
@@ -332,6 +332,16 @@ Run `/redbot board debug @member`. If it says *Board channel: not set*, the bot'
 (for example because the container was recreated without its `redbot-data` volume). Run `/redbot board channel` again
 and delete the old board messages by hand. Check the volume with `docker inspect redbot --format "{{json .Mounts}}"`:
 it should list `redbot-data` mounted at `C:\data`.
+
+**The bot forgets its settings (board channel etc.) after every update** (fixed in the next release after 0.6.2)
+Up to 0.6.2, a line `DATABASE_PATH=redbot.sqlite3` in `.env` (copied from `.env.example`) made the bot keep its
+database inside the container instead of the `redbot-data` volume, so every update started with an empty
+database. The deploy scripts now always put it in the volume. Check it:
+```powershell
+docker exec redbot cmd /c "echo %DATABASE_PATH% && dir C:\data"
+```
+It must print `C:\data\redbot.sqlite3` and list `redbot.sqlite3` in `C:\data`. The bot's log also says
+`Database: C:\data\redbot.sqlite3` at startup.
 
 **Someone is playing but doesn't show up on the board**
 Run `/redbot board debug @member`. It lists what the bot sees:

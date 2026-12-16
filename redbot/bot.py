@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 
 import aiohttp
@@ -124,6 +125,7 @@ class RedBot(commands.Bot):
             pass
 
     async def on_ready(self) -> None:
+        log.info("Database: %s", os.path.abspath(self.config.database_path))
         log.info("RedBot %s logged in as %s (%s) in %d server(s): %s", __version__, self.user, self.user.id,
                  len(self.guilds),
                  ", ".join(g.name for g in self.guilds) or "none")

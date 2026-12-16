@@ -89,6 +89,19 @@ function New-DockerEnvFile {
     if (-not $values["DISCORD_TOKEN"]) {
         throw "DISCORD_TOKEN is empty in $RepoRoot\.env. Put a line DISCORD_TOKEN=<your bot token> in it."
     }
+    # Paths in .env are paths on the host (or from .env.example). Inside the container the data MUST live in the
+    # redbot-data volume at C:\data, otherwise it is lost every time the container is replaced (that's how the
+    # board channel kept getting "forgotten" after updates up to 0.6.2). So never pass these on, and pin the
+    # database to the volume.
+    foreach ($k in @("DATABASE_PATH", "HEALTH_FILE", "LOG_FILE")) {
+        if ($values.ContainsKey($k)) {
+            if ($k -eq "DATABASE_PATH" -and $values[$k] -and $values[$k] -ne "C:\data\redbot.sqlite3") {
+                Write-Log "Ignoring DATABASE_PATH=$($values[$k]) from .env: in Docker the database is always C:\data\redbot.sqlite3 (the redbot-data volume)."
+            }
+            $values.Remove($k)
+        }
+    }
+    $values["DATABASE_PATH"] = "C:\data\redbot.sqlite3"
     $lines = foreach ($k in $values.Keys) { "$k=$($values[$k])" }
     $path = Join-Path $env:TEMP ("redbot-docker-{0}.env" -f [guid]::NewGuid().ToString("N"))
     [System.IO.File]::WriteAllLines($path, [string[]]$lines, (New-Object System.Text.UTF8Encoding($false)))
