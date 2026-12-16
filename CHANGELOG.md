@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-16
+
 ### Changed
 - Game servers can run anywhere, not only on the bot's machine: the status is now checked at the **join address**
   (e.g. `myserver.net:2456`) unless another status check address is given. Admins type `host` there for servers on
