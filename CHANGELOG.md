@@ -8,6 +8,14 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- The session calendar picture (0.7.0) failed with "403 Missing Permissions" when the bot isn't allowed to attach
+  files in the sessions channel, so the calendar stayed old and `/session` showed an error even though the session
+  was saved. Without **Attach Files** the calendar is now shown as text (with a hint) and the log says so once.
+  A calendar that can't be updated never breaks `/session`, the form or the sign-up buttons any more.
+- `/redbot sessions channel` checks for **Attach Files** too, and the invite link in the README and the startup
+  log includes it (`permissions=117760`).
+
 ### Changed
 - **Plan a session** form: the day, time and max. players are now picked from dropdowns instead of typed, so a
   wrong date can't happen. Times from 00:00 to 01:00 belong to the night after the chosen day.

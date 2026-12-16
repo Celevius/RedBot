@@ -122,9 +122,11 @@ have entries for several games; Discord itself only shows one detected game at a
 2. **Bot** tab: reset/copy the token. Enable **Presence Intent** and **Server Members Intent**
    (only needed for automatic detection; set `AUTO_DETECT_GAMES=false` otherwise).
 3. **OAuth2 → URL Generator**: scopes `bot` and `applications.commands`; bot permissions
-   *View Channels*, *Send Messages*, *Embed Links*, *Read Message History*, and optionally *Create Events* (so
-   planned sessions also show up in the server's Events list). Open the URL and add the bot to the server.
-   Already added? Just give the bot's role **Create Events** in Server Settings → Roles, no new invite needed.
+   *View Channels*, *Send Messages*, *Embed Links*, *Attach Files* (for the session calendar picture),
+   *Read Message History*, and optionally *Create Events* (so planned sessions also show up in the server's Events
+   list). That is `permissions=117760` in the invite link, plus 17592186044416 for Create Events. Open the URL and
+   add the bot to the server. Already added? Just give the bot's role **Attach Files** (and **Create Events**) in
+   Server Settings → Roles, no new invite needed.
 4. Optional, the icon: **General Information → App Icon** and **Bot → Icon** both take
    `assets/icon/redbot-icon-bot-1024.png` (see [App icon](#app-icon)).
 
@@ -215,7 +217,8 @@ In Discord, create a channel such as `#now-playing`, ideally where only the bot 
 ### 4. Optional: sessions and weekly stats
 
 - Create a channel such as `#sessions` (again best if only the bot can post there) and run
-  `/redbot sessions channel #sessions`. The calendar appears there right away.
+  `/redbot sessions channel #sessions`. The calendar appears there right away. The bot needs **Attach Files**
+  there for the calendar picture; without it the calendar is shown as text and the log says so once.
 - For a weekly summary run `/redbot stats weekly #general` (or any channel).
 
 ## Automatic updates and health alerts

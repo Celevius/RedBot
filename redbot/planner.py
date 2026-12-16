@@ -126,6 +126,9 @@ def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str,
     if with_image:
         container.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{CALENDAR_FILE}",
                                                                     description="Session calendar")))
+    else:
+        body += ("\n" if body else "") + ("-# The calendar picture needs the **Attach Files** permission for the bot "
+                                          "in this channel.")
     container.add_item(ui.TextDisplay("### Who's coming\n" + body if sessions else body))
     container.add_item(ui.Separator())
     pickable = sessions[:25]
