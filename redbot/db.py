@@ -53,6 +53,14 @@ CREATE TABLE IF NOT EXISTS auto_dismissed (
     PRIMARY KEY (guild_id, user_id)
 );
 
+-- Games admins don't want detected automatically (launchers like CurseForge, etc.).
+CREATE TABLE IF NOT EXISTS ignored_games (
+    guild_id     INTEGER NOT NULL,
+    game_key     TEXT    NOT NULL,
+    display_name TEXT    NOT NULL,
+    PRIMARY KEY (guild_id, game_key)
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -230,6 +238,33 @@ class Database:
         ) as cur:
             row = await cur.fetchone()
         return row[0] if row else None
+
+    # ---- ignore list ----------------------------------------------------
+    async def set_ignored(self, guild_id: int, game_key: str, display_name: str, ignored: bool) -> bool:
+        if ignored:
+            cur = await self.conn.execute(
+                "INSERT OR IGNORE INTO ignored_games (guild_id, game_key, display_name) VALUES (?, ?, ?)",
+                (guild_id, game_key, display_name))
+            # Drop current automatic entries for it right away.
+            await self.conn.execute(
+                "DELETE FROM sessions WHERE guild_id = ? AND game_key = ? AND source = 'auto'", (guild_id, game_key))
+        else:
+            cur = await self.conn.execute(
+                "DELETE FROM ignored_games WHERE guild_id = ? AND game_key = ?", (guild_id, game_key))
+        await self.conn.commit()
+        return cur.rowcount > 0
+
+    async def is_ignored(self, guild_id: int, game_key: str) -> bool:
+        async with self.conn.execute(
+            "SELECT 1 FROM ignored_games WHERE guild_id = ? AND game_key = ?", (guild_id, game_key)
+        ) as cur:
+            return await cur.fetchone() is not None
+
+    async def ignored_games(self, guild_id: int) -> list[tuple[str, str]]:
+        async with self.conn.execute(
+            "SELECT game_key, display_name FROM ignored_games WHERE guild_id = ? ORDER BY display_name", (guild_id,)
+        ) as cur:
+            return [(r[0], r[1]) for r in await cur.fetchall()]
 
     # ---- games ----------------------------------------------------------
     async def get_game(self, key: str) -> Game | None:

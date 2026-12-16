@@ -131,3 +131,29 @@ async def test_old_embed_cards_are_replaced(tmp_path):
     assert "view" in channel.send.await_args.kwargs
     assert (await db.board_messages(1))["__empty__"][0] == 777
     await db.close()
+
+
+async def test_ignored_games_are_not_detected(setup):
+    bot, db, cog = setup
+    curse = discord.Activity(type=discord.ActivityType.playing, name="CurseForge")
+    m = SimpleNamespace(id=10, display_name="Fury", bot=False, guild=SimpleNamespace(id=1), activities=(curse,))
+    await cog.update_from_presence(m)
+    assert (await db.get_session(1, 10)).game_name == "CurseForge"
+
+    i = MagicMock()
+    i.guild_id = 1
+    i.response.defer = AsyncMock()
+    i.followup.send = AsyncMock()
+    await Playing.board_ignore.callback(cog, i, "curseforge")
+    assert await db.get_session(1, 10) is None  # removed right away
+    assert "Ignored: CurseForge" in i.followup.send.await_args.args[0]
+
+    await cog.update_from_presence(m)
+    assert await db.get_session(1, 10) is None  # not picked up again
+
+    i.response.send_message = AsyncMock()
+    i.guild = None
+    await Playing.board_unignore.callback(cog, i, "CurseForge")
+    assert "detected automatically again" in i.response.send_message.await_args.args[0]
+    await cog.update_from_presence(m)
+    assert (await db.get_session(1, 10)).game_name == "CurseForge"

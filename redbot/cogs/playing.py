@@ -13,7 +13,7 @@ from discord.ext import commands, tasks
 from ..board import get_text_channel
 from ..cards import LfgNoteModal
 from ..db import Session
-from ..games import clean_name
+from ..games import clean_name, game_key
 
 log = logging.getLogger(__name__)
 
@@ -289,6 +289,45 @@ class Playing(commands.Cog):
             lines.append("⚠️ This member turned auto-detect off with `/auto-detect`.")
         await interaction.followup.send("\n".join(lines)[:1900], ephemeral=True)
 
+    @board.command(name="ignore", description="Never pick up this game automatically (e.g. launchers like CurseForge)")
+    @app_commands.describe(game="The game as it appears on the board")
+    async def board_ignore(self, interaction: discord.Interaction, game: app_commands.Range[str, 1, 100]) -> None:
+        await interaction.response.defer(ephemeral=True)
+        resolved = await self.bot.resolver.resolve(game)
+        await self.bot.db.set_ignored(interaction.guild_id, resolved.game_key, resolved.display_name, True)
+        await self.bot.board.sync(interaction.guild_id)
+        await interaction.followup.send(
+            f"**{resolved.display_name}** won't be picked up automatically any more. Members can still add it "
+            f"with `/playing`. Undo with `/board unignore`.\n{await self._ignore_list(interaction.guild_id)}",
+            ephemeral=True)
+
+    @board.command(name="unignore", description="Pick up an ignored game automatically again")
+    async def board_unignore(self, interaction: discord.Interaction, game: str) -> None:
+        resolved_key = game_key(game)
+        removed = await self.bot.db.set_ignored(interaction.guild_id, resolved_key, game, False)
+        if not removed:
+            resolved = await self.bot.resolver.resolve(game)
+            removed = await self.bot.db.set_ignored(interaction.guild_id, resolved.game_key, game, False)
+        text = f"**{game}** is detected automatically again." if removed else f"**{game}** wasn't on the ignore list."
+        await interaction.response.send_message(f"{text}\n{await self._ignore_list(interaction.guild_id)}",
+                                                ephemeral=True)
+        if removed and interaction.guild:
+            await self.scan_guild(interaction.guild)
+
+    @board_ignore.autocomplete("game")
+    async def _ignore_autocomplete(self, interaction: discord.Interaction, current: str):
+        return await self.game_autocomplete(interaction, current)
+
+    @board_unignore.autocomplete("game")
+    async def _unignore_autocomplete(self, interaction: discord.Interaction, current: str):
+        names = [n for _, n in await self.bot.db.ignored_games(interaction.guild_id)]
+        return [app_commands.Choice(name=n[:100], value=n[:100]) for n in names
+                if current.lower() in n.lower()][:25]
+
+    async def _ignore_list(self, guild_id: int) -> str:
+        names = [n for _, n in await self.bot.db.ignored_games(guild_id)]
+        return "Ignored: " + (", ".join(names) if names else "nothing")
+
     # ------------------------------------------------------------------ card buttons
     async def handle_board_button(self, interaction: discord.Interaction, action: str, key: str) -> None:
         if interaction.guild_id is None:
@@ -371,6 +410,11 @@ class Playing(commands.Cog):
             return
         name, icon, application_id = activity
         game = await self.bot.resolver.resolve(name, fallback_icon=icon, application_id=application_id)
+        if await self.bot.db.is_ignored(gid, game.game_key):
+            if current:  # was playing something else before
+                await self.bot.db.delete_session(gid, uid, source="auto")
+                self.bot.board.mark_dirty(gid)
+            return
         dismissed = await self.bot.db.get_dismissed(gid, uid)
         if dismissed == game.game_key:
             return  # the member pressed "Leave" on this game's card

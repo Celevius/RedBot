@@ -42,6 +42,8 @@ Discord's rate limits.
 | `/board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
 | `/board refresh` | Manage Server | Rebuild the board right now. |
 | `/board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. |
+| `/board ignore game` | Manage Server | Never pick up this game automatically (e.g. launchers like CurseForge). `/playing` still works for it. |
+| `/board unignore game` | Manage Server | Detect an ignored game automatically again. |
 | `/board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
 Rules: what a member types with `/playing` always wins over what is detected automatically. One entry per member.

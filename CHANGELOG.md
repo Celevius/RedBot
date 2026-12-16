@@ -14,6 +14,9 @@ New card design (option C from the design mockups).
 - Buttons on every card: **I'm playing this too**, **Looking for players** (with an optional note, press again to
   stop) and **Leave**. They keep working after restarts. Changes from buttons show up immediately.
 - "Leave" on an automatically detected game hides it until the member plays something else.
+- `/board ignore` and `/board unignore` (Manage Server): an ignore list for things that aren't games, like
+  CurseForge. Ignored games are never picked up automatically and disappear from the board right away;
+  `/playing` still works for them.
 
 ### Changed
 - Existing cards are replaced with the new design automatically on the first refresh after the update.
