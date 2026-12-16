@@ -4,6 +4,9 @@ services:
     container_name: redbot
     restart: unless-stopped
     env_file: .env
+    environment:
+      # Always in the volume, whatever .env says, so data survives rebuilds.
+      DATABASE_PATH: /data/redbot.sqlite3
     volumes:
       - redbot-data:/data
 

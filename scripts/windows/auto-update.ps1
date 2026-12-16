@@ -60,6 +60,9 @@ try {
     Invoke-Git @("checkout", "-f", "-B", "main", "v$latest") | Out-Null
     Invoke-Git @("branch", "--set-upstream-to=origin/main", "main") -AllowFail | Out-Null
 
+    # Load the deploy code of the new release, so fixes to it apply to this very update.
+    . "$PSScriptRoot\common.ps1"
+    $script:LogName = "auto-update.log"
     $result = Invoke-RedBotDeploy -Name $Name -Volume $Volume -WindowsTag $WindowsTag
     if ($result.Ok) {
         Set-StateValue $state "failedVersion" $null

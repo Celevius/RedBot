@@ -8,6 +8,17 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- **The bot lost its settings (e.g. the board channel) on every update with Docker.** `.env.example` contained
+  `DATABASE_PATH=redbot.sqlite3`, and `.env` overrides the image's setting, so the database was stored inside the
+  container instead of the `redbot-data` volume and was thrown away with each new container. The Windows deploy
+  scripts and `docker-compose.yml` now always store it in the volume, whatever `.env` says, and `.env.example` no
+  longer sets it. After this update, set the board channel (and sessions channel) once more; from then on they
+  are kept.
+
+### Changed
+- The startup log shows where the database is (`Database: C:\data\redbot.sqlite3`).
+
 ## [0.6.2] - 2026-12-16
 
 ### Changed
