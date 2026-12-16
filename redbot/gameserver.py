@@ -22,6 +22,7 @@ Pure asyncio, no discord.py, so it can be tested on its own: ``python -m redbot.
 from __future__ import annotations
 
 import asyncio
+import logging
 import ipaddress
 import os
 import re
@@ -31,6 +32,8 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
+
+log = logging.getLogger(__name__)
 
 KINDS = ("auto", "steam", "tcp")
 DEFAULT_TIMEOUT = 3.0
@@ -122,10 +125,16 @@ async def resolve_address(address: str) -> str:
 
 # ---------------------------------------------------------------------------------------------- Steam query
 class _Udp(asyncio.DatagramProtocol):
+    """Not "connected" to the server on purpose: some servers (seen with Valheim behind Docker's Windows NAT) answer
+    from another address or port than the one that was asked, and a connected socket silently drops those answers.
+    Luna's own status script (PowerShell UdpClient, unconnected) did get Valheim's answers."""
+
     def __init__(self) -> None:
         self.packets: asyncio.Queue[bytes | Exception] = asyncio.Queue()
+        self.senders: list[tuple] = []
 
     def datagram_received(self, data: bytes, addr) -> None:
+        self.senders.append(addr)
         self.packets.put_nowait(data)
 
     def error_received(self, exc: Exception) -> None:  # e.g. "port unreachable": nothing listens there
@@ -155,12 +164,12 @@ def parse_info(data: bytes) -> dict:
 async def query_steam(ip: str, port: int, timeout: float = DEFAULT_TIMEOUT) -> dict:
     """A2S_INFO, including the challenge step that servers use since 2020."""
     loop = asyncio.get_running_loop()
-    transport, proto = await loop.create_datagram_endpoint(_Udp, remote_addr=(ip, port))
+    transport, proto = await loop.create_datagram_endpoint(_Udp, local_addr=("0.0.0.0", 0))
     try:
         request = A2S_INFO
         deadline = loop.time() + timeout
         for _ in range(3):
-            transport.sendto(request)
+            transport.sendto(request, (ip, port))
             try:
                 packet = await asyncio.wait_for(proto.packets.get(), max(0.1, deadline - loop.time()))
             except asyncio.TimeoutError:
@@ -173,7 +182,11 @@ async def query_steam(ip: str, port: int, timeout: float = DEFAULT_TIMEOUT) -> d
             if body[:1] == b"\x41" and len(body) >= 5:  # challenge: ask again with it
                 request = A2S_INFO + body[1:5]
                 continue
-            return parse_info(body)
+            info = parse_info(body)
+            sender = proto.senders[-1] if proto.senders else None
+            if sender and tuple(sender[:2]) != (ip, port):
+                info["answered_from"] = f"{sender[0]}:{sender[1]}"
+            return info
         raise QueryError("server kept asking for a challenge")
     finally:
         transport.close()
@@ -215,6 +228,8 @@ async def _probe_method(method: str, ip: str, timeout: float) -> ServerStatus:
     now = time.time()
     if kind == "steam":
         info = await query_steam(ip, int(port), timeout)
+        if info.get("answered_from"):
+            log.info("Steam query to %s:%s was answered from %s", ip, port, info["answered_from"])
         return ServerStatus(True, now, players=info["players"], max_players=info["max_players"] or None,
                             name=info["name"] or None, address=ip, method=method)
     await check_tcp(ip, int(port), timeout)

@@ -8,6 +8,11 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- Steam status queries accept answers that come back from another address or port than the one asked. Some servers
+  (Valheim on a Windows host, asked from the bot's Docker container) answer that way, and the bot dropped those
+  answers, so the server showed offline while a script on the host saw it fine. The log notes when this happens.
+
 ## [0.9.5] - 2026-12-16
 
 ### Changed
