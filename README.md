@@ -96,8 +96,9 @@ with this version, older play time wasn't recorded.
 For games that members host themselves (Valheim, Minecraft, ARK, ...), a **servers channel** lists one card per
 server, edited in place like the board:
 
-- the game with its artwork, **🟢 online / 🔴 offline**, the **player count** (e.g. `3/10`) and the server's name,
-  who hosts it, and since when it is online or offline,
+- a big **🟢 ONLINE / 🔴 OFFLINE** badge, the game with its wide artwork, a **players bar**
+  (`🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛ 3 / 10 players`), the server's name, who hosts it, and since when it is online (or when it was last
+  seen online),
 - **🔑 Show login**: the join address and password, shown **only to the person who pressed it**, and only if they
   have the role the host picked (the host and admins always can). Everyone else is told whom to ask. The login is
   never in the card itself,
