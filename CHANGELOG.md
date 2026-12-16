@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-16
+
 ### Changed
 - Player names on the board are clickable again: click a name to open the profile and send a message. Nobody gets
   pinged. Cards are posted without mentions and then edited so Discord sends the names along; edits don't notify,
