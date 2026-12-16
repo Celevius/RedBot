@@ -27,7 +27,7 @@ async def setup(tmp_path, monkeypatch):
     bot = MagicMock()
     bot.db = db
     bot.config.auto_detect = True
-    bot.config.default_hours = 3
+    bot.config.default_days = 1
     bot.resolver = GameResolver(db, http=None, catalog=catalog)
     bot.board.sync = AsyncMock(return_value="ok")
     yield bot, db, Playing(bot)
@@ -196,3 +196,40 @@ async def test_manual_entry_and_detected_game_side_by_side(setup):
     await cog.update_from_presence(member)
     assert {(s.game_key, s.source) for s in await db.user_sessions(1, 10)} == {
         ("worldofwarcraftclassic", "manual"), ("gta", "auto")}
+
+
+async def test_add_game_form_puts_member_on_board_for_days(setup):
+    from redbot.cards import AddGameModal, render_footer
+
+    bot, db, cog = setup
+    bot.config.default_days = 3
+    cog._guild_only = AsyncMock(return_value=True)
+    footer = str(render_footer().to_components())
+    assert "board:add" in footer and "Add a game" in footer
+
+    modal = AddGameModal(cog, 3)
+    assert [o.value for o in modal.days.options if o.default] == ["3"]
+    modal.game._value = "  World of Warcraft Classic "
+    modal.lfg._value = True
+    modal.note._value = "raid tonight"
+    modal.days._values = ["7"]
+    i = interaction()
+    i.guild.id = 1
+    i.response.defer = AsyncMock()
+    i.followup.send = AsyncMock()
+    await modal.on_submit(i)
+    s = await one(db)
+    assert s.game_key == "worldofwarcraftclassic" and s.lfg and s.note == "raid tonight" and s.source == "manual"
+    assert s.expires_at - s.started_at == 7 * 86400
+    assert "World of Warcraft Classic" in i.followup.send.await_args.args[0]
+
+
+async def test_manual_entries_are_not_play_time(setup):
+    bot, db, cog = setup
+    t = time.time()
+    await db.upsert_session(Session(1, 10, "gta", "GTA", None, False, "manual", t - 3 * 86400, t - 60))
+    await db.expire_sessions()
+    await db.upsert_session(Session(1, 11, "gta", "GTA", None, False, "manual", t - 3600, t + 86400))
+    assert await db.play_entries(1, t - 7 * 86400, t + 1) == []
+    recent = await db.recent_plays(1, t - 7 * 86400)
+    assert [(r.user_id, round(r.last_played)) for r in recent] == [(10, round(t - 60))]  # real end, not capped

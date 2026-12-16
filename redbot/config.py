@@ -83,7 +83,7 @@ class Config:
     # Read "Playing ..." from Discord status automatically (needs the Presence intent).
     auto_detect: bool
     # How long a manual /playing entry stays on the board if not refreshed.
-    default_hours: int
+    default_days: int
     # Seconds between board refreshes (edits are batched to stay within rate limits).
     refresh_seconds: int
     # Time zone for planned sessions and the weekly stats (what members type is read in this zone).
@@ -110,7 +110,7 @@ class Config:
             database_path=os.environ.get("DATABASE_PATH", "redbot.sqlite3"),
             dev_guild_id=int(guild) if guild else None,
             auto_detect=_bool(os.environ.get("AUTO_DETECT_GAMES"), True),
-            default_hours=int(os.environ.get("DEFAULT_PLAYING_HOURS", "3")),
+            default_days=int(os.environ.get("DEFAULT_PLAYING_DAYS", "1")),
             refresh_seconds=int(os.environ.get("BOARD_REFRESH_SECONDS", "60")),
             timezone=os.environ.get("TIMEZONE", "").strip() or "Europe/Berlin",
             session_reminder_minutes=int(os.environ.get("SESSION_REMINDER_MINUTES", "") or "15"),

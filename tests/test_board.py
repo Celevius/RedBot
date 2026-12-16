@@ -161,10 +161,10 @@ async def test_board_sync_posts_edits_and_deletes(db):
     assert len(await db.board_messages(1)) == BOARD_SLOTS
 
     await db.upsert_session(make(10))
-    await board.sync(1)  # a game starts: the first message is edited, nothing new is posted
+    await board.sync(1)  # a game starts: the card above "Add a game" is edited, nothing new is posted
     assert channel.send.await_count == BOARD_SLOTS and partial.delete.await_count == 0
     assert partial.edit.await_count == 1
-    assert channel.get_partial_message.call_args.args[0] == 100  # top message
+    assert channel.get_partial_message.call_args.args[0] == 100 + BOARD_SLOTS - 2  # spares sit at the top
     assert partial.edit.await_args.kwargs["allowed_mentions"].users is True  # clickable names, no ping on edits
 
     await board.sync(1)  # nothing changed -> no API calls
@@ -172,10 +172,9 @@ async def test_board_sync_posts_edits_and_deletes(db):
 
     await db.upsert_session(make(11, "valheim", "Valheim"))
     await db.upsert_session(make(12, "valheim", "Valheim"))
-    await board.sync(1)  # Valheim has more players: it moves to the top, CS2 to the second message
-    assert channel.send.await_count == BOARD_SLOTS and partial.edit.await_count == 3
-    edited = [c.args[0] for c in channel.get_partial_message.call_args_list[-2:]]
-    assert edited == [100, 101]
+    await board.sync(1)  # Valheim has more players: it goes above CS2, both edited in place
+    assert channel.send.await_count == BOARD_SLOTS and partial.edit.await_count == 2  # CS2's card didn't change
+    assert channel.get_partial_message.call_args.args[0] == 100 + BOARD_SLOTS - 3
 
     await db.delete_session(1, 11)
     await db.delete_session(1, 12)

@@ -117,7 +117,7 @@ class Playing(commands.Cog):
         game="The game you're playing",
         looking_for_players="Do you want others to join you?",
         note="Optional: e.g. 'ranked, need 2 more' or 'chilling, anyone welcome'",
-        hours="How long to keep this on the board (default from settings)",
+        days="How many days to keep this on the board (default from settings)",
     )
     async def playing(
         self,
@@ -125,26 +125,32 @@ class Playing(commands.Cog):
         game: app_commands.Range[str, 1, 100],
         looking_for_players: bool = False,
         note: app_commands.Range[str, 1, 150] | None = None,
-        hours: app_commands.Range[int, 1, 12] | None = None,
+        days: app_commands.Range[int, 1, 14] | None = None,
     ) -> None:
+        await self.add_manual(interaction, game, looking_for_players, note, days)
+
+    async def add_manual(self, interaction: discord.Interaction, game: str, looking_for_players: bool,
+                         note: str | None, days: int | None) -> None:
+        """/playing and the board's "Add a game" form."""
         if not await self._guild_only(interaction):
             return
         await interaction.response.defer(ephemeral=True)
         resolved = await self.bot.resolver.resolve(game)
         now = time.time()
-        duration = (hours or self.bot.config.default_hours) * 3600
+        duration = (days or self.bot.config.default_days) * 86400
         await self.bot.db.upsert_session(Session(
             guild_id=interaction.guild.id, user_id=interaction.user.id, game_key=resolved.game_key,
             game_name=resolved.display_name, note=note, lfg=looking_for_players, source="manual",
             started_at=now, expires_at=now + duration,
         ))
-        self.bot.board.mark_dirty(interaction.guild.id)
+        await self.bot.db.set_dismissed(interaction.guild.id, interaction.user.id, None)
         lfg = " and that you're looking for players" if looking_for_players else ""
         await interaction.followup.send(
-            f"Got it: you're playing **{resolved.display_name}**{lfg} until <t:{int(now + duration)}:t>."
+            f"Got it: you're playing **{resolved.display_name}**{lfg} until <t:{int(now + duration)}:f>."
             + await self._board_hint(interaction.guild.id),
             ephemeral=True,
         )
+        await self.bot.board.sync(interaction.guild.id)  # show it right away, like the card buttons
 
     @playing.autocomplete("game")
     async def game_autocomplete(self, interaction: discord.Interaction, current: str):
@@ -348,12 +354,12 @@ class Playing(commands.Cog):
                 await interaction.response.send_message(f"You're already on **{game.display_name}**.", ephemeral=True)
                 return
             now = time.time()
-            hours = self.bot.config.default_hours
+            days = self.bot.config.default_days
             await self.bot.db.upsert_session(Session(
                 guild_id=gid, user_id=uid, game_key=game.game_key, game_name=game.display_name, note=None,
-                lfg=False, source="manual", started_at=now, expires_at=now + hours * 3600))
+                lfg=False, source="manual", started_at=now, expires_at=now + days * 86400))
             await self.bot.db.set_dismissed(gid, uid, None)
-            await self._refresh_soon(interaction, f"Added you to **{game.display_name}** for {hours} hours.")
+            await self._refresh_soon(interaction, f"Added you to **{game.display_name}** for {days} day{'s' if days != 1 else ''}.")
         elif action == "lfg":
             if on_this and current.lfg:
                 current.lfg = False
@@ -385,13 +391,13 @@ class Playing(commands.Cog):
         if current:
             current.lfg, current.note = True, note
             if current.source == "manual":
-                current.expires_at = max(current.expires_at or 0, now + self.bot.config.default_hours * 3600)
+                current.expires_at = max(current.expires_at or 0, now + self.bot.config.default_days * 86400)
             await self.bot.db.upsert_session(current)
         else:
             await self.bot.db.upsert_session(Session(
                 guild_id=gid, user_id=uid, game_key=game_key, game_name=game.display_name if game else game_key,
                 note=note, lfg=True, source="manual", started_at=now,
-                expires_at=now + self.bot.config.default_hours * 3600))
+                expires_at=now + self.bot.config.default_days * 86400))
         await self._refresh_soon(interaction, "You're marked as **looking for players**. Have fun!")
 
     async def _refresh_soon(self, interaction: discord.Interaction, text: str) -> None:
