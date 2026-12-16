@@ -203,7 +203,7 @@ class ServerModal(ui.Modal):
                                      default=password)
         default_check = f"{server.check_address}:{server.check_port}" if server else None
         self.check = ui.TextInput(required=False, max_length=200, default=default_check,
-                                  placeholder="Empty: same as the join address")
+                                  placeholder="Empty: join address and port, e.g. host:2457")
         defaults = [discord.Object(id=server.access_role_id)] if server and server.access_role_id else []
         self.role = ui.RoleSelect(required=False, placeholder="Nobody but you and the admins",
                                   default_values=defaults)
@@ -214,7 +214,7 @@ class ServerModal(ui.Modal):
                                component=self.password))
         self.add_item(ui.Label(text="Who may see the login?", component=self.role))
         self.add_item(ui.Label(text="Status check address (optional)",
-                               description="Only if different. Admins: host = the bot's own machine. Valheim: port + 1 is found.",
+                               description="Query port if different, e.g. Valheim 2457. Admins: host = bot's machine",
                                component=self.check))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:

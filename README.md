@@ -118,9 +118,10 @@ How the status is checked: not with a ping. A ping only shows that the *machine*
 same machine as the game servers, so it would always say "online". Instead the bot asks the game itself, every
 60 seconds:
 
-1. the **Steam server query** (A2S) on the port, then on port + 1. Every Steam dedicated server answers it, with
-   the server name and player count. Valheim answers on its game port + 1 (game `2456` → query `2457`), which the
-   bot finds by itself,
+1. the **Steam server query** (A2S) on the status check port. Every Steam dedicated server answers it, with the
+   server name and player count. The bot uses exactly the address and port that were entered, it doesn't guess
+   other ports. Valheim answers on its **query port = game port + 1** (game `2456` → query `2457`), so put
+   `…:2457` into the status check field,
 2. otherwise a **TCP connection** to the port (Minecraft, Terraria, FiveM ...): online/offline only, no players.
 
 A server counts as offline after two failed checks in a row, so one lost packet doesn't make it flicker. Valheim
@@ -284,8 +285,9 @@ In Discord, create a channel such as `#now-playing`, ideally where only the bot 
 - Create a channel such as `#servers` (only the bot posts there) and run `/redbot servers channel #servers`.
 - Optional: `/redbot servers host-role @Server hosts` lets members with that role add their own servers.
 - Press **➕ Add a server** in the channel. For a member's own server the join address (e.g. `myserver.net:2456`)
-  is enough: Valheim's query port 2457 is found automatically. For a server on the bot's own machine, an admin also
-  types `host` into the status check field.
+  is enough for most games. For Valheim, also put the query port into the status check field
+  (e.g. `myserver.net:2457`). For a server on the bot's own machine, an admin types `host` with the port
+  (e.g. `host:2457`).
   The answer tells you right away whether the bot can reach it.
 
 ## Automatic updates and health alerts

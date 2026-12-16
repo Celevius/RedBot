@@ -8,7 +8,7 @@ So there are two kinds of checks:
 
 * ``steam``: the Steam server query (A2S_INFO, UDP). Every Steam dedicated server answers it, also Valheim, ARK,
   Rust, 7 Days to Die, Satisfactory, Palworld ... The answer has the server name and the player count. Valheim
-  answers on its game port + 1 (game 2456 → query 2457). Valheim servers started with ``-crossplay`` don't answer
+  answers on its query port, game port + 1 (game 2456 → query 2457): enter that one. Valheim servers started with ``-crossplay`` don't answer
   Steam queries; use ``tcp`` on another port or leave them out.
 * ``tcp``: "does something accept connections on this port?", for servers that speak TCP (Minecraft, Terraria,
   FiveM, web panels). No player count.
@@ -201,8 +201,9 @@ def describe(method: str, ip: str | None) -> str:
 
 
 def auto_methods(port: int, last: str | None = None) -> list[str]:
-    """What "auto" tries: the Steam query on the port and on port + 1 (Valheim's query port), then plain TCP."""
-    methods = [f"steam:{port}", f"steam:{port + 1}", f"tcp:{port}"]
+    """What "auto" tries, always on exactly the port that was entered (Dominik: no guessing of other ports):
+    the Steam query, then plain TCP."""
+    methods = [f"steam:{port}", f"tcp:{port}"]
     if last in methods:
         methods.remove(last)
         methods.insert(0, last)
@@ -257,9 +258,9 @@ def explain(status: ServerStatus, address: str, port: int) -> str | None:
     where = "this machine" if address.lower() == HOST_ALIAS else f"`{address}`"
     if steam_silent and tcp_refused:
         return (f"{where} ({status.address}) is reachable (it refused a TCP connection), but nothing replies on the "
-                f"UDP query port ({port} or {port + 1}). Most likely a firewall drops UDP from the bot: allow UDP "
-                f"{port}-{port + 1} inbound for all networks (on Windows also the Docker network). Or the game "
-                "server doesn't answer Steam queries (Valheim with -crossplay).")
+                f"UDP port {port}. Either {port} isn't the query port (Valheim: game port + 1, e.g. 2457), or a "
+                f"firewall drops UDP from the bot: allow UDP {port} inbound for all networks (on Windows also the "
+                "Docker network). Or the game server doesn't answer Steam queries (Valheim with -crossplay).")
     if steam_silent:
         return (f"Nothing answers at {where} ({status.address}): wrong address or port, the machine is off, or a "
                 "firewall/router drops the packets.")
