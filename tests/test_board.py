@@ -129,6 +129,7 @@ async def test_board_sync_posts_edits_and_deletes(db):
     channel.get_partial_message.return_value = partial
     client = MagicMock()
     client.get_channel.return_value = channel
+    client.get_guild.return_value = None
 
     board = BoardManager(client, db, refresh_seconds=1)
     await db.set_board_channel(1, 555)
@@ -159,3 +160,10 @@ async def test_alias_groups_with_official_name(db, monkeypatch):
     typed = await resolver.resolve("lol")
     detected = await resolver.resolve("League of Legends")
     assert typed.game_key == detected.game_key and typed.display_name == "League of Legends"
+
+
+def test_render_uses_display_names_not_mentions():
+    embed = render_game(None, [make(1), make(2)], names={1: "Luna_*"})
+    lines = embed.description.splitlines()
+    assert lines[0].startswith("**Luna\\_\\***")  # markdown escaped
+    assert lines[1].startswith("<@2>")  # unknown member falls back to a mention

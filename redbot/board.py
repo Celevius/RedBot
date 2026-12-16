@@ -33,8 +33,11 @@ def group_sessions(sessions: list[Session]) -> "OrderedDict[str, list[Session]]"
     return OrderedDict(ordered)
 
 
-def player_line(s: Session) -> str:
-    parts = [f"<@{s.user_id}>"]
+def player_line(s: Session, display_name: str | None = None) -> str:
+    # Plain names instead of <@id> mentions: Discord only resolves a mention inside an embed if the viewer's app
+    # happens to have that member loaded, otherwise people see raw IDs.
+    who = f"**{discord.utils.escape_markdown(display_name)}**" if display_name else f"<@{s.user_id}>"
+    parts = [who]
     if s.lfg:
         parts.append("🔎 **looking for players**")
     if s.note:
@@ -45,7 +48,8 @@ def player_line(s: Session) -> str:
     return " · ".join(parts)
 
 
-def render_game(game: Game | None, players: list[Session]) -> discord.Embed:
+def render_game(game: Game | None, players: list[Session],
+                names: dict[int, str] | None = None) -> discord.Embed:
     name = game.display_name if game else players[0].game_name
     lfg_count = sum(1 for p in players if p.lfg)
     # Members who are looking for players go on top so they're easy to spot.
@@ -53,7 +57,7 @@ def render_game(game: Game | None, players: list[Session]) -> discord.Embed:
     lines: list[str] = []
     length = 0
     for i, p in enumerate(players):
-        line = player_line(p)
+        line = player_line(p, (names or {}).get(p.user_id))
         if length + len(line) + 1 > MAX_DESCRIPTION:
             lines.append(f"… and {len(players) - i} more")
             break
@@ -204,10 +208,12 @@ class BoardManager:
             log.warning("Board channel %s for guild %s not found or not visible to the bot", channel_id, guild_id)
             return
 
-        groups = group_sessions(await self.db.guild_sessions(guild_id))
+        sessions = await self.db.guild_sessions(guild_id)
+        groups = group_sessions(sessions)
+        names = await self._display_names(guild_id, {s.user_id for s in sessions})
         wanted: "OrderedDict[str, discord.Embed]" = OrderedDict()
         for key, players in groups.items():
-            wanted[key] = render_game(await self.db.get_game(key), players)
+            wanted[key] = render_game(await self.db.get_game(key), players, names)
         if not wanted:
             wanted[EMPTY_KEY] = render_empty()
 
@@ -233,6 +239,20 @@ class BoardManager:
                     pass  # someone deleted it; post a new one below
             msg = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             await self.db.set_board_message(guild_id, key, msg.id, digest)
+
+    async def _display_names(self, guild_id: int, user_ids: set[int]) -> dict[int, str]:
+        guild = self.client.get_guild(guild_id)
+        names: dict[int, str] = {}
+        for uid in user_ids:
+            member = guild.get_member(uid) if guild else None
+            if member is None and guild is not None:
+                try:
+                    member = await guild.fetch_member(uid)
+                except discord.HTTPException:
+                    member = None
+            if member is not None:
+                names[uid] = member.display_name
+        return names
 
     async def reset(self, guild_id: int, old_channel_id: int | None) -> None:
         """Forget (and try to delete) old board messages, e.g. when the board channel changes."""

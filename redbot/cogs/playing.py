@@ -42,10 +42,14 @@ class TextChannelOption(app_commands.Transformer):
         return value  # an AppCommandChannel (or a cached channel); both have .id
 
 
+GAME_ACTIVITY_TYPES = (discord.ActivityType.playing, discord.ActivityType.competing)
+
+
 def playing_activity(member: discord.Member) -> tuple[str, str | None, int | None] | None:
     """Return (game name, artwork url, Discord application id) of the game in the member's status, if any."""
     for activity in member.activities:
-        if activity.type is discord.ActivityType.playing and activity.name:
+        # "Competing in" is what some games (and custom launchers) report instead of "Playing".
+        if activity.type in GAME_ACTIVITY_TYPES and activity.name:
             icon = getattr(activity, "large_image_url", None)
             return activity.name, icon, getattr(activity, "application_id", None)
     return None
@@ -230,6 +234,35 @@ class Playing(commands.Cog):
 
     game_icon.autocomplete("game")(game_autocomplete)
 
+    @board.command(name="debug", description="Show what the bot sees of a member's activity")
+    async def board_debug(self, interaction: discord.Interaction, member: discord.Member) -> None:
+        await interaction.response.defer(ephemeral=True)
+        guild = self.bot.get_guild(interaction.guild_id)
+        cached = guild.get_member(member.id) if guild else None
+        intents = self.bot.intents
+        lines = [
+            f"**Bot setup:** presence intent {'✅' if intents.presences else '❌'}, "
+            f"members intent {'✅' if intents.members else '❌'}, auto-detect "
+            f"{'on' if self.bot.config.auto_detect else 'off'}, "
+            f"members loaded {len(guild.members) if guild else 0}/{guild.member_count if guild else '?'}",
+            f"**{member.display_name}:** status `{cached.status if cached else 'unknown (not loaded)'}`",
+        ]
+        activities = cached.activities if cached else ()
+        if not activities:
+            lines.append("No activities visible to the bot. If Discord shows one, check the member's "
+                         "Settings → Activity Privacy → \"Share your detected activities with others\".")
+        for a in activities:
+            counts = "✅ counts as a game" if a.type in GAME_ACTIVITY_TYPES and a.name else "➖ ignored"
+            app = getattr(a, "application_id", None)
+            lines.append(f"• type `{a.type.name}`, name `{a.name}`, kind `{type(a).__name__}`"
+                         + (f", app id `{app}`" if app else "") + f" → {counts}")
+        session = await self.bot.db.get_session(interaction.guild_id, member.id)
+        lines.append(f"**On the board:** {session.game_name} ({session.source})" if session else
+                     "**On the board:** no")
+        if await self.bot.db.is_auto_opted_out(interaction.guild_id, member.id):
+            lines.append("⚠️ This member turned auto-detect off with `/auto-detect`.")
+        await interaction.followup.send("\n".join(lines)[:1900], ephemeral=True)
+
     # ------------------------------------------------------------------ auto-detect
     async def update_from_presence(self, member: discord.Member) -> None:
         if member.bot or not self.bot.config.auto_detect:
@@ -256,6 +289,7 @@ class Playing(commands.Cog):
             guild_id=gid, user_id=uid, game_key=game.game_key, game_name=game.display_name, note=None,
             lfg=False, source="auto", started_at=time.time(), expires_at=None,
         ))
+        log.info("Detected %s (%s) playing %s", member.display_name, uid, game.display_name)
         self.bot.board.mark_dirty(gid)
 
     @commands.Cog.listener()
@@ -278,7 +312,10 @@ class Playing(commands.Cog):
         for member in guild.members:
             if not member.bot and playing_activity(member):
                 playing_now.add(member.id)
-                await self.update_from_presence(member)
+                try:
+                    await self.update_from_presence(member)
+                except Exception:  # one odd activity must not stop the scan for everyone else
+                    log.exception("Could not add %s (%s)", member.display_name, member.id)
         if await self.bot.db.delete_auto_sessions_except(guild.id, playing_now):
             self.bot.board.mark_dirty(guild.id)
         self.bot.board.mark_dirty(guild.id)

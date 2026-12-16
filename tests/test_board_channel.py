@@ -80,11 +80,21 @@ async def test_scan_adds_members_already_playing(tmp_path, monkeypatch):
     bot.resolver = GameResolver(db, http=None, catalog=catalog)
 
     wow = discord.Activity(type=discord.ActivityType.playing, name="World of Warcraft")
-    playing = SimpleNamespace(id=10, bot=False, activities=(wow,), guild=SimpleNamespace(id=1))
-    idle = SimpleNamespace(id=11, bot=False, activities=(), guild=SimpleNamespace(id=1))
+    playing = SimpleNamespace(id=10, display_name="Wow Player", bot=False, activities=(wow,), guild=SimpleNamespace(id=1))
+    idle = SimpleNamespace(id=11, display_name="Idle", bot=False, activities=(), guild=SimpleNamespace(id=1))
     guild = SimpleNamespace(id=1, chunked=True, members=[playing, idle])
 
     await Playing(bot).scan_guild(guild)
     sessions = await db.guild_sessions(1)
     assert [(s.user_id, s.game_name, s.source) for s in sessions] == [(10, "World of Warcraft", "auto")]
     await db.close()
+
+
+
+async def test_scan_handles_competing_activity_and_keeps_going(tmp_path, monkeypatch):
+    from redbot.cogs.playing import playing_activity
+
+    competing = discord.Activity(type=discord.ActivityType.competing, name="WoW Forever")
+    custom = discord.CustomActivity(name="Playing WoW")
+    assert playing_activity(SimpleNamespace(activities=(competing,)))[0] == "WoW Forever"
+    assert playing_activity(SimpleNamespace(activities=(custom,))) is None

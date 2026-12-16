@@ -32,6 +32,7 @@ Discord's rate limits.
 | `/board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
 | `/board refresh` | Manage Server | Rebuild the board right now. |
 | `/board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. |
+| `/board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
 Rules: what a member types with `/playing` always wins over what is detected automatically. One entry per member.
 
@@ -147,6 +148,13 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
    without the `bot` scope: open the invite link (Setup, step 1.3) again and add it to the server.
 2. Make sure the bot's role can **View Channel**, **Send Messages**, **Embed Links** and **Read Message History**
    in the board channel (channel settings → Permissions). Private channels need the role added explicitly.
+
+**Someone is playing but doesn't show up on the board**
+Run `/board debug @member`. It lists what the bot sees:
+- *No activities visible*: the member has "Share your detected activities with others" turned off
+  (Discord Settings → Activity Privacy), or the bot's Presence Intent is off (Developer Portal → Bot).
+- An activity with type `custom`: that's a custom status text, not a detected game. Use `/playing` instead.
+- *turned auto-detect off*: the member opted out with `/auto-detect`.
 
 **"This command is outdated, please try again in a few minutes"**
 Discord still has the old version of a command cached. Since 0.1.3 the bot updates its commands in every server
