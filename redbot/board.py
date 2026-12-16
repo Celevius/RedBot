@@ -195,18 +195,19 @@ class BoardManager:
                 log.exception("Board refresh failed")
             await asyncio.sleep(self.refresh_seconds)
 
-    async def sync(self, guild_id: int) -> None:
+    async def sync(self, guild_id: int) -> str:
+        """Bring the board up to date. Returns "ok", "no_channel" or "channel_missing"."""
         async with self._sync_lock:
-            await self._sync(guild_id)
+            return await self._sync(guild_id)
 
-    async def _sync(self, guild_id: int) -> None:
+    async def _sync(self, guild_id: int) -> str:
         channel_id = await self.db.get_board_channel(guild_id)
         if not channel_id:
-            return
+            return "no_channel"
         channel = await get_text_channel(self.client, channel_id)
         if channel is None:
             log.warning("Board channel %s for guild %s not found or not visible to the bot", channel_id, guild_id)
-            return
+            return "channel_missing"
 
         sessions = await self.db.guild_sessions(guild_id)
         groups = group_sessions(sessions)
@@ -239,6 +240,7 @@ class BoardManager:
                     pass  # someone deleted it; post a new one below
             msg = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             await self.db.set_board_message(guild_id, key, msg.id, digest)
+        return "ok"
 
     async def _display_names(self, guild_id: int, user_ids: set[int]) -> dict[int, str]:
         guild = self.client.get_guild(guild_id)

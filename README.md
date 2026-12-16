@@ -166,6 +166,12 @@ git branch --set-upstream-to=origin/main main
 powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1
 ```
 
+**The board doesn't change any more / old cards stay**
+Run `/board debug @member`. If it says *Board channel: not set*, the bot's database no longer knows the board
+(for example because the container was recreated without its `redbot-data` volume). Run `/board channel` again
+and delete the old board messages by hand. Check the volume with `docker inspect redbot --format "{{json .Mounts}}"`:
+it should list `redbot-data` mounted at `C:\data`.
+
 **Someone is playing but doesn't show up on the board**
 Run `/board debug @member`. It lists what the bot sees:
 - *No activities visible*: the member has "Share your detected activities with others" turned off
