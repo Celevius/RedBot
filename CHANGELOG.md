@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
 ### Added
 - **Health alerts.** With `ALERT_WEBHOOK_URL` (a Discord webhook of an admin channel) and optionally
   `ALERT_MENTION` in `.env`, the bot reports when the board can't be refreshed 3 times in a row, the board
