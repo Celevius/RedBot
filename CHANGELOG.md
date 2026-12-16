@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-16
+
 ### Changed
 - **Session reminders are now DMs and opt-in** (Dominik): the reminder 15 minutes before a session is no longer a
   ping in the sessions channel (that notified everyone). It's a DM to each member who is going or maybe, and only
