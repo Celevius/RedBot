@@ -22,4 +22,8 @@ First release: the "now playing" board.
 - Short names and aliases ("LoL", "CS2") are mapped to the official name, so typed and detected entries share a card.
 - Admin commands: `/board channel`, `/board refresh`, `/board game-icon`.
 - SQLite storage, Dockerfile, docker-compose.yml and tests.
+- Windows Server support: a native Windows container image (`Dockerfile.windows`, Server 2019/2022/2025) with
+  a deploy script that picks the matching base image, plus a Docker-free option that runs the bot as a
+  scheduled task (`scripts/windows/`).
+- Optional `LOG_FILE` setting: writes the log to a file that is rotated at 10 MB.
 - GitHub Actions: tests on every PR, and automatic tag + GitHub release from this changelog when a new version lands on `main`.

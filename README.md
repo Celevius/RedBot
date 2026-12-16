@@ -47,15 +47,53 @@ Rules: what a member types with `/playing` always wins over what is detected aut
 
 ### 2. Run it
 
-With Python 3.11+:
+Pick the section that matches the server.
 
-```bash
-cp .env.example .env        # then put your token into .env
-pip install -r requirements.txt
-python -m redbot
+#### Windows Server with Docker (Windows containers)
+
+For Docker on Windows Server, where `docker info` shows `OSType: windows`. Linux images don't run there,
+so the bot has its own Windows image ([Dockerfile.windows](Dockerfile.windows)).
+
+In PowerShell:
+
+```powershell
+git clone https://github.com/Celevius/RedBot.git
+cd RedBot
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1   # first run creates .env
+notepad .env                                                                  # put DISCORD_TOKEN=... in
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1   # builds and starts the bot
+docker logs -f redbot                                                         # should say "Logged in as ..."
 ```
 
-Or with Docker (recommended on a server, works on any Linux machine incl. Raspberry Pi):
+To update later, run `git pull` and then the deploy script again. The data lives in the `redbot-data` volume
+and is kept when the bot is updated.
+
+Good to know:
+- The Windows version inside the image has to match the host. The script detects it (Server 2019 → `ltsc2019`,
+  2022 → `ltsc2022`, 2025 → `ltsc2025`). After an in-place upgrade of the host, just run the script again.
+- The first build downloads the Windows Server Core base image (several GB) and Python from python.org, so it takes a while.
+- `docker compose` isn't needed and often isn't installed with Docker on Windows Server. The script does the same job.
+
+#### Windows Server without Docker
+
+This is the lighter option, with no multi-GB image. Install [Python 3.12 or 3.13](https://www.python.org/downloads/windows/)
+for all users, then in an **elevated** PowerShell:
+
+```powershell
+git clone https://github.com/Celevius/RedBot.git
+cd RedBot
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\install-task.ps1   # creates .venv and .env
+notepad .env                                                                 # put DISCORD_TOKEN=... in
+Restart-ScheduledTask -TaskName RedBot   # or: Stop-ScheduledTask RedBot; Start-ScheduledTask RedBot
+```
+
+This registers a scheduled task that starts at boot as SYSTEM and restarts the bot if it crashes.
+Logs are in `logs\redbot.log`. To update: `git pull`, run `install-task.ps1` again (it updates the packages),
+then restart the task. To remove it, run `install-task.ps1 -Uninstall`.
+
+#### Linux (Docker)
+
+Works on any Linux machine, including a Raspberry Pi:
 
 ```bash
 git clone https://github.com/Celevius/RedBot.git && cd RedBot
@@ -64,9 +102,15 @@ docker compose up -d --build
 docker compose logs -f      # should say "Logged in as ..."
 ```
 
-Updating later: `git pull && docker compose up -d --build`. Data lives in the `redbot-data` volume and survives updates.
+To update: `git pull && docker compose up -d --build`.
 
-Without Docker, run `python -m redbot` as a service (e.g. systemd) so it restarts after a reboot.
+#### Anywhere with Python 3.11+
+
+```bash
+cp .env.example .env        # then put your token into .env
+pip install -r requirements.txt
+python -m redbot
+```
 
 The bot has to run 24/7. It needs very little: about 100 MB RAM, no open ports (it only connects out to Discord,
 Steam and the Discord CDN), and no database server.
@@ -88,6 +132,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `DEFAULT_PLAYING_HOURS` | `3` | How long a `/playing` entry lasts by default. |
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
 | `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored. |
+| `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |
 
 ## Good to know
 
