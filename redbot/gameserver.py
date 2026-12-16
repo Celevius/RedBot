@@ -22,6 +22,7 @@ Pure asyncio, no discord.py, so it can be tested on its own: ``python -m redbot.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import os
 import re
 import socket
@@ -98,6 +99,18 @@ def host_address() -> str:
         address = _default_gateway() or "127.0.0.1"
     _host_cache = (time.time(), address)
     return address
+
+
+def is_public(ip: str) -> bool:
+    """False for loopback, LAN (10.x, 192.168.x, ...), link-local, CGNAT and other non-internet addresses."""
+    try:
+        return ipaddress.ip_address(ip).is_global
+    except ValueError:
+        return False
+
+
+PRIVATE_NOT_ALLOWED = ("is a private/LAN address. Only admins can add servers on the bot's machine or the local "
+                       "network")
 
 
 async def resolve_address(address: str) -> str:
@@ -201,8 +214,10 @@ async def _probe_method(method: str, ip: str, timeout: float) -> ServerStatus:
 
 
 async def probe(kind: str, address: str, port: int, timeout: float = DEFAULT_TIMEOUT,
-                last_method: str | None = None) -> ServerStatus:
-    """Check one server. kind "auto" tries the methods of :func:`auto_methods` until one answers."""
+                last_method: str | None = None, allow_private: bool = True) -> ServerStatus:
+    """Check one server. kind "auto" tries the methods of :func:`auto_methods` until one answers.
+    allow_private=False (servers added by members who aren't admins): only public internet addresses are asked,
+    so nobody can use the bot to look into the host's own network."""
     now = time.time()
     if kind not in KINDS:
         return ServerStatus(False, now, error=f"unknown check type {kind!r}")
@@ -210,6 +225,8 @@ async def probe(kind: str, address: str, port: int, timeout: float = DEFAULT_TIM
         ip = await resolve_address(address)
     except OSError as e:
         return ServerStatus(False, now, error=f"can't resolve {address}: {e}")
+    if not allow_private and not is_public(ip):
+        return ServerStatus(False, now, error=f"{address} ({ip}) {PRIVATE_NOT_ALLOWED}", address=ip)
     methods = auto_methods(port, last_method) if kind == "auto" else [f"{kind}:{port}"]
     errors = []
     for method in methods:

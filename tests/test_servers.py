@@ -144,7 +144,7 @@ def member(uid, *, admin=False, roles=()):
 
 async def add_valheim(bot, cog, role_id=500):
     return await bot.db.add_server(1, 10, "valheim", "Valheim", "host", 2456, join_address="val.example.org:2456",
-                                   password=cog.vault.encrypt("secret"), access_role_id=role_id)
+                                   password=cog.vault.encrypt("secret"), access_role_id=role_id, allow_private=True)
 
 
 async def test_offline_only_after_repeated_failures(bot):
@@ -225,6 +225,7 @@ async def test_saving_the_form_checks_and_posts(bot, monkeypatch):
     monkeypatch.setattr(sys.modules[type(cog).__module__], "get_text_channel", AsyncMock(return_value=channel))
     monkeypatch.setattr(sys.modules[type(cog).__module__], "probe",
                         AsyncMock(return_value=ServerStatus(True, 0, players=1, max_players=10, method="steam:2457")))
+    monkeypatch.setattr(sys.modules[type(cog).__module__], "resolve_address", AsyncMock(return_value="93.184.215.14"))
     interaction = MagicMock()
     interaction.guild_id = 1
     interaction.user = member(10)
@@ -233,7 +234,8 @@ async def test_saving_the_form_checks_and_posts(bot, monkeypatch):
     await cog.save_from_form(interaction, None, game="Valheim", join="val.example.org:2456", password="pw",
                              check="", role_id=500)
     server = (await bot.db.guild_servers(1))[0]
-    assert (server.check_address, server.check_port) == ("host", 2456)
+    # a member's own server somewhere on the internet: checked at its join address
+    assert (server.check_address, server.check_port) == ("val.example.org", 2456) and not server.allow_private
     assert server.password != b"pw" and cog.vault.decrypt(server.password) == "pw"
     assert server.message_id == 1001 and channel.send.await_count == 2  # header + card
     assert "online" in interaction.followup.send.await_args.args[0]
@@ -260,3 +262,63 @@ def test_players_bar():
     assert players_bar(ServerStatus(True, 0, players=12, max_players=10)).startswith("🟩" * 10)
     assert players_bar(ServerStatus(True, 0, players=2)) == "👥 **2 players**"
     assert players_bar(ServerStatus(True, 0)) is None
+
+
+
+def form_interaction(user):
+    interaction = MagicMock()
+    interaction.guild_id = 1
+    interaction.user = user
+    interaction.response.defer = AsyncMock()
+    interaction.response.send_message = AsyncMock()
+    interaction.followup.send = AsyncMock()
+    return interaction
+
+
+@pytest.mark.parametrize("check,ip", [("host", None), ("", "192.168.1.20"), ("", "127.0.0.1"), ("", "10.0.0.5")])
+async def test_members_cant_point_the_bot_at_the_local_network(bot, monkeypatch, check, ip):
+    cog = bot.get_cog("Servers")
+    monkeypatch.setattr(sys.modules[type(cog).__module__], "resolve_address", AsyncMock(return_value=ip))
+    interaction = form_interaction(member(10, roles=[700]))
+    await cog.save_from_form(interaction, None, game="Valheim", join="lan.example:2456", password="",
+                             check=check, role_id=None)
+    assert await bot.db.guild_servers(1) == []
+    assert "private/LAN" in interaction.followup.send.await_args.args[0]
+
+
+async def test_admins_may_use_host(bot, monkeypatch):
+    cog = bot.get_cog("Servers")
+    monkeypatch.setattr(sys.modules[type(cog).__module__], "probe",
+                        AsyncMock(return_value=ServerStatus(False, 0, error="no answer")))
+    interaction = form_interaction(member(1, admin=True))
+    await cog.save_from_form(interaction, None, game="Valheim", join="val.example.org:2456", password="",
+                             check="host", role_id=None)
+    server = (await bot.db.guild_servers(1))[0]
+    assert (server.check_address, server.check_port, server.allow_private) == ("host", 2456, True)
+
+
+async def test_probe_refuses_private_addresses_when_not_allowed():
+    status = await probe("tcp", "127.0.0.1", 1, timeout=0.2, allow_private=False)
+    assert not status.online and "private/LAN" in status.error
+    assert "private/LAN" not in (await probe("tcp", "127.0.0.1", 1, timeout=0.2)).error
+
+
+async def test_servers_from_before_the_rule_keep_working(tmp_path):
+    import aiosqlite
+    from redbot.db import Database
+    path = str(tmp_path / "old.sqlite3")
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute("CREATE TABLE game_servers (id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL, "
+                           "owner_id INTEGER NOT NULL, game_key TEXT NOT NULL, game_name TEXT NOT NULL, "
+                           "check_address TEXT NOT NULL, check_port INTEGER NOT NULL, check_kind TEXT NOT NULL "
+                           "DEFAULT 'auto', join_address TEXT, password BLOB, access_role_id INTEGER, "
+                           "message_id INTEGER, content_hash TEXT, created_at REAL NOT NULL)")
+        await conn.execute("INSERT INTO game_servers (guild_id, owner_id, game_key, game_name, check_address, "
+                           "check_port, created_at) VALUES (1, 10, 'valheim', 'Valheim', 'host', 2456, 0)")
+        await conn.commit()
+    db = Database(path)
+    await db.connect()
+    try:
+        assert (await db.guild_servers(1))[0].allow_private is True
+    finally:
+        await db.close()

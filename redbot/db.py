@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS game_servers (
     join_address   TEXT,
     password       BLOB,
     access_role_id INTEGER,
+    allow_private  INTEGER NOT NULL DEFAULT 0,  -- set by an admin: may check "host" and LAN addresses
     message_id     INTEGER,
     content_hash   TEXT,
     created_at     REAL    NOT NULL
@@ -232,13 +233,14 @@ class GameServer:
     join_address: str | None
     password: bytes | None  # encrypted, see vault.py
     access_role_id: int | None
+    allow_private: bool
     message_id: int | None
     content_hash: str | None
     created_at: float
 
 
 GAME_SERVER_FIELDS = {"owner_id", "game_key", "game_name", "check_address", "check_port", "check_kind",
-                      "join_address", "password", "access_role_id", "message_id", "content_hash"}
+                      "join_address", "password", "access_role_id", "allow_private", "message_id", "content_hash"}
 
 
 @dataclass
@@ -281,6 +283,13 @@ class Database:
             await self.conn.execute("UPDATE games SET looked_up_at = 0")
         async with self.conn.execute("PRAGMA table_info(guild_settings)") as cur:
             settings_columns = {r[1] for r in await cur.fetchall()}
+        async with self.conn.execute("PRAGMA table_info(game_servers)") as cur:
+            server_columns = {r[1] for r in await cur.fetchall()}
+        if "allow_private" not in server_columns:
+            # 0.9.3: members may only check public addresses. Servers from 0.9.0-0.9.2 were set up by the admins
+            # (most on the bot's own machine), so they keep working.
+            await self.conn.execute("ALTER TABLE game_servers ADD COLUMN allow_private INTEGER NOT NULL DEFAULT 0")
+            await self.conn.execute("UPDATE game_servers SET allow_private = 1")
         for column, kind in GUILD_SETTING_COLUMNS.items():
             if column not in settings_columns:
                 await self.conn.execute(f"ALTER TABLE guild_settings ADD COLUMN {column} {kind}")
@@ -791,7 +800,7 @@ class Database:
 
 
 def _server(row) -> GameServer:
-    return GameServer(**{k: row[k] for k in row.keys()})
+    return GameServer(**{k: row[k] for k in row.keys()} | {"allow_private": bool(row["allow_private"])})
 
 
 def _planned(row) -> PlannedSession:

@@ -17,7 +17,7 @@ from discord.ext import commands, tasks
 
 from ..board import NO_PING, get_text_channel
 from ..db import GameServer
-from ..gameserver import DEFAULT_TIMEOUT, HOST_ALIAS, ServerStatus, probe
+from ..gameserver import DEFAULT_TIMEOUT, HOST_ALIAS, PRIVATE_NOT_ALLOWED, ServerStatus, is_public, probe, resolve_address
 from ..server_cards import (ManageView, ServerModal, render_server_card, render_servers_header,
                             view_hash)
 from ..vault import Vault, load_key
@@ -102,7 +102,7 @@ class Servers(commands.Cog):
         """Check one server and remember the result. True if it went online/offline (or got its first status)."""
         state = self.states.setdefault(server.id, ServerState())
         result = await probe(server.check_kind, server.check_address, server.check_port,
-                             DEFAULT_TIMEOUT, last_method=state.method)
+                             DEFAULT_TIMEOUT, last_method=state.method, allow_private=server.allow_private)
         return self._apply(server, state, result)
 
     def _apply(self, server: GameServer, state: ServerState, result: ServerStatus) -> bool:
@@ -305,20 +305,38 @@ class Servers(commands.Cog):
         if not game:
             await interaction.response.send_message("Please type the name of the game.", ephemeral=True)
             return
+        # The status is checked at the join address, unless another address is given (e.g. "host" for a server
+        # on the bot's own machine, which often can't reach itself through the public address).
+        join_address, join_port = parse_address(join)
         if check:
             check_address, check_port = parse_address(check)
+            if check_port is None:
+                check_port = join_port
         else:
-            check_address, check_port = HOST_ALIAS, parse_address(join)[1]
+            check_address, check_port = join_address, join_port
         if not check_port or not 0 < check_port < 65536:
             await interaction.response.send_message(
                 "I need a port to check whether the server is up. Put it into the join address "
-                "(e.g. `example.org:2456`) or into the status check field (e.g. `host:2456`).", ephemeral=True)
+                "(e.g. `myserver.net:2456`) or into the status check field.", ephemeral=True)
             return
+        admin = self._is_admin(interaction.user)
         await interaction.response.defer(ephemeral=True)
+        if not admin:
+            # Members may only point the bot at the internet, never at the host's own network.
+            try:
+                ip = None if check_address.lower() == HOST_ALIAS else await resolve_address(check_address)
+            except OSError:
+                ip = "unresolved"  # checked again every minute; a name that can't be resolved just shows offline
+            if ip is None or (ip != "unresolved" and not is_public(ip)):
+                await interaction.followup.send(
+                    f"`{check_address}` {PRIVATE_NOT_ALLOWED}. Use the server's public address (the one friends "
+                    "connect with), or ask an admin to add it.", ephemeral=True)
+                return
         resolved = await self.bot.resolver.resolve(game)
         fields = dict(game_key=resolved.game_key, game_name=resolved.display_name, check_address=check_address,
                       check_port=check_port, join_address=join or None,
-                      password=self.vault.encrypt(password.strip()), access_role_id=role_id)
+                      password=self.vault.encrypt(password.strip()), access_role_id=role_id,
+                      allow_private=admin)
         if server_id is None:
             server = await self.bot.db.add_server(gid, interaction.user.id, **fields)
             log.info("%s added game server %s (%s)", interaction.user, server.id, server.game_name)
@@ -343,8 +361,11 @@ class Servers(commands.Cog):
         if status.online:
             result = f"🟢 It's online right now ({status.method})."
         else:
-            result = (f"🔴 It doesn't answer right now ({status.error}). If it is running, check the status check "
-                      "address and port with **Manage**, see the README for tips.")
+            result = (f"🔴 It doesn't answer right now ({status.error}). If it is running: the query port must be "
+                      "open and forwarded to the internet (Valheim: game port + 1, UDP)"
+                      + (". If it runs on the bot's own machine, type `host` in the status check field "
+                         "(**Manage → Change details**)" if admin and check_address != HOST_ALIAS else "")
+                      + ". More tips in the README.")
         await interaction.followup.send(f"Saved **{discord.utils.escape_markdown(server.game_name)}**. {result} "
                                         f"{where}", ephemeral=True)
 
@@ -356,7 +377,8 @@ class Servers(commands.Cog):
             return
         await interaction.response.defer(ephemeral=True)
         state = self.states.setdefault(server.id, ServerState())
-        result = await probe(server.check_kind, server.check_address, server.check_port, DEFAULT_TIMEOUT)
+        result = await probe(server.check_kind, server.check_address, server.check_port, DEFAULT_TIMEOUT,
+                             allow_private=server.allow_private)
         if self._apply(server, state, result):
             await self._notify_other_features(server.guild_id)
         await self.sync_channel(server.guild_id)
