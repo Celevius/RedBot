@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import aiohttp
 import discord
@@ -34,6 +35,7 @@ class RedBot(commands.Bot):
         self.resolver: GameResolver | None = None
         self.board = BoardManager(self, self.db, config.refresh_seconds)
         self._scanned = False
+        self.started_at = time.time()
 
     async def setup_hook(self) -> None:
         await self.db.connect()

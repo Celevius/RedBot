@@ -28,6 +28,7 @@ Discord's rate limits.
 | --- | --- | --- |
 | `/playing game [looking_for_players] [note] [hours]` | everyone | Put yourself on the board. Expires after `hours` (default 3). Running it again replaces your entry. |
 | `/stop-playing` | everyone | Remove yourself from the board. |
+| `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
 | `/board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
 | `/board refresh` | Manage Server | Rebuild the board right now. |
@@ -150,7 +151,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
    in the board channel (channel settings → Permissions). Private channels need the role added explicitly.
 
 **Is the update really running?**
-The first lines of the log show it: `RedBot 0.1.4 logged in as …` and `Commands registered in 1 server(s): …`.
+Run `/version` in Discord (0.1.4 and newer). Or check the first lines of the log: `RedBot 0.1.4 logged in as …` and `Commands registered in 1 server(s): …`.
 Windows: `cmd /c "docker logs redbot 2>&1" | findstr /C:"logged in" /C:"Commands registered"`.
 If the version is old, the container wasn't rebuilt: run `git pull` and the deploy script again.
 

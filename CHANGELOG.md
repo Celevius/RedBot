@@ -5,6 +5,9 @@ and each release is tagged in git as `vX.Y.Z`.
 
 ## [0.1.4] - 2026-12-16
 
+### Added
+- `/version` shows which version of the bot is running (with a link to its release notes) and since when.
+
 ### Changed
 - The startup log shows the running version ("RedBot 0.1.4 logged in as …") and lists every registered command,
   so it's easy to check that an update really is running.
