@@ -322,3 +322,18 @@ async def test_servers_from_before_the_rule_keep_working(tmp_path):
         assert (await db.guild_servers(1))[0].allow_private is True
     finally:
         await db.close()
+
+
+
+def test_explain_offline():
+    from redbot.gameserver import explain
+    firewall = ServerStatus(False, 0, address="172.20.0.1", error=(
+        "steam:2456: no answer within 3 s; steam:2457: no answer within 3 s; tcp:2456: connection refused or "
+        "unreachable (The remote computer refused the network connection)"))
+    hint = explain(firewall, "host", 2456)
+    assert "firewall" in hint and "UDP 2456-2457" in hint and "172.20.0.1" in hint
+    assert "Nothing answers" in explain(ServerStatus(False, 0, address="1.2.3.4", error=(
+        "steam:2456: no answer within 3 s; steam:2457: no answer within 3 s; tcp:2456: no answer within 3 s")),
+        "x.org", 2456)
+    assert "doesn't exist" in explain(ServerStatus(False, 0, error="can't resolve x: nope"), "x", 1)
+    assert explain(ServerStatus(True, 0), "x", 1) is None

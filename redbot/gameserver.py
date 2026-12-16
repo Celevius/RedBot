@@ -237,12 +237,36 @@ async def probe(kind: str, address: str, port: int, timeout: float = DEFAULT_TIM
     return ServerStatus(False, time.time(), error="; ".join(errors), address=ip)
 
 
+def explain(status: ServerStatus, address: str, port: int) -> str | None:
+    """A hint in plain words why a server counts as offline, from the errors of the single checks."""
+    error = status.error or ""
+    if status.online or not error or "private/LAN" in error:
+        return None
+    if error.startswith("can't resolve"):
+        return f"The address `{address}` doesn't exist (typo?)."
+    steam_silent = "steam:" in error and "no answer within" in error
+    tcp_refused = "tcp:" in error and "refused" in error
+    where = "this machine" if address.lower() == HOST_ALIAS else f"`{address}`"
+    if steam_silent and tcp_refused:
+        return (f"{where} ({status.address}) is reachable (it refused a TCP connection), but nothing replies on the "
+                f"UDP query port ({port} or {port + 1}). Most likely a firewall drops UDP from the bot: allow UDP "
+                f"{port}-{port + 1} inbound for all networks (on Windows also the Docker network). Or the game "
+                "server doesn't answer Steam queries (Valheim with -crossplay).")
+    if steam_silent:
+        return (f"Nothing answers at {where} ({status.address}): wrong address or port, the machine is off, or a "
+                "firewall/router drops the packets.")
+    return None
+
+
 def main() -> int:
     if len(sys.argv) != 4 or sys.argv[1] not in KINDS:
         print("usage: python -m redbot.gameserver auto|steam|tcp <address|host> <port>")
         return 2
     status = asyncio.run(probe(sys.argv[1], sys.argv[2], int(sys.argv[3])))
     print(status)
+    hint = explain(status, sys.argv[2], int(sys.argv[3]))
+    if hint:
+        print(hint)
     return 0 if status.online else 1
 
 
