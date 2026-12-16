@@ -4,13 +4,15 @@ The sessions channel holds ONE calendar message that the bot edits in place, so 
 out of sight:
 
     ┌────────────────────────────────────────────────────┐
-    │ UPCOMING SESSIONS · NEXT 14 DAYS                   │
     │ 📅 Session calendar                                │
-    │ 🔴 Now                                             │
-    │ 19:00  Valheim · 3 going · by Luna                 │
+    │ ┌────────────────────────────────────────────────┐ │
+    │ │ picture: this week & next as day tiles with    │ │
+    │ │ coloured session chips (calendar_image.py)     │ │
+    │ └────────────────────────────────────────────────┘ │
+    │ Who's coming                                       │
     │ Friday, 18.12. · tomorrow                          │
-    │ 20:00  World of Warcraft · 4/5 going · by UseLess  │
-    │        „Raid, need a healer“                       │
+    │ 20:00 World of Warcraft · 4/5 going · by @UseLess  │
+    │ ✅ @Luna @garkan17 @Seraneri  ·  🤔 @Dominik        │
     │ ────────────────────────────────────────────────── │
     │ [ Pick a session to sign up or see who's coming ▾] │
     │ [➕ Plan a session] [🗓️ My sessions]               │
@@ -35,7 +37,6 @@ from .db import Game, PlannedSession
 
 COLOR_SESSION = 0xFF4B55
 COLOR_RUNNING = 0x3DDC84
-CALENDAR_DAYS = 14
 MAX_CALENDAR_TEXT = 3400
 WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -67,57 +68,70 @@ def going_text(s: PlannedSession, going: int) -> str:
     return f"{going}/{s.slots} going" if s.slots else f"{going} going"
 
 
-def render_calendar(sessions: list[PlannedSession], counts: dict[int, tuple[int, int]], names: dict[int, str],
-                    now: float, tz: ZoneInfo) -> ui.LayoutView:
-    """counts: session id -> (going, maybe)."""
+WHO_DAYS = 7               # the "Who's coming" list covers the next week
+MAX_NAMES = 15             # per session and status, then "+N"
+CALENDAR_FILE = "calendar.png"
+
+
+def _mentions(user_ids: list[int]) -> str:
+    """Clickable names. The message is sent without pings and edited with user mentions allowed (edits never
+    notify), so every Discord app can resolve the names."""
+    shown = " ".join(f"<@{u}>" for u in user_ids[:MAX_NAMES])
+    return shown + (f" +{len(user_ids) - MAX_NAMES}" if len(user_ids) > MAX_NAMES else "")
+
+
+def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str, list[int]]], now: float,
+                    tz: ZoneInfo, with_image: bool = True) -> ui.LayoutView:
+    """The calendar message: the calendar picture (calendar_image.py), who's coming with clickable names,
+    the session picker and the buttons. signups: session id -> {"going": [...], "maybe": [...]}."""
     today = local(now, tz)
-    horizon = datetime.combine((today + timedelta(days=CALENDAR_DAYS)).date(), datetime.min.time(), tz).timestamp()
-    running = [s for s in sessions if s.starts_at <= now]
-    upcoming = [s for s in sessions if now < s.starts_at < horizon]
-    later = [s for s in sessions if s.starts_at >= horizon]
+    week_end = datetime.combine((today + timedelta(days=WHO_DAYS)).date(), datetime.min.time(), tz).timestamp()
+    soon = [s for s in sessions if s.starts_at < week_end]
+    running = any(s.starts_at <= now for s in sessions)
 
-    def line(s: PlannedSession) -> str:
-        going, maybe = counts.get(s.id, (0, 0))
-        text = f"`{local(s.starts_at, tz):%H:%M}` **{_esc(s.game_name)}** · {going_text(s, going)}"
-        if s.slots and going >= s.slots:
-            text += " · **full**"
-        if maybe:
-            text += f" · {maybe} maybe"
-        text += f" · by {_who(s.organizer_id, names)}"
-        if s.note:
-            text += f"\n-# ↳ „{_esc(s.note)}“"
-        return text
-
-    blocks: list[str] = []
-    if running:
-        blocks.append("### 🔴 Now\n" + "\n".join(line(s) for s in running))
+    lines: list[str] = []
     current_day = None
-    for s in upcoming:
+    for s in soon:
         day = local(s.starts_at, tz)
         if day.date() != current_day:
             current_day = day.date()
-            blocks.append(f"### {day_label(day, today)}")
-        blocks[-1] += "\n" + line(s)
-    if later:
-        blocks.append(f"-# + {len(later)} more session{'s' if len(later) != 1 else ''} after that")
+            lines.append(f"**{day_label(day, today)}**")
+        people = signups.get(s.id, {})
+        going, maybe = people.get("going", []), people.get("maybe", [])
+        when = "🔴 now" if s.starts_at <= now else f"`{day:%H:%M}`"
+        count = going_text(s, len(going)) + (" · **full**" if s.slots and len(going) >= s.slots else "")
+        line = f"{when} **{_esc(s.game_name)}** · {count} · by <@{s.organizer_id}>"
+        if s.note:
+            line += f" · „{_esc(s.note)}“"
+        line += "\n-# ✅ " + (_mentions(going) or "nobody yet")
+        if maybe:
+            line += "  ·  🤔 " + _mentions(maybe)
+        lines.append(line)
+    later = len(sessions) - len(soon)
 
     body = ""
-    for block in blocks:
-        if len(body) + len(block) > MAX_CALENDAR_TEXT:
-            body += "\n-# … and more, pick from the list below"
+    for line in lines:
+        if len(body) + len(line) > MAX_CALENDAR_TEXT:
+            body += "\n-# … and more, pick a session from the list below"
             break
-        body += ("\n" if body else "") + block
-    if not body:
+        body += ("\n" if body else "") + line
+    if not sessions:
         body = "Nothing planned yet. Press **➕ Plan a session** or use `/session` to plan one."
+    elif not soon:
+        body = "Nothing in the next 7 days."
+    if later and sessions:
+        body += f"\n-# + {later} more session{'s' if later != 1 else ''} later, see the calendar and the list below"
 
     container = ui.Container(accent_colour=COLOR_RUNNING if running else COLOR_SESSION)
-    container.add_item(ui.TextDisplay(f"-# UPCOMING SESSIONS · NEXT {CALENDAR_DAYS} DAYS\n## 📅 Session calendar"))
-    container.add_item(ui.TextDisplay(body))
-    container.add_item(ui.TextDisplay(f"-# Times are {tz.key.replace('_', ' ')} time. "
-                                      "Pick a session below to sign up."))
+    container.add_item(ui.TextDisplay("-# UPCOMING SESSIONS\n## 📅 Session calendar"))
+    if with_image:
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{CALENDAR_FILE}",
+                                                                    description="Session calendar")))
+    container.add_item(ui.TextDisplay("### Who's coming\n" + body if sessions else body))
     container.add_item(ui.Separator())
     pickable = sessions[:25]
     if pickable:
+        counts = {s.id: (len(signups.get(s.id, {}).get("going", [])), 0) for s in pickable}
         container.add_item(ui.ActionRow(PickSession(_options(pickable, counts, tz))))
     container.add_item(ui.ActionRow(CalendarButton("new"), CalendarButton("mine")))
     view = ui.LayoutView(timeout=None)

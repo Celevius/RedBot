@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import io
 import logging
 import time
 from datetime import datetime, timezone
@@ -13,10 +15,11 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from ..board import get_text_channel
+from ..board import NO_PING, RESOLVE_MENTIONS, get_text_channel
+from ..calendar_image import CalendarEntry, render_calendar_png
 from ..members import display_names
 from ..db import PlannedSession
-from ..planner import render_calendar, render_session_card, view_hash
+from ..planner import CALENDAR_FILE, render_calendar, render_session_card, view_hash
 from ..timeparse import TimeParseError, parse_when
 from .playing import NOT_IN_SERVER
 
@@ -42,6 +45,10 @@ async def check_channel(bot, guild: discord.Guild | None, channel_id: int) -> tu
         return None, (f"I'm missing these permissions in {target.mention}: **{', '.join(missing)}**. "
                       "Add them for my role in the channel settings → Permissions, then run this again.")
     return target, None
+
+
+def _png_file(png: bytes) -> discord.File:
+    return discord.File(io.BytesIO(png), filename=CALENDAR_FILE)
 
 
 class Sessions(commands.Cog):
@@ -117,22 +124,22 @@ class Sessions(commands.Cog):
         if interaction.guild_id is None:
             await interaction.response.send_message("This only works inside a server.", ephemeral=True)
             return
-        view = await self._calendar_view(interaction.guild_id)
-        await interaction.response.send_message(view=view, ephemeral=True)
+        view, png = await self.calendar(interaction.guild_id)
+        await interaction.response.send_message(view=view, file=_png_file(png), ephemeral=True)
 
     # ------------------------------------------------------------------ calendar
-    async def _calendar_view(self, guild_id: int):
+    async def calendar(self, guild_id: int) -> tuple[discord.ui.LayoutView, bytes]:
+        """The calendar message's components and its picture."""
         now = time.time()
         planned = await self.bot.db.upcoming_planned(guild_id, now)
-        counts = {}
-        for s in planned:
-            signups = await self.bot.db.signups(s.id)
-            counts[s.id] = (len(signups.get("going", [])), len(signups.get("maybe", [])))
-        names = await display_names(self.bot, guild_id, {s.organizer_id for s in planned})
-        return render_calendar(planned, counts, names, now, self.tz)
+        signups = {s.id: await self.bot.db.signups(s.id) for s in planned}
+        entries = [CalendarEntry(s.starts_at, s.ends_at, s.game_key, s.game_name,
+                                 len(signups[s.id].get("going", [])), s.slots) for s in planned]
+        png = await asyncio.to_thread(render_calendar_png, entries, now, self.tz)
+        return render_calendar(planned, signups, now, self.tz), png
 
     async def sync_calendar(self, guild_id: int) -> None:
-        """Edit the calendar message in place; post it if it's missing."""
+        """Edit the calendar message in place (silently, edits never notify); post it if it's missing."""
         lock = self._locks.setdefault(guild_id, asyncio.Lock())
         async with lock:
             channel_id = await self.bot.db.get_setting(guild_id, "sessions_channel_id")
@@ -142,20 +149,23 @@ class Sessions(commands.Cog):
             if channel is None:
                 log.warning("Sessions channel %s in server %s is gone or hidden from me", channel_id, guild_id)
                 return
-            view = await self._calendar_view(guild_id)
-            digest = view_hash(view)
+            view, png = await self.calendar(guild_id)
+            digest = "img:" + view_hash(view) + hashlib.sha1(png).hexdigest()[:16]
             message_id = await self.bot.db.get_setting(guild_id, "calendar_message_id")
             if message_id and digest == await self.bot.db.get_setting(guild_id, "calendar_hash"):
                 return
             if message_id:
                 try:
-                    await channel.get_partial_message(message_id).edit(view=view)
+                    await channel.get_partial_message(message_id).edit(
+                        view=view, attachments=[_png_file(png)], allowed_mentions=RESOLVE_MENTIONS)
                     await self.bot.db.set_setting(guild_id, "calendar_hash", digest)
                     return
                 except discord.NotFound:
                     pass  # deleted by someone: post a new one
-            msg = await channel.send(view=view, allowed_mentions=discord.AllowedMentions.none())
+            # Post without pings, then edit with user mentions allowed so the names become clickable.
+            msg = await channel.send(view=view, file=_png_file(png), allowed_mentions=NO_PING, silent=True)
             await self.bot.db.set_setting(guild_id, "calendar_message_id", msg.id)
+            await msg.edit(view=view, attachments=[_png_file(png)], allowed_mentions=RESOLVE_MENTIONS)
             await self.bot.db.set_setting(guild_id, "calendar_hash", digest)
 
     # ------------------------------------------------------------------ session card + buttons

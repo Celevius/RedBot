@@ -142,19 +142,37 @@ async def test_no_reminder_for_sessions_planned_at_short_notice(setup, monkeypat
     assert (await db.get_planned(s.id)).reminded
 
 
-async def test_calendar_groups_by_day():
+async def test_calendar_lists_who_is_coming():
     from redbot.db import PlannedSession
     now = 1_797_000_000.0  # a fixed moment
     def mk(i, offset, note=None):
         return PlannedSession(i, 1, 10, "wow", f"Game {i}", note, now + offset, now + offset + 7200, 5, "planned",
                               False, None, None, None, now)
     sessions = [mk(1, -600), mk(2, 3600, "raid"), mk(3, 86400), mk(4, 20 * 86400)]
-    view = render_calendar(sessions, {2: (5, 1)}, {10: "UseLess"}, now, TZ)
-    text = str(view.to_components())
-    assert "🔴 Now" in text and "Game 2" in text and "5/5 going · **full** · 1 maybe" in text
-    assert "1 more session" in text and "UseLess" in text and "raid" in text
-    empty = str(render_calendar([], {}, {}, now, TZ).to_components())
+    signups = {1: {"going": [10], "maybe": []}, 2: {"going": [10, 11, 12, 13, 14], "maybe": [15]},
+               3: {"going": [], "maybe": []}}
+    text = str(render_calendar(sessions, signups, now, TZ).to_components())
+    assert "🔴 now" in text and "Game 2" in text and "5/5 going · **full**" in text and "raid" in text
+    assert "✅ <@10> <@11> <@12> <@13> <@14>  ·  🤔 <@15>" in text  # everyone, clickable
+    assert "nobody yet" in text and "1 more session later" in text and "Game 4" not in text.split("Who")[1].split("cal:pick")[0]
+    assert "attachment://calendar.png" in text
+    many = {2: {"going": list(range(100, 130)), "maybe": []}}
+    assert "+15" in str(render_calendar(sessions, many, now, TZ).to_components())
+    empty = str(render_calendar([], {}, now, TZ).to_components())
     assert "Nothing planned yet" in empty
+
+
+def test_calendar_picture():
+    from redbot.calendar_image import CalendarEntry, game_colour, render_calendar_png
+    now = 1_797_000_000.0
+    entries = [CalendarEntry(now + h * 3600, now + h * 3600 + 7200, "wow", "World of Warcraft", 4, 5)
+               for h in (-1, 24, 25, 26, 27, 28)]  # one running, 5 on the same day (3 shown + "more")
+    png = render_calendar_png(entries, now, TZ)
+    assert png.startswith(b"\x89PNG") and len(png) < 500_000
+    from PIL import Image
+    import io
+    assert Image.open(io.BytesIO(png)).width == 1120
+    assert game_colour("wow") == game_colour("wow")
 
 
 async def test_session_card_buttons():

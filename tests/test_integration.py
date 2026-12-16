@@ -64,8 +64,10 @@ async def test_calendar_and_session_card_render_on_the_real_bot(bot):
     s = await bot.db.create_planned(1, 10, "wow", "World of Warcraft", "raid", time.time() + 3600,
                                     time.time() + 7200, 5)
     await bot.db.set_signup(s.id, 20, "maybe")
-    text = str((await sessions._calendar_view(1)).to_components())
-    assert "World of Warcraft" in text and "UseLess" in text
+    view, png = await sessions.calendar(1)
+    text = str(view.to_components())
+    assert "World of Warcraft" in text and "<@10>" in text and "🤔 <@20>" in text
+    assert "attachment://calendar.png" in text and png.startswith(b"\x89PNG")
 
     interaction = MagicMock()
     interaction.guild_id = 1
@@ -80,15 +82,24 @@ async def test_sync_calendar_posts_and_then_edits_in_place(bot, monkeypatch):
     sessions = bot.get_cog("Sessions")
     await bot.db.set_setting(1, "sessions_channel_id", 55)
     channel = MagicMock()
-    channel.send = AsyncMock(return_value=SimpleNamespace(id=777))
+    posted = MagicMock(id=777)
+    posted.edit = AsyncMock()
+    channel.send = AsyncMock(return_value=posted)
     edit = AsyncMock()
     channel.get_partial_message.return_value.edit = edit
     monkeypatch.setattr(sys.modules[type(sessions).__module__], "get_text_channel", AsyncMock(return_value=channel))
     await sessions.sync_calendar(1)
     assert channel.send.await_count == 1
+    # posted without pings and with the picture, then edited so the names become clickable
+    sent = channel.send.await_args.kwargs
+    assert sent["allowed_mentions"].users is False and sent["file"].filename == "calendar.png"
+    assert posted.edit.await_args.kwargs["allowed_mentions"].users is True
+    await sessions.sync_calendar(1)
+    assert edit.await_count == 0  # nothing changed: no edit
     await bot.db.create_planned(1, 10, "wow", "World of Warcraft", None, time.time() + 3600, time.time() + 7200, None)
     await sessions.sync_calendar(1)
     assert channel.send.await_count == 1 and edit.await_count == 1
+    assert edit.await_args.kwargs["attachments"][0].filename == "calendar.png"
 
 
 async def test_session_loop_runs_without_errors(bot, monkeypatch, caplog):

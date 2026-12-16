@@ -54,8 +54,11 @@ Members plan sessions ahead, e.g. `/session game:World of Warcraft when:Friday 2
 holds one **calendar message** that the bot keeps up to date (it is edited in place, so new sessions never push
 older ones out of sight):
 
-- the next 14 days grouped by day ("Friday, 18.12. · tomorrow"), with time, game, how many are going
-  (e.g. `4/5 going · full`), maybes, the organizer and their note. Sessions happening right now are under **🔴 Now**,
+- a **calendar picture** of this week and next: one tile per day, each session as a coloured chip with its time,
+  game and how many are going (`4/5 going`, `FULL 5/5`). Today is outlined in red, past days are dimmed, a running
+  session shows **NOW**, and more than 3 sessions on a day show as "+N more". Every game keeps its own colour,
+- **Who's coming** for the next 7 days: per session the time, game, count, organizer and note, and everyone going (✅)
+  or maybe (🤔) as clickable names. Nobody gets pinged by this list,
 - a menu to **pick a session**: it opens that session's card just for you, with the game's artwork, everyone who
   is going or maybe coming, and the buttons **✅ Going**, **🤔 Maybe**, **Can't make it** (and **Cancel session** for
   the organizer and admins),
@@ -407,7 +410,8 @@ Code layout: `redbot/cogs/playing.py` (member commands and activity detection),
 `redbot/cogs/admin.py` (the `/redbot` server management commands), `redbot/board.py` (board rendering
 and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (SQLite),
 `redbot/cogs/sessions.py` + `redbot/planner.py` + `redbot/timeparse.py` (planned sessions and the calendar),
-`redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/members.py` (member name lookup).
+`redbot/calendar_image.py` (the calendar picture, drawn with Pillow and the bundled Inter font in
+`redbot/assets/fonts`, SIL Open Font License), `redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/members.py` (member name lookup).
 `tests/test_integration.py` runs the features together on a real bot; features must only use each other's public
 functions.
 

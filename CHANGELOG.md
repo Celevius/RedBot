@@ -8,6 +8,17 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Session calendar as a real calendar**: the calendar message now shows a picture of this week and next, one tile
+  per day with each session as a coloured chip (time, game, how many are going, FULL when full, NOW while it's
+  running). It is redrawn and swapped silently when something changes.
+- **Who's coming**: under the picture, everyone going or maybe for each session of the next 7 days, as clickable
+  names. Nobody gets pinged by it. `/sessions` shows the same.
+
+### Changed
+- New dependency `Pillow` (draws the calendar picture) and the bundled Inter font. The Docker images install it
+  automatically; without Docker run `pip install -r requirements.txt` once after updating.
+
 ## [0.6.4] - 2026-12-16
 
 ### Fixed
