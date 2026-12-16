@@ -1,11 +1,12 @@
 """The servers channel: one card per game server that members host, plus a header with "Add a server".
 
     ┌──────────────────────────────────────────────┐
-    │ 🟢 ONLINE · 3/10 PLAYERS                     │
+    │ 🟢 ONLINE                                    │
     │ Valheim                                      │
     │ ┌──────────────────────────────────────────┐ │
     │ │          wide game artwork               │ │
     │ └──────────────────────────────────────────┘ │
+    │ 🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛  3 / 10 players            │
     │ „Redemption Valheim“ · hosted by @Luna       │
     │ 🔒 Login for @Valheim crew                   │
     │ [🔑 Show login] [✏️ Manage]                   │
@@ -69,19 +70,34 @@ def server_status_line(client: Any, guild_id: int, game_key: str, *, players: bo
     return status_line(status, players=players) if isinstance(status, ServerStatus) else None
 
 
+BAR_SEGMENTS = 10
+
+
+def players_bar(status: ServerStatus) -> str | None:
+    """🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛  **3 / 10 players** (design: A's artwork + C's players bar, Dominik 2026-12-16).
+    None when the server doesn't report players (TCP check)."""
+    if status.players is None:
+        return None
+    if not status.max_players:
+        return f"👥 **{status.players} player{'s' if status.players != 1 else ''}**"
+    filled = round(min(status.players, status.max_players) / status.max_players * BAR_SEGMENTS)
+    if status.players and not filled:
+        filled = 1  # one player still shows
+    bar = "🟩" * filled + "⬛" * (BAR_SEGMENTS - filled)
+    return f"{bar}  **{status.players} / {status.max_players} players**"
+
+
 def render_server_card(server: GameServer, game: Game | None, status: ServerStatus | None,
                        online_since: float | None = None) -> ui.LayoutView:
     if status is None:
         heading, colour = "⚪ CHECKING …", COLOR_UNKNOWN
     elif status.online:
-        count = players_text(status)
-        heading = "🟢 ONLINE" + (f" · {count} PLAYERS" if count else "")
-        colour = COLOR_ONLINE
+        heading, colour = "🟢 ONLINE", COLOR_ONLINE
     else:
         heading, colour = "🔴 OFFLINE", COLOR_OFFLINE
     title = game.display_name if game else server.game_name
     name = f"[{_esc(title)}]({game.store_url})" if game and game.store_url else _esc(title)
-    header = ui.TextDisplay(f"-# {heading}\n## {name}")
+    header = ui.TextDisplay(f"**{heading}**\n## {name}")
 
     container = ui.Container(accent_colour=colour)
     if game and game.banner_url:
@@ -93,6 +109,9 @@ def render_server_card(server: GameServer, game: Game | None, status: ServerStat
         container.add_item(header)
 
     lines = []
+    bar = players_bar(status) if status and status.online else None
+    if bar:
+        lines.append(bar)
     first = f"Hosted by <@{server.owner_id}>"
     if status and status.name:
         first = f"„{_esc(status.name[:80])}“ · " + first
@@ -100,7 +119,7 @@ def render_server_card(server: GameServer, game: Game | None, status: ServerStat
     if status and status.online and online_since:
         lines.append(f"-# online since <t:{int(online_since)}:R>")
     elif status and not status.online and online_since:
-        lines.append(f"-# offline since <t:{int(online_since)}:R>")
+        lines.append(f"-# last seen online <t:{int(online_since)}:R>")
     if server.join_address or server.password:
         who = f"<@&{server.access_role_id}>" if server.access_role_id else "the host and admins"
         lines.append(f"🔒 Login details for {who}")

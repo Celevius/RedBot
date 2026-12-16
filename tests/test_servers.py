@@ -190,7 +190,8 @@ async def test_card_never_contains_the_login(bot):
     server = await add_valheim(bot, cog)
     text = str(render_server_card(server, None, ServerStatus(True, 0, players=3, max_players=10,
                                                              name="Redemption")).to_components())
-    assert "ONLINE · 3/10 PLAYERS" in text and "<@&500>" in text and "srv:login" in text
+    assert "🟢 ONLINE" in text and "🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛  **3 / 10 players**" in text
+    assert "<@&500>" in text and "srv:login" in text
     assert "secret" not in text and "val.example.org" not in text
 
 
@@ -250,3 +251,12 @@ async def test_form_and_session_card(bot):
     planned = await bot.db.create_planned(1, 10, "valheim", "Valheim", None, time.time() + 60, time.time() + 3600, None)
     card = render_session_card(planned, None, {}, {}, time.time(), False, server_line="🔴 Server offline")
     assert "🔴 Server offline right now" in str(card.to_components())
+
+
+def test_players_bar():
+    from redbot.server_cards import players_bar
+    assert players_bar(ServerStatus(True, 0, players=0, max_players=10)).startswith("⬛" * 10)
+    assert players_bar(ServerStatus(True, 0, players=1, max_players=64)).startswith("🟩" + "⬛" * 9)
+    assert players_bar(ServerStatus(True, 0, players=12, max_players=10)).startswith("🟩" * 10)
+    assert players_bar(ServerStatus(True, 0, players=2)) == "👥 **2 players**"
+    assert players_bar(ServerStatus(True, 0)) is None
