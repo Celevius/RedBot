@@ -101,7 +101,7 @@ async def test_alert_mentions_and_posts_to_webhook(tmp_path, monkeypatch):
 
 
 async def test_board_loop_retries_failed_servers_and_reports(tmp_path):
-    db = MagicMock(expire_sessions=AsyncMock(return_value=[]))
+    db = MagicMock(expire_sessions=AsyncMock(return_value=[]), board_guilds=AsyncMock(return_value=[]))
     h = make_health(tmp_path)
     h.alert = AsyncMock()
     board = BoardManager(FakeClient(), db, 60, h)

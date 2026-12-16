@@ -12,6 +12,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from ..db import DEFAULT_RETENTION_DAYS, MAX_RETENTION_DAYS
 from .playing import Playing, TextChannelOption
 
 
@@ -60,6 +61,12 @@ class Admin(commands.Cog):
     @board.command(name="unignore", description="Pick up an ignored game automatically again")
     async def board_unignore(self, interaction: discord.Interaction, game: str) -> None:
         await self._playing().board_unignore(interaction, game)
+
+    @board.command(name="retention", description="How many days a game stays on the board after someone played it")
+    @app_commands.describe(days=f"0 = only show what people play right now (default {DEFAULT_RETENTION_DAYS})")
+    async def board_retention(self, interaction: discord.Interaction,
+                              days: app_commands.Range[int, 0, MAX_RETENTION_DAYS]) -> None:
+        await self._playing().board_retention(interaction, days)
 
     @board_game_icon.autocomplete("game")
     @board_ignore.autocomplete("game")

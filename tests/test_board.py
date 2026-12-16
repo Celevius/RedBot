@@ -27,7 +27,7 @@ def test_render_card_shows_icon_lfg_players_and_buttons():
     players = [make(1), make(2, lfg=True, note="need 2 more", source="auto")]
     view = render_card(game, players, {1: "Luna_*"})
     text = _texts(view)
-    assert "NOW PLAYING · 2" in text and "1 LOOKING FOR PLAYERS" in text
+    assert "2 PLAYING NOW" in text and "1 LOOKING FOR PLAYERS" in text
     assert "[Counter-Strike 2](https://store/730)" in text
     assert "https://img/x.jpg" in text
     assert "„need 2 more“" in text
@@ -187,7 +187,7 @@ def test_big_card_uses_banner_and_lists_lfg():
     assert [c["type"] for c in comps] == [10, 12, 10, 14, 1]  # header, gallery, players, separator, buttons
     assert comps[1]["items"][0]["media"]["url"] == "https://banner.jpg"
     text = comps[2]["content"]
-    assert text.splitlines()[0] == "**UseLess** · **garkan17**"
+    assert text.splitlines()[0] == "🟢 **Playing now:** **UseLess** · **garkan17**"
     assert "🔎 **UseLess** is **looking for players**: „Raid tonight“" in text
 
 

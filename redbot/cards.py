@@ -3,14 +3,15 @@
 One message per game:
 
     ┌──────────────────────────────────────────────┐
-    │ NOW PLAYING · 4                              │
+    │ 🟢 2 PLAYING NOW · 3 PLAYED RECENTLY         │
     │ World of Warcraft: Forever                   │
     │ ┌──────────────────────────────────────────┐ │
     │ │          wide game artwork               │ │
     │ └──────────────────────────────────────────┘ │
-    │ UseLess · garkan17 · Seraneri                │
+    │ 🟢 Playing now: UseLess · garkan17           │
     │ 🔎 UseLess is looking for players: „raid“    │
     │ playing since 5 minutes ago                  │
+    │ 🕒 Last played: Seraneri 2 hours ago · …     │
     │ ──────────────────────────────────────────── │
     │ [🎮 I'm playing this too] [🔎 Looking for players] [Leave] │
     └──────────────────────────────────────────────┘
@@ -31,17 +32,19 @@ from typing import Any
 import discord
 from discord import ui
 
-from .db import Game, Session
+from .db import Game, RecentPlay, Session
 
 log = logging.getLogger(__name__)
 
 COLOR_PLAYING = 0xFF4B55  # Redemption red
 COLOR_LFG = 0x3DDC84      # green when someone is looking for players
+COLOR_RECENT = 0x4E5058   # grey when nobody is playing it right now
 MAX_PLAYER_TEXT = 3000
+MAX_RECENT_SHOWN = 15
 CUSTOM_ID_KEY_LEN = 80     # custom_id is limited to 100 characters
 
 
-def _name(s: Session, names: dict[int, str]) -> str:
+def _name(s: Session | RecentPlay, names: dict[int, str]) -> str:
     # Plain names instead of <@id> mentions: Discord only resolves mentions if the viewer's app has that member
     # loaded, otherwise people see raw IDs.
     name = names.get(s.user_id)
@@ -58,20 +61,33 @@ def lfg_lines(players: list[Session], names: dict[int, str]) -> list[str]:
     return lines
 
 
-def player_text(players: list[Session], names: dict[int, str]) -> str:
-    """Everyone on one line ("A · B · C"), then who is looking for players, then since when."""
-    ordered = sorted(players, key=lambda p: (not p.lfg, p.started_at))
+def _join_capped(parts: list[str], limit: int) -> str:
     shown: list[str] = []
     length = 0
-    for i, p in enumerate(ordered):
-        part = _name(p, names)
-        if length + len(part) + 3 > MAX_PLAYER_TEXT:
-            shown.append(f"… and {len(ordered) - i} more")
+    for i, part in enumerate(parts):
+        if length + len(part) + 3 > limit:
+            shown.append(f"… and {len(parts) - i} more")
             break
         shown.append(part)
         length += len(part) + 3
-    lines = [" · ".join(shown), *lfg_lines(players, names)[:10]]
-    lines.append(f"-# playing since <t:{int(min(p.started_at for p in players))}:R>")
+    return " · ".join(shown)
+
+
+def player_text(players: list[Session], names: dict[int, str], recent: list[RecentPlay] | None = None) -> str:
+    """Who is playing right now (and who of them looks for players), then who played it in the last days."""
+    lines = []
+    if players:
+        ordered = sorted(players, key=lambda p: (not p.lfg, p.started_at))
+        lines.append("🟢 **Playing now:** " + _join_capped([_name(p, names) for p in ordered], MAX_PLAYER_TEXT // 2))
+        lines += lfg_lines(players, names)[:10]
+        lines.append(f"-# playing since <t:{int(min(p.started_at for p in players))}:R>")
+    if recent:
+        ordered_recent = sorted(recent, key=lambda r: -r.last_played)
+        parts = [f"{_name(r, names)} <t:{int(r.last_played)}:R>" for r in ordered_recent[:MAX_RECENT_SHOWN]]
+        text = _join_capped(parts, MAX_PLAYER_TEXT // 2)
+        if len(ordered_recent) > MAX_RECENT_SHOWN and "… and" not in text:
+            text += f" · … and {len(ordered_recent) - MAX_RECENT_SHOWN} more"
+        lines.append("🕒 **Last played:** " + text)
     return "\n".join(lines)
 
 
@@ -113,19 +129,30 @@ class LfgNoteModal(ui.Modal, title="Looking for players"):
         await self.cog.set_lfg(interaction, self.game_key, self.note.value.strip() or None)
 
 
-def render_card(game: Game | None, players: list[Session], names: dict[int, str] | None = None) -> ui.LayoutView:
+def render_card(game: Game | None, players: list[Session], names: dict[int, str] | None = None,
+                recent: list[RecentPlay] | None = None) -> ui.LayoutView:
     """Big card: header, wide game artwork, players, buttons. Without wide artwork the icon goes top right."""
     names = names or {}
-    title = game.display_name if game else players[0].game_name
-    key = game.game_key if game else players[0].game_key
+    recent = recent or []
+    first = players[0] if players else recent[0]
+    title = game.display_name if game else first.game_name
+    key = game.game_key if game else first.game_key
     lfg_count = sum(1 for p in players if p.lfg)
 
-    heading = f"-# NOW PLAYING · {len(players)}" + (f" · 🔎 {lfg_count} LOOKING FOR PLAYERS" if lfg_count else "")
+    parts = []
+    if players:
+        parts.append(f"🟢 {len(players)} PLAYING NOW")
+    if recent:
+        parts.append(f"{len(recent)} PLAYED RECENTLY")
+    if lfg_count:
+        parts.append(f"🔎 {lfg_count} LOOKING FOR PLAYERS")
+    heading = "-# " + " · ".join(parts)
     name = f"[{discord.utils.escape_markdown(title)}]({game.store_url})" if game and game.store_url \
         else discord.utils.escape_markdown(title)
     header = ui.TextDisplay(f"{heading}\n## {name}")
 
-    container = ui.Container(accent_colour=COLOR_LFG if lfg_count else COLOR_PLAYING)
+    colour = COLOR_LFG if lfg_count else COLOR_PLAYING if players else COLOR_RECENT
+    container = ui.Container(accent_colour=colour)
     if game and game.banner_url:
         container.add_item(header)
         container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.banner_url, description=title[:100])))
@@ -133,7 +160,7 @@ def render_card(game: Game | None, players: list[Session], names: dict[int, str]
         container.add_item(ui.Section(header, accessory=ui.Thumbnail(game.icon_url)))
     else:
         container.add_item(header)
-    container.add_item(ui.TextDisplay(player_text(players, names)))
+    container.add_item(ui.TextDisplay(player_text(players, names, recent)))
     container.add_item(ui.Separator())
     container.add_item(ui.ActionRow(BoardButton("join", key), BoardButton("lfg", key), BoardButton("leave", key)))
 
@@ -142,10 +169,23 @@ def render_card(game: Game | None, players: list[Session], names: dict[int, str]
     return view
 
 
-def render_empty() -> ui.LayoutView:
+def render_more(games: list[tuple[str, int, float | None]]) -> ui.LayoutView:
+    """One compact card for the games that don't fit on the board: (name, players, last played or None = now)."""
+    lines = [f"**{discord.utils.escape_markdown(name)}** · {count} player{'s' if count != 1 else ''} · "
+             + ("🟢 playing now" if last is None else f"<t:{int(last)}:R>") for name, count, last in games]
+    text = "### Also played recently\n" + "\n".join(lines)
+    if len(text) > MAX_PLAYER_TEXT:
+        text = text[:MAX_PLAYER_TEXT].rsplit("\n", 1)[0] + "\n…"
+    view = ui.LayoutView(timeout=None)
+    view.add_item(ui.Container(ui.TextDisplay(text), accent_colour=COLOR_RECENT))
+    return view
+
+
+def render_empty(days: int = 0) -> ui.LayoutView:
+    title = f"Nobody has played anything in the last {days} days" if days else "Nobody is playing right now"
     view = ui.LayoutView(timeout=None)
     view.add_item(ui.Container(
-        ui.TextDisplay("### Nobody is playing right now\nUse `/playing` to tell everyone what you're playing. "
+        ui.TextDisplay(f"### {title}\nUse `/playing` to tell everyone what you're playing. "
                        "Games in your Discord status show up here automatically."),
         accent_colour=COLOR_PLAYING,
     ))

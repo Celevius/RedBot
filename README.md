@@ -9,18 +9,23 @@ Current version: **0.5.0** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
-A **board channel** shows one big card per game that is being played on the server:
+A **board channel** shows one big card per game that members of the server have played **in the last 7 days**
+(admins can change that with `/redbot board retention`):
 
-- the game's name (linked to its store page if it has one) and how many people play it,
+- the game's name (linked to its store page if it has one), how many people play it right now and how many played
+  it recently,
 - a wide picture of the game (Steam artwork, or Discord's cover art). Games without one show their icon instead,
-- everyone playing it, and since when,
+- 🟢 **Playing now**: everyone in the game at the moment, and since when,
+- 🕒 **Last played**: everyone who played it in the last days, each with a "2 hours ago" / "3 days ago" time
+  (shown in every reader's own time zone). Cards nobody is playing right now turn grey,
 - who is **looking for players** (🔎, card turns green), with their note, e.g. "ranked, need 2 more",
 - three buttons:
   - **🎮 I'm playing this too**: puts you on the card (for 3 hours by default),
   - **🔎 Looking for players**: asks for an optional note and marks you as looking for players. Press it again to
     stop looking,
-  - **Leave**: takes you off the card. For an automatically detected game, it stays hidden until you play
-    something else.
+  - **Leave**: takes you off this one card (also from "Last played"), your other games stay. For a game that is
+    detected automatically while you're still in it, it stays hidden until you play something else. If you play
+    the game again later, you're back on the card.
 
 The cards use Discord's newer message layout ("Components V2"), which current Discord apps show. A card holds up
 to about 40 players before it says "… and N more".
@@ -28,8 +33,12 @@ to about 40 players before it says "… and N more".
 Games get on the board in two ways:
 
 1. **Manually** with `/playing` (works for every game, also console and mobile games).
-2. **Automatically** from the "Playing ..." status Discord already shows for members. When they stop, they
-   disappear from the board again.
+2. **Automatically** from the "Playing ..." status Discord already shows for members. When they stop, they move
+   from "Playing now" to "Last played".
+
+A member can be on several cards at once, e.g. playing WoW now and GTA yesterday, or a `/playing` entry for one
+game while Discord detects another. Games being played right now come first. With more than 20 games, the
+rest are listed together on one compact "Also played recently" card.
 
 Button presses show up right away. Everything else is refreshed every 60 seconds (configurable). It is deliberately not live, to stay well within
 Discord's rate limits.
@@ -70,8 +79,8 @@ with this version, older play time wasn't recorded.
 
 | Command | Who | What it does |
 | --- | --- | --- |
-| `/playing game [looking_for_players] [note] [hours]` | everyone | Put yourself on the board. Expires after `hours` (default 3). Running it again replaces your entry. |
-| `/stop-playing` | everyone | Remove yourself from the board. |
+| `/playing game [looking_for_players] [note] [hours]` | everyone | Show yourself as playing a game right now, for `hours` (default 3). Use it once per game; running it again for the same game updates that entry. |
+| `/stop-playing` | everyone | You're no longer shown as playing right now (you stay under "Last played"; use **Leave** on a card to remove yourself from a game). |
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
 | `/session game when [note] [slots] [hours]` | everyone | Plan a session. `slots` = max. players, `hours` = about how long (default 2). You're signed up automatically. |
@@ -84,12 +93,14 @@ with this version, older play time wasn't recorded.
 | `/redbot board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. |
 | `/redbot board ignore game` | Manage Server | Never pick up this game automatically (e.g. launchers like CurseForge). `/playing` still works for it. |
 | `/redbot board unignore game` | Manage Server | Detect an ignored game automatically again. |
+| `/redbot board retention days` | Manage Server | How many days a game stays on the board after someone last played it (default 7, max 30). `0` shows only what people play right now. |
 | `/redbot board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
 All server management commands start with `/redbot`. Discord shows them only to people with the **Manage Server**
 permission; you can change who sees them under Server Settings → Integrations → RedBot.
 
-Rules: what a member types with `/playing` always wins over what is detected automatically. One entry per member.
+Rules: what a member types with `/playing` for a game wins over what is detected for the same game. A member can
+have entries for several games; Discord itself only shows one detected game at a time.
 
 ## Setup
 
@@ -355,7 +366,10 @@ contains `Dockerfile.windows` and run `git pull`.
   falls back to Steam.
 - **Automatic detection** only sees what members share publicly in their Discord status. If someone hides their
   activity in Discord, or uses `/auto-detect enabled:False`, they're not added automatically.
-- New games are added at the bottom of the board channel; existing cards are edited in place.
+- New games are added at the bottom of the board channel; existing cards are edited in place, so a game that
+  gets played again keeps its spot. Cards older than the retention window are removed (checked every hour).
+- "Last played" comes from the same play-time log as `/stats`, so after updating, the board already shows what
+  was played in the days before. Very short stretches (under a minute) aren't counted.
 
 ## App icon
 
