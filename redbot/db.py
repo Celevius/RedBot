@@ -535,8 +535,13 @@ class Database:
 
     # ---- play-time log (for /stats) ------------------------------------
     async def _log_play(self, s: Session, ended_at: float) -> None:
-        """Record a finished stretch of play. Doesn't commit: the caller's write does."""
-        duration = min(ended_at - s.started_at, MAX_PLAY_SECONDS)
+        """Record a finished stretch of play. Doesn't commit: the caller's write does.
+
+        Detected play is capped (a game left running overnight). Manual entries keep their real end: they can be
+        listed for days, aren't play time (see play_entries) and only feed "Last played" on the board."""
+        duration = ended_at - s.started_at
+        if s.source == "auto":
+            duration = min(duration, MAX_PLAY_SECONDS)
         if duration < MIN_PLAY_SECONDS:
             return
         await self.conn.execute(
@@ -545,15 +550,19 @@ class Database:
             (s.guild_id, s.user_id, s.game_key, s.game_name, s.source, s.started_at, s.started_at + duration))
 
     async def play_entries(self, guild_id: int, since: float, until: float) -> list[PlayEntry]:
-        """Everything played in [since, until), including what people are playing right now."""
+        """Everything played in [since, until), including what people are playing right now.
+
+        Only detected play counts: a manual entry says "I'm playing this these days" and stays listed for up to two
+        weeks, so its duration says nothing about actual play time."""
         now = time.time()
         async with self.conn.execute(
             "SELECT user_id, game_key, game_name, started_at, ended_at FROM play_log "
-            "WHERE guild_id = ? AND ended_at > ? AND started_at < ?", (guild_id, since, until)
+            "WHERE guild_id = ? AND source = 'auto' AND ended_at > ? AND started_at < ?", (guild_id, since, until)
         ) as cur:
             entries = [PlayEntry(r[0], r[1], r[2], r[3], r[4]) for r in await cur.fetchall()]
         async with self.conn.execute(
-            "SELECT user_id, game_key, game_name, started_at FROM sessions WHERE guild_id = ? AND started_at < ?",
+            "SELECT user_id, game_key, game_name, started_at FROM sessions WHERE guild_id = ? AND source = 'auto' "
+            "AND started_at < ?",
             (guild_id, until)
         ) as cur:
             for r in await cur.fetchall():

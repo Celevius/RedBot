@@ -22,7 +22,7 @@ A **board channel** shows one big card per game that members of the server have 
   board,
 - who is **looking for players** (🔎, card turns green), with their note, e.g. "ranked, need 2 more",
 - three buttons:
-  - **🎮 I'm playing this too**: puts you on the card (for 3 hours by default),
+  - **🎮 I'm playing this too**: puts you on the card (for 1 day by default),
   - **🔎 Looking for players**: asks for an optional note and marks you as looking for players. Press it again to
     stop looking,
   - **Leave**: takes you off this one card (also from "Last played"), your other games stay. For a game that is
@@ -34,16 +34,19 @@ to about 40 players before it says "… and N more".
 
 Games get on the board in two ways:
 
-1. **Manually** with `/playing` (works for every game, also console and mobile games).
+1. **Manually** with the **➕ Add a game** button under the board (or `/playing`). A form asks for the game,
+   whether you're looking for players, an optional note and how many days to show it (1 day by default, up to
+   14). Works for every game, also console and mobile games.
 2. **Automatically** from the "Playing ..." status Discord already shows for members. When they stop, they move
    from "Playing now" to "Last played".
 
 A member can be on several cards at once, e.g. playing WoW now and GTA yesterday, or a `/playing` entry for one
 game while Discord detects another. Games being played right now come first.
 
-The board is a **fixed set of 11 messages**: the top 10 games as big cards and one compact **"Also played"** card
-for the rest. The bot posts them once (silently) when the board channel is set and from then on only edits
-them, so a game starting never creates a new post, notification or unread badge. Unused messages show a small "·".
+The board is a **fixed set of 11 messages**: the top 10 games as big cards and, at the bottom, one compact card
+with **"Also played"** (the games that don't fit) and the **➕ Add a game** button. The bot posts them once (silently) when the board channel is set and from then on only edits
+them, so a game starting never creates a new post, notification or unread badge. Unused messages show a small "·"
+at the top of the board.
 
 Button presses show up right away. Everything else is refreshed every 60 seconds (configurable). It is deliberately not live, to stay well within
 Discord's rate limits.
@@ -78,8 +81,8 @@ artwork); cancelling it there is done by cancelling the session.
 7 days, 30 days or all time. `/stats member:@someone` shows one member's games. Optionally the bot posts last
 week's stats every **Monday at 10:00** in a channel of your choice.
 
-Play time comes from the board: automatic detection and `/playing` entries. Good to know: a `/playing` entry
-counts for as long as it's on the board (3 hours by default) unless the member removes it; a single stretch counts
+Play time comes from automatic detection only. Manual entries (`/playing`, **Add a game**) say "I'm playing this
+these days" and can stay on the board for days, so they don't count as play time. A single stretch counts
 at most 12 hours (a game left running overnight), and anything under a minute is ignored. Stats start counting
 with this version, older play time wasn't recorded.
 
@@ -87,7 +90,7 @@ with this version, older play time wasn't recorded.
 
 | Command | Who | What it does |
 | --- | --- | --- |
-| `/playing game [looking_for_players] [note] [hours]` | everyone | Show yourself as playing a game right now, for `hours` (default 3). Use it once per game; running it again for the same game updates that entry. |
+| `/playing game [looking_for_players] [note] [days]` | everyone | Same as the **Add a game** button: show yourself as playing a game, for `days` (default 1, max 14). Use it once per game; running it again for the same game updates that entry. |
 | `/stop-playing` | everyone | You're no longer shown as playing right now (you stay under "Last played"; use **Leave** on a card to remove yourself from a game). |
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
@@ -286,7 +289,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `DISCORD_TOKEN` | – | Bot token (required). |
 | `DEV_GUILD_ID` | empty | Only register the commands in this one server (for a test bot). By default they're registered in every server the bot is in. |
 | `AUTO_DETECT_GAMES` | `true` | Read games from members' Discord status. |
-| `DEFAULT_PLAYING_HOURS` | `3` | How long a `/playing` entry lasts by default. |
+| `DEFAULT_PLAYING_DAYS` | `1` | How many days a manual entry (`/playing`, **Add a game**, **I'm playing this too**) lasts by default. |
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
 | `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored without Docker. With Docker it is always the data volume (`C:\data` / `/data`), whatever `.env` says. |
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |

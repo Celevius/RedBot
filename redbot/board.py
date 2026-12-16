@@ -11,7 +11,7 @@ from collections import OrderedDict
 import aiohttp
 import discord
 
-from .cards import card_hash, render_card, render_empty, render_more, render_spare
+from .cards import card_hash, render_card, render_empty, render_footer, render_spare
 from .db import Database, Game, RecentPlay, Session
 from .health import Health
 from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discord_app, lookup_steam
@@ -19,7 +19,6 @@ from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discor
 log = logging.getLogger(__name__)
 
 EMPTY_KEY = "__empty__"
-MORE_KEY = "__more__"
 MAX_CARDS = 10                            # top 10 big cards; the rest go onto one "Also played" card
 BOARD_SLOTS = MAX_CARDS + 1
 FULL_REFRESH_EVERY = 3600
@@ -253,17 +252,17 @@ class BoardManager:
         wanted: "OrderedDict[str, discord.ui.LayoutView]" = OrderedDict()
         for g in shown:
             wanted[g.key] = render_card(await self.db.get_game(g.key), g.live, g.recent)
-        if more:
-            wanted[MORE_KEY] = render_more([(g.name, len(g.live) + len(g.recent), None if g.live else g.last_activity)
-                                           for g in more])
         if not wanted:
             wanted[EMPTY_KEY] = render_empty(days)
+        footer = render_footer([(g.name, len(g.live) + len(g.recent), None if g.live else g.last_activity)
+                                for g in more])
 
-        # The board is a fixed set of BOARD_SLOTS messages (top 10 cards + "Also played"), oldest message at the
-        # top. Each refresh edits them in place; unused ones show a tiny "·". New messages are only posted (silently)
+        # The board is a fixed set of BOARD_SLOTS messages (top 10 cards + a last one with "Also played" and
+        # "Add a game"), oldest message at the top. Each refresh edits them in place; unused ones show a tiny "·". New messages are only posted (silently)
         # when the board is first set up or someone deleted one, so a game starting never notifies anyone.
+        # Spare messages go at the top, so the cards and the "Add a game" button sit right above the input box.
         cards = list(wanted.values())
-        cards += [render_spare()] * (BOARD_SLOTS - len(cards))
+        cards = [render_spare()] * (BOARD_SLOTS - len(cards) - 1) + cards + [footer]
         existing = await self.db.board_messages(guild_id)
         slots = sorted((message_id, digest, key) for key, (message_id, digest) in existing.items())
         for message_id, _, key in slots[BOARD_SLOTS:]:  # e.g. one card per game from before 0.7
