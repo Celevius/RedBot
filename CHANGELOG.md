@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-16
+
 ### Fixed
 - The session calendar picture (0.7.0) failed with "403 Missing Permissions" when the bot isn't allowed to attach
   files in the sessions channel, so the calendar stayed old and `/session` showed an error even though the session
