@@ -1,0 +1,75 @@
+"""Server management commands. They all live under /redbot so members only see their own commands.
+
+Discord allows one level of subgroups: /redbot <group> <command>. Each feature adds its own subgroup here
+(parent=redbot) and hands the work to its feature cog, so the command layout stays in one place.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from .playing import Playing, TextChannelOption
+
+
+class Admin(commands.Cog):
+    def __init__(self, bot: commands.Bot) -> None:
+        self.bot = bot
+
+    def _playing(self) -> Playing:
+        cog = self.bot.get_cog("Playing")
+        assert isinstance(cog, Playing)
+        return cog
+
+    redbot = app_commands.Group(
+        name="redbot", description="Manage RedBot on this server",
+        default_permissions=discord.Permissions(manage_guild=True), guild_only=True,
+    )
+
+    # ------------------------------------------------------------------ /redbot board ...
+    board = app_commands.Group(name="board", description="Set up the now-playing board", parent=redbot)
+
+    @board.command(name="channel", description="Pick the channel that shows what everyone is playing")
+    @app_commands.describe(channel="A text channel, ideally one where only the bot can post")
+    async def board_channel(
+        self, interaction: discord.Interaction, channel: app_commands.Transform[Any, TextChannelOption]
+    ) -> None:
+        await self._playing().board_channel(interaction, channel)
+
+    @board.command(name="refresh", description="Rebuild the board right now")
+    async def board_refresh(self, interaction: discord.Interaction) -> None:
+        await self._playing().board_refresh(interaction)
+
+    @board.command(name="game-icon", description="Set the picture for a game (if the automatic one is wrong or missing)")
+    @app_commands.describe(game="Game name as it appears on the board", image_url="Direct link to a PNG/JPG")
+    async def board_game_icon(self, interaction: discord.Interaction, game: str, image_url: str) -> None:
+        await self._playing().game_icon(interaction, game, image_url)
+
+    @board.command(name="debug", description="Show what the bot sees of a member's activity")
+    async def board_debug(self, interaction: discord.Interaction, member: discord.Member) -> None:
+        await self._playing().board_debug(interaction, member)
+
+    @board.command(name="ignore", description="Never pick up this game automatically (e.g. launchers like CurseForge)")
+    @app_commands.describe(game="The game as it appears on the board")
+    async def board_ignore(self, interaction: discord.Interaction, game: app_commands.Range[str, 1, 100]) -> None:
+        await self._playing().board_ignore(interaction, game)
+
+    @board.command(name="unignore", description="Pick up an ignored game automatically again")
+    async def board_unignore(self, interaction: discord.Interaction, game: str) -> None:
+        await self._playing().board_unignore(interaction, game)
+
+    @board_game_icon.autocomplete("game")
+    @board_ignore.autocomplete("game")
+    async def _game_autocomplete(self, interaction: discord.Interaction, current: str):
+        return await self._playing().game_autocomplete(interaction, current)
+
+    @board_unignore.autocomplete("game")
+    async def _ignored_autocomplete(self, interaction: discord.Interaction, current: str):
+        return await self._playing().ignored_autocomplete(interaction, current)
+
+
+async def setup(bot: commands.Bot) -> None:
+    await bot.add_cog(Admin(bot))

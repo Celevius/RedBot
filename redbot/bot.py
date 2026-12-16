@@ -44,6 +44,7 @@ class RedBot(commands.Bot):
         self.resolver = GameResolver(self.db, self.http_session)
         self.tree.on_error = self.on_app_command_error
         await self.load_extension("redbot.cogs.playing")
+        await self.load_extension("redbot.cogs.admin")
         self.add_dynamic_items(BoardButton)  # card buttons keep working after restarts
         self.board.start()
         # Commands are registered per server once we know the servers (see on_ready / on_guild_join).
@@ -71,11 +72,13 @@ class RedBot(commands.Bot):
                  ", ".join(sorted(self._command_names())))
 
     def _command_names(self) -> list[str]:
-        names = []
-        for cmd in self.tree.get_commands():
+        def walk(cmd) -> list[str]:
             subs = getattr(cmd, "commands", None)
-            names += [f"/{cmd.name} {s.name}" for s in subs] if subs else [f"/{cmd.name}"]
-        return names
+            if not subs:
+                return [f"/{cmd.qualified_name}"]
+            return [name for sub in subs for name in walk(sub)]
+
+        return [name for cmd in self.tree.get_commands() for name in walk(cmd)]
 
     async def on_guild_join(self, guild: discord.Guild) -> None:
         if not self.config.dev_guild_id:
@@ -120,7 +123,7 @@ class RedBot(commands.Bot):
         for guild in self.guilds:
             if not await self.db.get_board_channel(guild.id):
                 log.warning("No board channel set in %s: nothing is detected or shown there. "
-                            "Run /board channel in Discord.", guild.name)
+                            "Run /redbot board channel in Discord.", guild.name)
             try:
                 await cog.scan_guild(guild)
             except Exception:
