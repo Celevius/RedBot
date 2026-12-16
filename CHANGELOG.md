@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
 ### Added
 - App icon for the Discord application and bot avatar: a red bot head with a controller visor
   (`assets/icon/redbot-icon-bot.svg`, plus 1024 px and 512 px PNGs). Shown in the README.
