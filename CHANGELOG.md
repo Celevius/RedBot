@@ -10,6 +10,9 @@ and each release is tagged in git as `vX.Y.Z`.
   plus 1024 px and 512 px PNGs in `assets/icon/`, with a preview of how they look as round Discord avatars.
   The bot design is the default and is shown in the README.
 
+### Fixed
+- `pip install -e .` no longer fails when the repo has non-code folders next to `redbot/` (package discovery is now limited to `redbot`).
+
 ## [0.1.0] - 2026-12-15
 
 First release: the "now playing" board.
