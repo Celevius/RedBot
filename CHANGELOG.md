@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-16
+
 ### Added
 - The board now shows what members played **in the last 7 days**, not only right now. Each card lists
   🟢 **Playing now** and 🕒 **Last played** with a relative time ("3 days ago"). Cards nobody is playing at the
