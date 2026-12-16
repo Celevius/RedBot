@@ -3,6 +3,13 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
+## [0.1.5] - 2026-12-16
+
+### Changed
+- The Windows deploy script shows which version and branch it builds, and warns if the folder is not on `main`
+  or is behind GitHub. In those cases updates silently didn't arrive.
+- README: how to switch an old checkout to `main`.
+
 ## [0.1.4] - 2026-12-16
 
 ### Added

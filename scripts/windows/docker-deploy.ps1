@@ -16,6 +16,29 @@ param(
 $ErrorActionPreference = "Stop"
 Set-Location (Resolve-Path "$PSScriptRoot\..\..")
 
+# --- Check the code is up to date -------------------------------------------------
+# Updates only arrive if this folder is on the "main" branch and up to date with GitHub.
+$branch = "unknown"
+try {
+    # Windows PowerShell turns git's stderr output into errors, so relax error handling here.
+    $ErrorActionPreference = "Continue"
+    $branch = (git rev-parse --abbrev-ref HEAD 2>$null)
+    git fetch --quiet origin main 2>$null | Out-Null
+    $behind = (git rev-list --count "HEAD..origin/main" 2>$null)
+    if ($branch -and $branch -ne "main") {
+        Write-Warning ("This folder is on branch '$branch', not 'main', so it does not get updates. Switch with:`n" +
+                       "  git fetch origin`n  git checkout -f -B main origin/main")
+    } elseif ($behind -and [int]$behind -gt 0) {
+        Write-Warning "This folder is $behind commit(s) behind GitHub. Run 'git pull' first (or: git reset --hard origin/main)."
+    }
+} catch {
+    Write-Warning "Could not check the git branch: $_"
+} finally {
+    $ErrorActionPreference = "Stop"
+}
+$version = (Select-String -Path "redbot\__init__.py" -Pattern '__version__\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+Write-Host "Building RedBot $version from branch '$branch'"
+
 # --- Check .env ---------------------------------------------------------------
 if (-not (Test-Path ".env") -and (Test-Path ".env.txt")) {
     # Notepad likes to save ".env" as ".env.txt".
@@ -74,4 +97,4 @@ $runExit = $LASTEXITCODE
 Remove-Item $dockerEnv -ErrorAction SilentlyContinue  # contains the token
 if ($runExit -ne 0) { throw "docker run failed" }
 
-Write-Host "RedBot is running. Logs: cmd /c `"docker logs -f $Name 2>&1`""
+Write-Host "RedBot $version is running. Check in Discord with /version. Logs: cmd /c `"docker logs -f $Name 2>&1`""
