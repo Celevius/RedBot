@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
 ### Added
 - **Session calendar as a real calendar**: the calendar message now shows a picture of this week and next, one tile
   per day with each session as a coloured chip (time, game, how many are going, FULL when full, NOW while it's
