@@ -27,6 +27,10 @@ if (-not (Test-Path ".venv")) {
 & ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 
+if (-not (Test-Path ".env") -and (Test-Path ".env.txt")) {
+    Rename-Item ".env.txt" ".env"   # Notepad likes to add .txt
+    Write-Host "Renamed .env.txt to .env"
+}
 if (-not (Test-Path ".env")) {
     Copy-Item ".env.example" ".env"
     Write-Warning "Created .env. Put the bot token into $root\.env before the bot can log in."

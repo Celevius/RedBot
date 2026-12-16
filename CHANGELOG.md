@@ -3,6 +3,25 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
+## [0.1.1] - 2026-12-16
+
+Fixes for the first setup on Windows Server.
+
+### Fixed
+- Login failed on Windows Server with `CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate`,
+  because Windows Server (Core) often lacks root certificates that Python needs. The bot now also trusts the
+  CA bundle from `certifi` (new dependency). An `SSL_CERT_FILE` set by an admin still wins.
+- `.env` files are read correctly whatever editor saved them: UTF-8 with BOM, UTF-16 (PowerShell's default),
+  ANSI, quoted values. A file that Notepad saved as `.env.txt` is found too.
+- The Windows deploy script checks `.env` before building, stops with a clear message if `DISCORD_TOKEN` is
+  empty, hands Docker a cleaned-up copy (Docker's `--env-file` can't read BOMs, UTF-16 or quotes), and always
+  replaces an old `redbot` container, also one left over from an earlier attempt.
+
+### Changed
+- A missing token now gives one clear error (which file was read, how to fix it, and that Docker containers
+  must be recreated after editing `.env`). The bot then waits 5 minutes before exiting, so an automatic restart
+  doesn't flood the log.
+
 ## [0.1.0] - 2026-12-15
 
 First release: the "now playing" board.
