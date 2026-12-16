@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: redbot
-Version: 0.1.5
+Version: 0.1.6
 Summary: Discord bot for the Redemption community server
 Requires-Python: >=3.11
 Requires-Dist: discord.py<3,>=2.4

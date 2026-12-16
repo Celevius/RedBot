@@ -5,7 +5,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.1.5** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.1.6** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -158,6 +158,23 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 Run `/version` in Discord (0.1.4 and newer). Or check the first lines of the log: `RedBot 0.1.4 logged in as …` and `Commands registered in 1 server(s): …`.
 Windows: `cmd /c "docker logs redbot 2>&1" | findstr /C:"logged in" /C:"Commands registered"`.
 If the version is old, the container wasn't rebuilt: run `git pull` and the deploy script again.
+
+**Updates don't arrive (`/version` shows an old version or doesn't exist)**
+The folder is probably not on the `main` branch (very early copies were on a `claude/...` branch), or `git pull`
+stopped with an error. Check with `git status`: it must say `On branch main` and `up to date with 'origin/main'`.
+To fix it (keeps your `.env`):
+```powershell
+git fetch origin
+git checkout -f -B main origin/main
+git branch --set-upstream-to=origin/main main
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1
+```
+
+**The board doesn't change any more / old cards stay**
+Run `/board debug @member`. If it says *Board channel: not set*, the bot's database no longer knows the board
+(for example because the container was recreated without its `redbot-data` volume). Run `/board channel` again
+and delete the old board messages by hand. Check the volume with `docker inspect redbot --format "{{json .Mounts}}"`:
+it should list `redbot-data` mounted at `C:\data`.
 
 **Someone is playing but doesn't show up on the board**
 Run `/board debug @member`. It lists what the bot sees:

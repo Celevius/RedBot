@@ -110,3 +110,19 @@ async def test_version_command_shows_version():
     await Playing.version.callback(Playing(bot), interaction)
     text = interaction.response.send_message.await_args.args[0]
     assert __version__ in text and "<t:1700000000:R>" in text
+
+
+async def test_refresh_without_board_channel_says_so(tmp_path):
+    from redbot.board import BoardManager
+    from redbot.cogs.playing import BOARD_STATUS
+    from redbot.db import Database
+
+    db = Database(str(tmp_path / "t.sqlite3"))
+    await db.connect()
+    bot = MagicMock()
+    bot.board = BoardManager(MagicMock(), db, refresh_seconds=1)
+    bot.config.auto_detect = True
+    interaction = make_interaction()
+    await Playing.board_refresh.callback(Playing(bot), interaction)
+    assert sent_text(interaction) == BOARD_STATUS["no_channel"]
+    await db.close()

@@ -116,6 +116,9 @@ class RedBot(commands.Bot):
         await self.sync_all_commands()
         cog = self.get_cog("Playing")
         for guild in self.guilds:
+            if not await self.db.get_board_channel(guild.id):
+                log.warning("No board channel set in %s: nothing is detected or shown there. "
+                            "Run /board channel in Discord.", guild.name)
             try:
                 await cog.scan_guild(guild)
             except Exception:
