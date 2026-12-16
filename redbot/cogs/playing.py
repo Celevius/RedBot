@@ -23,6 +23,14 @@ NOT_IN_SERVER = (
 )
 
 
+BOARD_STATUS = {
+    "ok": "Board refreshed.",
+    "no_channel": "There is no board channel set up (any more), so there is nothing to refresh. "
+                  "Pick one with `/board channel`. Old board messages from before can simply be deleted.",
+    "channel_missing": "I can't find or see the board channel any more. Pick it again with `/board channel`.",
+}
+
+
 class TextChannelOption(app_commands.Transformer):
     """Lets Discord show only text/announcement channels, but doesn't need the channel in the bot's cache.
 
@@ -226,8 +234,11 @@ class Playing(commands.Cog):
     @board.command(name="refresh", description="Rebuild the board right now")
     async def board_refresh(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True)
-        await self.bot.board.sync(interaction.guild.id)
-        await interaction.followup.send("Board refreshed.", ephemeral=True)
+        result = await self.bot.board.sync(interaction.guild_id)
+        if self.bot.config.auto_detect and result == "ok" and interaction.guild:
+            await self.scan_guild(interaction.guild)
+            result = await self.bot.board.sync(interaction.guild_id)
+        await interaction.followup.send(BOARD_STATUS[result], ephemeral=True)
 
     @board.command(name="game-icon", description="Set the picture for a game (if the automatic one is wrong or missing)")
     @app_commands.describe(game="Game name as it appears on the board", image_url="Direct link to a PNG/JPG")
@@ -267,6 +278,9 @@ class Playing(commands.Cog):
             app = getattr(a, "application_id", None)
             lines.append(f"• type `{a.type.name}`, name `{a.name}`, kind `{type(a).__name__}`"
                          + (f", app id `{app}`" if app else "") + f" → {counts}")
+        board_channel = await self.bot.db.get_board_channel(interaction.guild_id)
+        lines.insert(1, f"**Board channel:** <#{board_channel}>" if board_channel else
+                     "**Board channel:** ❌ not set, so nothing is detected or shown. Use `/board channel`.")
         session = await self.bot.db.get_session(interaction.guild_id, member.id)
         lines.append(f"**On the board:** {session.game_name} ({session.source})" if session else
                      "**On the board:** no")
