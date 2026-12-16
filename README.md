@@ -123,13 +123,19 @@ same machine as the game servers, so it would always say "online". Instead the b
    bot finds by itself,
 2. otherwise a **TCP connection** to the port (Minecraft, Terraria, FiveM ...): online/offline only, no players.
 
-A server counts as offline after two failed checks in a row, so one lost packet doesn't make it flicker. Status
-address `host` (the default when the field is left empty) means "the machine the bot runs on", also from inside the
-Docker container. Valheim started with `-crossplay` does not answer the Steam query; for such a server the status
-stays "offline" (see Troubleshooting).
+A server counts as offline after two failed checks in a row, so one lost packet doesn't make it flicker. Valheim
+started with `-crossplay` does not answer the Steam query; for such a server the status stays "offline" (see
+Troubleshooting).
+
+Servers can run **anywhere**: on the bot's machine or at a member's home or rented server. The status is checked at
+the **join address** (e.g. `myserver.net:2456`) unless the form's status check field says otherwise. For a server on
+the bot's own machine, admins type `host` there: it means "the machine the bot runs on", also from inside the
+Docker container (a machine often can't reach itself through its own public address).
 
 Who can add servers: admins, plus members with the role set by `/redbot servers host-role`. Hosts can only change
-their own servers.
+their own servers. **Members who aren't admins can only enter public internet addresses**: `host`, `localhost` and
+LAN addresses (`192.168.x.x`, `10.x.x.x`, ...) are refused, also if a domain points there later. Otherwise anyone
+could use the bot to look into the network of the machine it runs on. Admins may use them.
 
 Passwords are stored **encrypted** in the database and never written to the log. The key is `SERVER_SECRET_KEY`
 from `.env`, or, if that's empty, the file `redbot-secret.key` that the bot creates next to the database (in the
@@ -277,8 +283,9 @@ In Discord, create a channel such as `#now-playing`, ideally where only the bot 
 
 - Create a channel such as `#servers` (only the bot posts there) and run `/redbot servers channel #servers`.
 - Optional: `/redbot servers host-role @Server hosts` lets members with that role add their own servers.
-- Press **➕ Add a server** in the channel. For a Valheim server on the bot's machine, the join address
-  (e.g. `your.domain:2456`) is enough: the status is checked on `host`, port 2457 is found automatically.
+- Press **➕ Add a server** in the channel. For a member's own server the join address (e.g. `myserver.net:2456`)
+  is enough: Valheim's query port 2457 is found automatically. For a server on the bot's own machine, an admin also
+  types `host` into the status check field.
   The answer tells you right away whether the bot can reach it.
 
 ## Automatic updates and health alerts
@@ -374,11 +381,19 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
    (`no answer within 3 s`, `connection refused`, ...).
 2. Valheim: the status check needs the **query port** (game port + 1, e.g. 2457) reachable. If the server runs with
    `-crossplay`, it doesn't answer Steam queries at all; remove `-crossplay` or accept that it shows offline.
-3. Windows container: `host` is the container's gateway, i.e. the host's virtual network card. The Windows
+3. Server at a member's home or a rented server: the bot asks it over the internet, exactly like a player's game
+   does. The **query port must be forwarded** in the router and allowed in the firewall (Valheim: UDP 2456-2457, Steam
+   games: the query port, often 27015 UDP; Minecraft: TCP 25565). If friends can see the server in the in-game or
+   Steam server browser, the bot can too.
+4. "is a private/LAN address": the status check address points to a home network or `host`. Enter the public
+   address (domain or public IP) instead, or let an admin add the server.
+5. Server on the bot's own machine, checked at its public address: many routers don't let a machine reach itself
+   that way. An admin types `host` into the status check field (**Manage → Change details**).
+6. Windows container: `host` is the container's gateway, i.e. the host's virtual network card. The Windows
    firewall must allow the game's query port (UDP) on **all** network profiles, also for the virtual Docker network
    (`vEthernet (nat)`), not only "Private". Alternative: set `GAME_SERVER_HOST=<the server's LAN IP>` in `.env` and
    run `docker-deploy.ps1` again.
-4. Test from the bot's side: `docker exec redbot C:\Python\python.exe -m redbot.gameserver auto host 2456`
+7. Test from the bot's side: `docker exec redbot C:\Python\python.exe -m redbot.gameserver auto host 2456`
    (without Docker: `python -m redbot.gameserver auto 127.0.0.1 2456`).
 
 **"DISCORD_TOKEN is not set" in the log**

@@ -197,13 +197,13 @@ class ServerModal(ui.Modal):
         self.server_id = server.id if server else None
         self.game = ui.TextInput(max_length=100, placeholder="e.g. Valheim",
                                  default=server.game_name if server else None)
-        self.join = ui.TextInput(max_length=200, placeholder="e.g. redemption.example.org:2456",
+        self.join = ui.TextInput(max_length=200, placeholder="e.g. myserver.net:2456 or 203.0.113.7:2456",
                                  default=server.join_address if server else None)
         self.password = ui.TextInput(required=False, max_length=200, placeholder="Leave empty if there is none",
                                      default=password)
         default_check = f"{server.check_address}:{server.check_port}" if server else None
         self.check = ui.TextInput(required=False, max_length=200, default=default_check,
-                                  placeholder="Empty: this machine, port from the join address")
+                                  placeholder="Empty: same as the join address")
         defaults = [discord.Object(id=server.access_role_id)] if server and server.access_role_id else []
         self.role = ui.RoleSelect(required=False, placeholder="Nobody but you and the admins",
                                   default_values=defaults)
@@ -214,7 +214,7 @@ class ServerModal(ui.Modal):
                                component=self.password))
         self.add_item(ui.Label(text="Who may see the login?", component=self.role))
         self.add_item(ui.Label(text="Status check address (optional)",
-                               description="host = the bot's machine. Valheim is checked on port + 1 automatically.",
+                               description="Only if different. Admins: host = the bot's own machine. Valheim: port + 1 is found.",
                                component=self.check))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
