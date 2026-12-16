@@ -10,8 +10,9 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ### Changed
 - An offline game server now comes with a plain explanation (in **Check now**, after saving and in the log), e.g.
-  "reachable, but nothing replies on the UDP query port: most likely a firewall". The log names the address that was
-  asked. README: the firewall command for Windows hosts.
+  "reachable, but nothing replies on the UDP query port: most likely a firewall". Every check names the exact address
+  it asked, e.g. `Steam query to 172.20.0.1:2457: no answer within 3 s` (instead of `steam:2457`). README: the
+  firewall command for Windows hosts.
 
 ## [0.9.3] - 2026-12-16
 

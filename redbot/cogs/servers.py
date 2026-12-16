@@ -17,7 +17,7 @@ from discord.ext import commands, tasks
 
 from ..board import NO_PING, get_text_channel
 from ..db import GameServer
-from ..gameserver import DEFAULT_TIMEOUT, HOST_ALIAS, PRIVATE_NOT_ALLOWED, ServerStatus, explain, is_public, probe, resolve_address
+from ..gameserver import DEFAULT_TIMEOUT, HOST_ALIAS, PRIVATE_NOT_ALLOWED, ServerStatus, describe, explain, is_public, probe, resolve_address
 from ..server_cards import (ManageView, ServerModal, render_server_card, render_servers_header,
                             view_hash)
 from ..vault import Vault, load_key
@@ -276,7 +276,7 @@ class Servers(commands.Cog):
         state = self.states.get(server.id)
         status = state.status if state else None
         detail = "not checked yet" if status is None else (
-            f"online (answered via {status.method} at {status.address})" if status.online
+            f"online ({describe(status.method, status.address)} answered)" if status.online
             else f"offline: {status.error}")
         await interaction.response.send_message(
             f"**{discord.utils.escape_markdown(server.game_name)}**: status check `{server.check_address}:"
@@ -364,7 +364,7 @@ class Servers(commands.Cog):
             "An admin still has to pick a servers channel with `/redbot servers channel`.")
         status = state.status
         if status.online:
-            result = f"🟢 It's online right now ({status.method})."
+            result = f"🟢 It's online right now ({describe(status.method, status.address)} answered)."
         else:
             hint = explain(status, check_address, check_port)
             result = (f"🔴 It doesn't answer right now ({status.error})." + (f"\n💡 {hint}\n" if hint else " ")
@@ -390,7 +390,7 @@ class Servers(commands.Cog):
             await self._notify_other_features(server.guild_id)
         await self.sync_channel(server.guild_id)
         if result.online:
-            text = f"🟢 Online, answered via {result.method} at {result.address}"
+            text = f"🟢 Online: {describe(result.method, result.address)} answered"
         else:
             text = (f"🔴 No answer from `{server.check_address}:{server.check_port}`"
                     f" ({result.address or 'not resolved'}): {result.error}")

@@ -80,7 +80,7 @@ async def test_tcp_check_and_offline():
         server.close()
         await server.wait_closed()
     status = await probe("auto", "127.0.0.1", port, timeout=0.3)
-    assert not status.online and "tcp" in status.error
+    assert not status.online and f"TCP connection to 127.0.0.1:{port}: connection refused" in status.error
 
 
 def test_host_alias(monkeypatch):
@@ -328,12 +328,14 @@ async def test_servers_from_before_the_rule_keep_working(tmp_path):
 def test_explain_offline():
     from redbot.gameserver import explain
     firewall = ServerStatus(False, 0, address="172.20.0.1", error=(
-        "steam:2456: no answer within 3 s; steam:2457: no answer within 3 s; tcp:2456: connection refused or "
-        "unreachable (The remote computer refused the network connection)"))
+        "Steam query to 172.20.0.1:2456: no answer within 3 s; Steam query to 172.20.0.1:2457: no answer within 3 s; "
+        "TCP connection to 172.20.0.1:2456: connection refused or unreachable (The remote computer refused the "
+        "network connection)"))
     hint = explain(firewall, "host", 2456)
     assert "firewall" in hint and "UDP 2456-2457" in hint and "172.20.0.1" in hint
     assert "Nothing answers" in explain(ServerStatus(False, 0, address="1.2.3.4", error=(
-        "steam:2456: no answer within 3 s; steam:2457: no answer within 3 s; tcp:2456: no answer within 3 s")),
+        "Steam query to 1.2.3.4:2456: no answer within 3 s; Steam query to 1.2.3.4:2457: no answer within 3 s; "
+        "TCP connection to 1.2.3.4:2456: no answer within 3 s")),
         "x.org", 2456)
     assert "doesn't exist" in explain(ServerStatus(False, 0, error="can't resolve x: nope"), "x", 1)
     assert explain(ServerStatus(True, 0), "x", 1) is None
