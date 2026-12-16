@@ -1,0 +1,35 @@
+# escape=`
+# Native Windows container for Windows Server hosts (Docker with OSType "windows").
+#
+# The base image's Windows version MUST match the host's for process isolation:
+#   Windows Server 2019 (build 17763) -> ltsc2019 (default)
+#   Windows Server 2022 (build 20348) -> --build-arg WINDOWS_TAG=ltsc2022
+#   Windows Server 2025 (build 26100) -> --build-arg WINDOWS_TAG=ltsc2025
+# The official python images no longer ship ltsc2019 variants, so Python is installed from python.org here.
+
+ARG WINDOWS_TAG=ltsc2019
+FROM mcr.microsoft.com/windows/servercore:${WINDOWS_TAG}
+
+# Must be a Python release that has a Windows installer on python.org.
+ARG PYTHON_VERSION=3.13.17
+SHELL ["powershell", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
+
+RUN $url = 'https://www.python.org/ftp/python/{0}/python-{0}-amd64.exe' -f $env:PYTHON_VERSION; `
+    Write-Host "Downloading $url"; `
+    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile python-installer.exe; `
+    $p = Start-Process python-installer.exe -Wait -PassThru -ArgumentList @( `
+        '/quiet', 'InstallAllUsers=1', 'TargetDir=C:\Python', 'PrependPath=0', `
+        'Include_test=0', 'Include_doc=0', 'Include_tcltk=0', 'Include_launcher=0', 'Shortcuts=0'); `
+    if ($p.ExitCode -ne 0) { throw "Python installer failed with exit code $($p.ExitCode)" }; `
+    Remove-Item python-installer.exe; `
+    C:\Python\python.exe --version
+
+WORKDIR C:\app
+COPY requirements.txt .
+RUN C:\Python\python.exe -m pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
+COPY redbot ./redbot
+
+ENV DATABASE_PATH=C:\data\redbot.sqlite3 `
+    PYTHONUNBUFFERED=1
+VOLUME C:\data
+CMD ["C:\\Python\\python.exe", "-m", "redbot"]
