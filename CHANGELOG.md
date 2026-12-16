@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-16
+
 ### Fixed
 - **The bot lost its settings (e.g. the board channel) on every update with Docker.** `.env.example` contained
   `DATABASE_PATH=redbot.sqlite3`, and `.env` overrides the image's setting, so the database was stored inside the
