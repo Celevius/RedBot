@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-16
+
 ### Fixed
 - `/redbot sessions channel`, the session calendar, `/sessions`, `/stats` and the weekly stats post crashed since
   0.6.1 with "'BoardManager' object has no attribute '_display_names'": they used a helper of the board that the
