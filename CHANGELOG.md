@@ -3,6 +3,13 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
+## [0.1.1] - 2026-12-16
+
+### Added
+- App icon for the Discord application and bot avatar, in three designs (bot, controller, signal) as SVG source
+  plus 1024 px and 512 px PNGs in `assets/icon/`, with a preview of how they look as round Discord avatars.
+  The bot design is the default and is shown in the README.
+
 ## [0.1.0] - 2026-12-15
 
 First release: the "now playing" board.

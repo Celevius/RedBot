@@ -1,9 +1,11 @@
 # RedBot
 
+<img src="assets/icon/redbot-icon-bot-512.png" alt="RedBot icon" width="128" align="right">
+
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.1.0** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.1.1** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -44,6 +46,8 @@ Rules: what a member types with `/playing` always wins over what is detected aut
    (only needed for automatic detection; set `AUTO_DETECT_GAMES=false` otherwise).
 3. **OAuth2 → URL Generator**: scopes `bot` and `applications.commands`; bot permissions
    *View Channels*, *Send Messages*, *Embed Links*, *Read Message History*. Open the URL and add the bot to the server.
+4. Optional, the icon: **General Information → App Icon** and **Bot → Icon** both take
+   `assets/icon/redbot-icon-bot-1024.png` (see [App icon](#app-icon)).
 
 ### 2. Run it
 
@@ -149,6 +153,21 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 - **Automatic detection** only sees what members share publicly in their Discord status. If someone hides their
   activity in Discord, or uses `/auto-detect enabled:False`, they're not added automatically.
 - New games are added at the bottom of the board channel; existing cards are edited in place.
+
+## App icon
+
+The icon files are in [`assets/icon/`](assets/icon/). Each design comes as an editable SVG plus 1024 px and 512 px PNGs
+(Discord wants at least 512x512; 1024x1024 looks sharpest).
+
+| File | Design |
+| --- | --- |
+| `redbot-icon-bot.*` | **Default.** Red bot head with a controller visor and a green "online" antenna. |
+| `redbot-icon-controller.*` | White controller on red. |
+| `redbot-icon-signal.*` | Red "R" with a "looking for players" signal. |
+
+Discord shows bot avatars as circles, so everything important sits inside the center circle; the corners are background only.
+[`preview.png`](assets/icon/preview.png) shows all three cropped the way Discord does, at large and small sizes.
+To change a design, edit the SVG and export it again at 1024x1024 (any browser, Inkscape or `rsvg-convert -w 1024`).
 
 ## Development
 
