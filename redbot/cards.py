@@ -175,8 +175,10 @@ class AddGameModal(ui.Modal, title="What are you playing?"):
         await self.cog.add_manual(interaction, game, bool(self.lfg.value), self.note.value.strip() or None, days)
 
 
-def render_card(game: Game | None, players: list[Session], recent: list[RecentPlay] | None = None) -> ui.LayoutView:
-    """Big card: header, wide game artwork, players, buttons. Without wide artwork the icon goes top right."""
+def render_card(game: Game | None, players: list[Session], recent: list[RecentPlay] | None = None,
+                server_line: str | None = None) -> ui.LayoutView:
+    """Big card: header, wide game artwork, players, buttons. Without wide artwork the icon goes top right.
+    server_line: status of the community's game server for this game (/redbot servers), if there is one."""
     recent = recent or []
     first = players[0] if players else recent[0]
     title = game.display_name if game else first.game_name
@@ -204,7 +206,10 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
         container.add_item(ui.Section(header, accessory=ui.Thumbnail(game.icon_url)))
     else:
         container.add_item(header)
-    container.add_item(ui.TextDisplay(player_text(players, recent)))
+    text = player_text(players, recent)
+    if server_line:
+        text = f"{server_line}\n{text}" if text else server_line
+    container.add_item(ui.TextDisplay(text))
     container.add_item(ui.Separator())
     container.add_item(ui.ActionRow(BoardButton("join", key), BoardButton("lfg", key), BoardButton("leave", key)))
 

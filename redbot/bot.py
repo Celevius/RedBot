@@ -11,6 +11,7 @@ from discord.ext import commands
 from .board import BoardManager, GameResolver
 from .cards import AddGameButton, BoardButton
 from .planner import CalendarButton, PickSession, SessionButton
+from .server_cards import AddServerButton, ServerButton
 from . import __version__
 from .config import Config
 from .db import Database
@@ -60,9 +61,11 @@ class RedBot(commands.Bot):
         await self.load_extension("redbot.cogs.playing")
         await self.load_extension("redbot.cogs.sessions")
         await self.load_extension("redbot.cogs.stats")
+        await self.load_extension("redbot.cogs.servers")
         await self.load_extension("redbot.cogs.admin")
         # Buttons and menus keep working after restarts.
-        self.add_dynamic_items(BoardButton, AddGameButton, CalendarButton, PickSession, SessionButton)
+        self.add_dynamic_items(BoardButton, AddGameButton, CalendarButton, PickSession, SessionButton,
+                               ServerButton, AddServerButton)
         self.board.start()
         # Commands are registered per server once we know the servers (see on_ready / on_guild_join).
 

@@ -19,6 +19,7 @@ from ..board import NO_PING, RESOLVE_MENTIONS, get_text_channel
 from ..calendar_image import CalendarEntry, render_calendar_png
 from ..members import display_names
 from ..db import PlannedSession
+from ..server_cards import server_status_line
 from ..planner import CALENDAR_FILE, render_calendar, render_session_card, view_hash
 from ..plan_form import AFTER_MIDNIGHT, FixItView, FormValues, start_time
 from ..timeparse import TimeParseError, check_future, parse_when
@@ -167,7 +168,11 @@ class Sessions(commands.Cog):
             entries = [CalendarEntry(s.starts_at, s.ends_at, s.game_key, s.game_name,
                                      len(signups[s.id].get("going", [])), s.slots) for s in planned]
             png = await asyncio.to_thread(render_calendar_png, entries, now, self.tz)
-        return render_calendar(planned, signups, now, self.tz, with_image=with_image), png
+        # Only online/offline here, no player count: the calendar is edited only when the status flips.
+        server_lines = {s.game_key: line for s in planned
+                        if (line := server_status_line(self.bot, guild_id, s.game_key, players=False))}
+        return render_calendar(planned, signups, now, self.tz, with_image=with_image,
+                               server_lines=server_lines), png
 
     async def sync_calendar(self, guild_id: int) -> bool:
         """Edit the calendar message in place (silently, edits never notify); post it if it's missing.
@@ -244,7 +249,8 @@ class Sessions(commands.Cog):
         ids = {s.organizer_id, *signups.get("going", []), *signups.get("maybe", [])}
         names = await display_names(self.bot, s.guild_id, ids)
         game = await self.bot.db.get_game(s.game_key)
-        return render_session_card(s, game, signups, names, time.time(), self._can_cancel(interaction, s))
+        return render_session_card(s, game, signups, names, time.time(), self._can_cancel(interaction, s),
+                                   server_line=server_status_line(self.bot, s.guild_id, s.game_key))
 
     async def show_session(self, interaction: discord.Interaction, session_id: int) -> None:
         s = await self.bot.db.get_planned(session_id)

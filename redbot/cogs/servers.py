@@ -1,0 +1,416 @@
+"""Game servers that members host: online status, player count and login details (/redbot servers).
+
+Every SERVER_CHECK_SECONDS the bot asks each server whether it is up (gameserver.py), keeps the answer in memory and
+updates the cards in the servers channel. Other features show the status through server_cards.server_status_line()
+(session cards, the session calendar, the board) and never touch this cog's internals.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+import discord
+from discord.ext import commands, tasks
+
+from ..board import NO_PING, get_text_channel
+from ..db import GameServer
+from ..gameserver import DEFAULT_TIMEOUT, HOST_ALIAS, ServerStatus, probe
+from ..server_cards import (ManageView, ServerModal, render_server_card, render_servers_header,
+                            view_hash)
+from ..vault import Vault, load_key
+from .playing import NOT_IN_SERVER
+
+log = logging.getLogger(__name__)
+
+OFFLINE_AFTER_FAILURES = 2   # one lost UDP packet must not flip a server to offline
+MAX_PARALLEL_CHECKS = 10
+SERVER_PERMISSIONS = (("View Channel", "view_channel"), ("Send Messages", "send_messages"),
+                      ("Embed Links", "embed_links"), ("Read Message History", "read_message_history"))
+
+
+@dataclass
+class ServerState:
+    status: ServerStatus | None = None   # what is shown (offline only after OFFLINE_AFTER_FAILURES)
+    since: float | None = None           # when it went online/offline (while the bot runs)
+    failures: int = 0
+    method: str | None = None            # what answered last time, tried first next time
+
+
+def parse_address(text: str) -> tuple[str, int | None]:
+    """ "host:2457" -> ("host", 2457), "2457" -> ("host", 2457), "example.org" -> ("example.org", None)."""
+    text = text.strip()
+    for prefix in ("steam://connect/", "http://", "https://"):
+        if text.lower().startswith(prefix):
+            text = text[len(prefix):]
+    text = text.split("/")[0]
+    if text.isdigit():
+        return HOST_ALIAS, int(text)
+    host, sep, port = text.rpartition(":")
+    if sep and port.isdigit() and host:
+        return host, int(port)
+    return text, None
+
+
+class Servers(commands.Cog):
+    def __init__(self, bot) -> None:
+        self.bot = bot
+        self.states: dict[int, ServerState] = {}
+        self.vault = Vault(load_key(bot.config.server_secret_key, bot.config.database_path))
+        self._locks: dict[int, asyncio.Lock] = {}
+        self._warned: set[tuple[int, str]] = set()
+        self._index: dict[int, tuple[int, str]] = {}  # server id -> (Discord server, game)
+        self.loop.change_interval(seconds=bot.config.server_check_seconds)
+
+    async def cog_load(self) -> None:
+        self.loop.start()
+
+    async def cog_unload(self) -> None:
+        self.loop.cancel()
+
+    # ------------------------------------------------------------------ status (public)
+    def game_status(self, guild_id: int, game_key: str) -> ServerStatus | None:
+        """Best known status of this game's servers in a Discord server: online wins over offline."""
+        found = [state.status for server_id, state in self.states.items()
+                 if state.status is not None and self._index.get(server_id) == (guild_id, game_key)]
+        if not found:
+            return None
+        return max(found, key=lambda s: (s.online, s.players or 0))
+
+    # ------------------------------------------------------------------ checking
+    async def check_all(self) -> None:
+        servers = await self.bot.db.all_servers()
+        self._index = {s.id: (s.guild_id, s.game_key) for s in servers}
+        for gone in set(self.states) - set(self._index):
+            del self.states[gone]
+        limit = asyncio.Semaphore(MAX_PARALLEL_CHECKS)
+
+        async def one(server: GameServer) -> tuple[GameServer, bool]:
+            async with limit:
+                return server, await self.check(server)
+
+        results = await asyncio.gather(*(one(s) for s in servers))
+        flipped_guilds = {server.guild_id for server, flipped in results if flipped}
+        for gid in {s.guild_id for s in servers} | flipped_guilds:
+            await self.sync_channel(gid)
+        for gid in flipped_guilds:
+            await self._notify_other_features(gid)
+
+    async def check(self, server: GameServer) -> bool:
+        """Check one server and remember the result. True if it went online/offline (or got its first status)."""
+        state = self.states.setdefault(server.id, ServerState())
+        result = await probe(server.check_kind, server.check_address, server.check_port,
+                             DEFAULT_TIMEOUT, last_method=state.method)
+        return self._apply(server, state, result)
+
+    def _apply(self, server: GameServer, state: ServerState, result: ServerStatus) -> bool:
+        was_online = state.status.online if state.status else None
+        if result.online:
+            state.failures = 0
+            state.method = result.method
+            state.status = result
+        else:
+            state.failures += 1
+            if was_online and state.failures < OFFLINE_AFTER_FAILURES:
+                return False  # keep showing "online" until it fails again
+            state.status = result
+        if was_online != state.status.online:
+            state.since = None if was_online is None else result.checked_at
+            if was_online is not None:
+                log.info("Game server %s (%s) is now %s%s", server.id, server.game_name,
+                         "online" if result.online else "offline",
+                         "" if result.online else f": {result.error}")
+            elif not result.online:
+                log.info("Game server %s (%s) is offline: %s", server.id, server.game_name, result.error)
+            return True
+        return False
+
+    async def _notify_other_features(self, guild_id: int) -> None:
+        """Through their public functions only: the board and the calendar redraw with the new status."""
+        board = getattr(self.bot, "board", None)
+        if board is not None:
+            board.mark_dirty(guild_id)
+        sessions = self.bot.get_cog("Sessions")
+        if sessions is not None:
+            await sessions.sync_calendar(guild_id)
+
+    @tasks.loop(seconds=60)
+    async def loop(self) -> None:
+        try:
+            await self.check_all()
+        except Exception:
+            log.exception("Game server check failed")
+
+    @loop.before_loop
+    async def _before_loop(self) -> None:
+        await self.bot.wait_until_ready()
+
+    # ------------------------------------------------------------------ the servers channel
+    async def sync_channel(self, guild_id: int) -> None:
+        """Header + one card per server, edited in place (silently). Never raises."""
+        lock = self._locks.setdefault(guild_id, asyncio.Lock())
+        async with lock:
+            try:
+                await self._sync_channel(guild_id)
+            except discord.HTTPException as e:
+                self._warn_once(guild_id, f"http:{e.status}", "Could not update the servers channel in %s: %s",
+                                guild_id, e)
+
+    def _warn_once(self, guild_id: int, key: str, msg: str, *args) -> None:
+        if (guild_id, key) not in self._warned:
+            self._warned.add((guild_id, key))
+            log.warning(msg, *args)
+
+    async def _post_or_edit(self, channel, message_id: int | None, view) -> int:
+        if message_id:
+            try:
+                await channel.get_partial_message(message_id).edit(view=view, allowed_mentions=NO_PING)
+                return message_id
+            except discord.NotFound:
+                pass
+        msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=True)
+        return msg.id
+
+    async def _sync_channel(self, guild_id: int) -> None:
+        db = self.bot.db
+        channel_id = await db.get_setting(guild_id, "servers_channel_id")
+        if not channel_id:
+            return
+        channel = await get_text_channel(self.bot, channel_id)
+        if channel is None:
+            self._warn_once(guild_id, "channel", "Servers channel %s in %s is gone or hidden from me",
+                            channel_id, guild_id)
+            return
+        servers = await db.guild_servers(guild_id)
+        header = render_servers_header(len(servers), await db.get_setting(guild_id, "server_host_role_id"))
+        header_id = await db.get_setting(guild_id, "servers_message_id")
+        new_id = await self._post_or_edit(channel, header_id, header)
+        if new_id != header_id:
+            await db.set_setting(guild_id, "servers_message_id", new_id)
+        for server in servers:
+            state = self.states.get(server.id)
+            view = render_server_card(server, await db.get_game(server.game_key),
+                                      state.status if state else None, state.since if state else None)
+            digest = view_hash(view)
+            if server.message_id and digest == server.content_hash:
+                continue
+            message_id = await self._post_or_edit(channel, server.message_id, view)
+            await db.update_server(server.id, message_id=message_id, content_hash=digest)
+
+    async def _delete_message(self, guild_id: int, message_id: int | None) -> None:
+        channel_id = await self.bot.db.get_setting(guild_id, "servers_channel_id")
+        channel = await get_text_channel(self.bot, channel_id) if channel_id and message_id else None
+        if channel is not None:
+            try:
+                await channel.get_partial_message(message_id).delete()
+            except discord.HTTPException:
+                pass
+
+    # ------------------------------------------------------------------ who may do what
+    @staticmethod
+    def _is_admin(member: Any) -> bool:
+        perms = getattr(member, "guild_permissions", None)
+        return bool(perms and perms.manage_guild)
+
+    @staticmethod
+    def _has_role(member: Any, role_id: int | None) -> bool:
+        return bool(role_id) and any(r.id == role_id for r in getattr(member, "roles", []))
+
+    async def can_add(self, member: Any, guild_id: int) -> bool:
+        return self._is_admin(member) or self._has_role(
+            member, await self.bot.db.get_setting(guild_id, "server_host_role_id"))
+
+    def can_manage(self, member: Any, server: GameServer) -> bool:
+        return member.id == server.owner_id or self._is_admin(member)
+
+    def can_see_login(self, member: Any, server: GameServer) -> bool:
+        return self.can_manage(member, server) or self._has_role(member, server.access_role_id)
+
+    async def _server_for(self, interaction: discord.Interaction, server_id: int | None) -> GameServer | None:
+        server = await self.bot.db.get_server(server_id) if server_id else None
+        if server is None or server.guild_id != interaction.guild_id:
+            await interaction.response.send_message("That server doesn't exist any more.", ephemeral=True)
+            return None
+        return server
+
+    # ------------------------------------------------------------------ buttons and the form
+    async def show_login(self, interaction: discord.Interaction, server_id: int) -> None:
+        server = await self._server_for(interaction, server_id)
+        if server is None:
+            return
+        if not self.can_see_login(interaction.user, server):
+            who = f"the <@&{server.access_role_id}> role" if server.access_role_id else "the host and admins"
+            await interaction.response.send_message(
+                f"The login for this server is only for {who}. Ask <@{server.owner_id}> if you'd like to join.",
+                ephemeral=True, allowed_mentions=NO_PING)
+            return
+        lines = [f"### 🔑 {discord.utils.escape_markdown(server.game_name)} login"]
+        if server.join_address:
+            lines.append(f"**Address:** `{server.join_address}`")
+        password = self.vault.decrypt(server.password)
+        if password:
+            lines.append(f"**Password:** ||`{password}`||")
+        elif server.password:
+            lines.append("**Password:** can't be read any more (the bot's secret key changed). "
+                         "The host has to enter it again with **Manage**.")
+        lines.append("-# Only you can see this. Please don't share it outside the group.")
+        log.info("%s opened the login of game server %s", interaction.user, server.id)  # never the password itself
+        await interaction.response.send_message("\n".join(lines), ephemeral=True)
+
+    async def manage(self, interaction: discord.Interaction, server_id: int) -> None:
+        server = await self._server_for(interaction, server_id)
+        if server is None:
+            return
+        if not self.can_manage(interaction.user, server):
+            await interaction.response.send_message(
+                f"Only <@{server.owner_id}> (who hosts it) and admins can change this server.",
+                ephemeral=True, allowed_mentions=NO_PING)
+            return
+        state = self.states.get(server.id)
+        status = state.status if state else None
+        detail = "not checked yet" if status is None else (
+            f"online (answered via {status.method} at {status.address})" if status.online
+            else f"offline: {status.error}")
+        await interaction.response.send_message(
+            f"**{discord.utils.escape_markdown(server.game_name)}**: status check `{server.check_address}:"
+            f"{server.check_port}` → {detail}", view=ManageView(self, server.id), ephemeral=True)
+
+    async def open_form(self, interaction: discord.Interaction, server_id: int | None) -> None:
+        if interaction.guild_id is None:
+            await interaction.response.send_message(NOT_IN_SERVER, ephemeral=True)
+            return
+        if server_id is None:
+            if not await self.can_add(interaction.user, interaction.guild_id):
+                role = await self.bot.db.get_setting(interaction.guild_id, "server_host_role_id")
+                await interaction.response.send_message(
+                    "Only admins" + (f" and members with <@&{role}>" if role else "") + " can add servers.",
+                    ephemeral=True, allowed_mentions=NO_PING)
+                return
+            await interaction.response.send_modal(ServerModal(self))
+            return
+        server = await self._server_for(interaction, server_id)
+        if server is None:
+            return
+        if not self.can_manage(interaction.user, server):
+            await interaction.response.send_message("Only the host and admins can change this server.",
+                                                    ephemeral=True)
+            return
+        await interaction.response.send_modal(ServerModal(self, server, self.vault.decrypt(server.password)))
+
+    async def save_from_form(self, interaction: discord.Interaction, server_id: int | None, *, game: str,
+                             join: str, password: str, check: str, role_id: int | None) -> None:
+        gid = interaction.guild_id
+        if not game:
+            await interaction.response.send_message("Please type the name of the game.", ephemeral=True)
+            return
+        if check:
+            check_address, check_port = parse_address(check)
+        else:
+            check_address, check_port = HOST_ALIAS, parse_address(join)[1]
+        if not check_port or not 0 < check_port < 65536:
+            await interaction.response.send_message(
+                "I need a port to check whether the server is up. Put it into the join address "
+                "(e.g. `example.org:2456`) or into the status check field (e.g. `host:2456`).", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        resolved = await self.bot.resolver.resolve(game)
+        fields = dict(game_key=resolved.game_key, game_name=resolved.display_name, check_address=check_address,
+                      check_port=check_port, join_address=join or None,
+                      password=self.vault.encrypt(password.strip()), access_role_id=role_id)
+        if server_id is None:
+            server = await self.bot.db.add_server(gid, interaction.user.id, **fields)
+            log.info("%s added game server %s (%s)", interaction.user, server.id, server.game_name)
+        else:
+            existing = await self.bot.db.get_server(server_id)
+            if existing is None or existing.guild_id != gid or not self.can_manage(interaction.user, existing):
+                await interaction.followup.send("You can't change this server.", ephemeral=True)
+                return
+            await self.bot.db.update_server(server_id, **fields)
+            self.states.pop(server_id, None)  # the address may have changed: start fresh
+            server = await self.bot.db.get_server(server_id)
+            log.info("%s changed game server %s (%s)", interaction.user, server.id, server.game_name)
+        self._index = {**self._index, server.id: (gid, server.game_key)}
+        await self.check(server)
+        await self.sync_channel(gid)
+        await self._notify_other_features(gid)
+        state = self.states[server.id]
+        channel_id = await self.bot.db.get_setting(gid, "servers_channel_id")
+        where = f"It's listed in <#{channel_id}>." if channel_id else (
+            "An admin still has to pick a servers channel with `/redbot servers channel`.")
+        status = state.status
+        if status.online:
+            result = f"🟢 It's online right now ({status.method})."
+        else:
+            result = (f"🔴 It doesn't answer right now ({status.error}). If it is running, check the status check "
+                      "address and port with **Manage**, see the README for tips.")
+        await interaction.followup.send(f"Saved **{discord.utils.escape_markdown(server.game_name)}**. {result} "
+                                        f"{where}", ephemeral=True)
+
+    async def check_now(self, interaction: discord.Interaction, server_id: int) -> None:
+        server = await self._server_for(interaction, server_id)
+        if server is None or not self.can_manage(interaction.user, server):
+            if server is not None:
+                await interaction.response.send_message("Only the host and admins can do that.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        state = self.states.setdefault(server.id, ServerState())
+        result = await probe(server.check_kind, server.check_address, server.check_port, DEFAULT_TIMEOUT)
+        if self._apply(server, state, result):
+            await self._notify_other_features(server.guild_id)
+        await self.sync_channel(server.guild_id)
+        text = (f"🟢 Online, answered via {result.method} at {result.address}" if result.online
+                else f"🔴 No answer from {result.address or server.check_address}: {result.error}")
+        await interaction.followup.send(text, ephemeral=True)
+
+    async def remove(self, interaction: discord.Interaction, server_id: int) -> None:
+        server = await self._server_for(interaction, server_id)
+        if server is None or not self.can_manage(interaction.user, server):
+            if server is not None:
+                await interaction.response.send_message("Only the host and admins can do that.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        await self.bot.db.delete_server(server.id)
+        self.states.pop(server.id, None)
+        self._index = {k: v for k, v in self._index.items() if k != server.id}
+        await self._delete_message(server.guild_id, server.message_id)
+        await self.sync_channel(server.guild_id)
+        await self._notify_other_features(server.guild_id)
+        log.info("%s removed game server %s (%s)", interaction.user, server.id, server.game_name)
+        await interaction.followup.send(f"Removed **{discord.utils.escape_markdown(server.game_name)}**.",
+                                        ephemeral=True)
+
+    # ------------------------------------------------------------------ settings (/redbot servers …)
+    async def configure_channel(self, interaction: discord.Interaction, channel: Any) -> None:
+        from .sessions import check_channel  # shared, public helper
+
+        await interaction.response.defer(ephemeral=True)
+        gid = interaction.guild_id
+        target, error = await check_channel(self.bot, self.bot.get_guild(gid), channel.id, SERVER_PERMISSIONS)
+        if error:
+            await interaction.followup.send(error, ephemeral=True)
+            return
+        old_header = await self.bot.db.get_setting(gid, "servers_message_id")
+        await self._delete_message(gid, old_header)
+        for server in await self.bot.db.guild_servers(gid):
+            await self._delete_message(gid, server.message_id)
+            await self.bot.db.update_server(server.id, message_id=None, content_hash=None)
+        await self.bot.db.set_setting(gid, "servers_channel_id", target.id)
+        await self.bot.db.set_setting(gid, "servers_message_id", None)
+        await self.sync_channel(gid)
+        await interaction.followup.send(
+            f"The game server list now lives in {target.mention}. Hosts add their servers with **Add a server** "
+            "there. Tip: let only the bot post in that channel.", ephemeral=True)
+
+    async def configure_host_role(self, interaction: discord.Interaction, role: discord.Role | None) -> None:
+        gid = interaction.guild_id
+        await self.bot.db.set_setting(gid, "server_host_role_id", role.id if role else None)
+        await interaction.response.send_message(
+            (f"Members with {role.mention} can now add their own game servers." if role
+             else "Only admins can add game servers now."), ephemeral=True, allowed_mentions=NO_PING)
+        await self.sync_channel(gid)
+
+
+async def setup(bot) -> None:
+    await bot.add_cog(Servers(bot))

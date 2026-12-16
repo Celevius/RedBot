@@ -97,6 +97,10 @@ class Config:
     heartbeat_url: str | None = None
     # Heartbeat file for Docker's health check. Default: redbot-health.json next to the database.
     health_file: str | None = None
+    # Game server status checks (/redbot servers): seconds between checks.
+    server_check_seconds: int = 60
+    # Key that encrypts game server passwords in the database. Empty: a key file next to the database is used.
+    server_secret_key: str | None = None
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -118,4 +122,6 @@ class Config:
             alert_mention=os.environ.get("ALERT_MENTION", "").strip(),
             heartbeat_url=os.environ.get("HEARTBEAT_URL", "").strip() or None,
             health_file=os.environ.get("HEALTH_FILE", "").strip() or None,
+            server_check_seconds=max(30, int(os.environ.get("SERVER_CHECK_SECONDS", "") or "60")),
+            server_secret_key=os.environ.get("SERVER_SECRET_KEY", "").strip() or None,
         )

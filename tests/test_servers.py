@@ -1,0 +1,252 @@
+"""Game server status checks, the servers channel and who may see the login."""
+
+import asyncio
+import struct
+import sys
+import time
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import discord
+import pytest
+
+from redbot import gameserver
+from redbot.bot import RedBot
+from redbot.cards import render_card
+from redbot.cogs.servers import OFFLINE_AFTER_FAILURES, ServerState, parse_address
+from redbot.config import Config
+from redbot.db import Session
+from redbot.gameserver import ServerStatus, parse_info, probe
+from redbot.planner import render_session_card
+from redbot.server_cards import ServerModal, render_server_card, server_status_line, status_line
+from redbot.vault import Vault, load_key
+from cryptography.fernet import Fernet
+
+
+def info_packet(name="Redemption Valheim", players=3, max_players=10) -> bytes:
+    return (b"\xff\xff\xff\xffI\x11" + name.encode() + b"\x00" + b"map\x00" + b"valheim\x00" + b"Valheim\x00"
+            + struct.pack("<h", 0) + bytes([players, max_players, 0]) + b"dl\x00\x00")
+
+
+class FakeA2S(asyncio.DatagramProtocol):
+    """Answers like a real Steam server since 2020: first a challenge, then the info."""
+
+    def connection_made(self, transport):
+        self.transport = transport
+
+    def datagram_received(self, data, addr):
+        if data == gameserver.A2S_INFO:
+            self.transport.sendto(b"\xff\xff\xff\xffA\x01\x02\x03\x04", addr)
+        elif data == gameserver.A2S_INFO + b"\x01\x02\x03\x04":
+            self.transport.sendto(info_packet(), addr)
+
+
+async def start_fake_a2s(port=0):
+    loop = asyncio.get_running_loop()
+    transport, _ = await loop.create_datagram_endpoint(FakeA2S, local_addr=("127.0.0.1", port))
+    return transport, transport.get_extra_info("sockname")[1]
+
+
+def test_parse_info():
+    info = parse_info(info_packet()[4:])
+    assert info["name"] == "Redemption Valheim" and info["players"] == 3 and info["max_players"] == 10
+
+
+async def test_steam_query_with_challenge():
+    transport, port = await start_fake_a2s()
+    try:
+        status = await probe("steam", "127.0.0.1", port)
+    finally:
+        transport.close()
+    assert status.online and status.players == 3 and status.max_players == 10
+    assert status.name == "Redemption Valheim" and status.method == f"steam:{port}"
+
+
+async def test_auto_finds_valheim_query_port_plus_one():
+    transport, query_port = await start_fake_a2s()
+    try:
+        status = await probe("auto", "127.0.0.1", query_port - 1, timeout=0.5)
+    finally:
+        transport.close()
+    assert status.online and status.method == f"steam:{query_port}"
+
+
+async def test_tcp_check_and_offline():
+    server = await asyncio.start_server(lambda r, w: w.close(), "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        assert (await probe("tcp", "127.0.0.1", port)).online
+    finally:
+        server.close()
+        await server.wait_closed()
+    status = await probe("auto", "127.0.0.1", port, timeout=0.3)
+    assert not status.online and "tcp" in status.error
+
+
+def test_host_alias(monkeypatch):
+    monkeypatch.setenv("GAME_SERVER_HOST", "10.0.0.5")
+    assert gameserver.host_address() == "10.0.0.5"
+    monkeypatch.delenv("GAME_SERVER_HOST")
+    monkeypatch.delenv("REDBOT_DOCKER", raising=False)
+    monkeypatch.setattr(gameserver.os.path, "exists", lambda p: False)
+    assert gameserver.host_address() == "127.0.0.1"
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("host:2457", ("host", 2457)), ("2456", ("host", 2456)), ("play.example.org:25565", ("play.example.org", 25565)),
+    ("steam://connect/1.2.3.4:27015", ("1.2.3.4", 27015)), ("example.org", ("example.org", None)),
+])
+def test_parse_address(text, expected):
+    assert parse_address(text) == expected
+
+
+def test_vault_round_trip_and_wrong_key(tmp_path):
+    db = str(tmp_path / "bot.sqlite3")
+    key = load_key(None, db)
+    assert load_key(None, db) == key  # kept in the key file
+    vault = Vault(key)
+    token = vault.encrypt("hunter2")
+    assert b"hunter2" not in token and vault.decrypt(token) == "hunter2"
+    assert Vault(Fernet.generate_key()).decrypt(token) is None
+    assert Vault(load_key("any text works", db)).decrypt(Vault(load_key("any text works", db)).encrypt("x")) == "x"
+
+
+def test_status_lines():
+    on = ServerStatus(True, 0, players=3, max_players=10)
+    assert status_line(on) == "🟢 Server online · 3/10 players"
+    assert status_line(on, players=False) == "🟢 Server online"
+    assert status_line(ServerStatus(False, 0)) == "🔴 Server offline"
+    assert status_line(None) is None
+
+
+# ---------------------------------------------------------------------------------------------- on the real bot
+@pytest.fixture
+async def bot(tmp_path, monkeypatch):
+    b = RedBot(Config("x", str(tmp_path / "bot.sqlite3"), None, True, 3, 60))
+    await b.db.connect()
+    for ext in ("redbot.cogs.playing", "redbot.cogs.sessions", "redbot.cogs.stats", "redbot.cogs.servers",
+                "redbot.cogs.admin"):
+        await b.load_extension(ext)
+    for cog in b.cogs.values():
+        for loop in ("loop", "rescan"):
+            if hasattr(cog, loop):
+                getattr(cog, loop).cancel()
+    b.resolver = MagicMock()
+    b.resolver.resolve = AsyncMock(return_value=SimpleNamespace(game_key="valheim", display_name="Valheim"))
+    yield b
+    await b.db.close()
+
+
+def member(uid, *, admin=False, roles=()):
+    return SimpleNamespace(id=uid, guild_permissions=discord.Permissions(manage_guild=admin),
+                           roles=[SimpleNamespace(id=r) for r in roles])
+
+
+async def add_valheim(bot, cog, role_id=500):
+    return await bot.db.add_server(1, 10, "valheim", "Valheim", "host", 2456, join_address="val.example.org:2456",
+                                   password=cog.vault.encrypt("secret"), access_role_id=role_id)
+
+
+async def test_offline_only_after_repeated_failures(bot):
+    cog = bot.get_cog("Servers")
+    server = await add_valheim(bot, cog)
+    state = ServerState()
+    assert cog._apply(server, state, ServerStatus(True, 1, players=2, method="steam:2457")) is True
+    for _ in range(OFFLINE_AFTER_FAILURES - 1):
+        assert cog._apply(server, state, ServerStatus(False, 2, error="timeout")) is False
+        assert state.status.online
+    assert cog._apply(server, state, ServerStatus(False, 3, error="timeout")) is True
+    assert not state.status.online and state.since == 3
+
+
+async def test_who_sees_the_login(bot):
+    cog = bot.get_cog("Servers")
+    server = await add_valheim(bot, cog)
+    assert cog.can_see_login(member(10), server)              # the host
+    assert cog.can_see_login(member(99, admin=True), server)  # admins
+    assert cog.can_see_login(member(20, roles=[500]), server)  # the role the host picked
+    assert not cog.can_see_login(member(30, roles=[501]), server)
+    assert not cog.can_manage(member(20, roles=[500]), server)
+    await bot.db.set_setting(1, "server_host_role_id", 700)
+    assert await cog.can_add(member(40, roles=[700]), 1) and not await cog.can_add(member(41), 1)
+
+
+async def test_show_login_is_private_and_checked(bot):
+    cog = bot.get_cog("Servers")
+    server = await add_valheim(bot, cog)
+    for user, allowed in ((member(20, roles=[500]), True), (member(30), False)):
+        interaction = MagicMock()
+        interaction.guild_id = 1
+        interaction.user = user
+        interaction.response.send_message = AsyncMock()
+        await cog.show_login(interaction, server.id)
+        args, kwargs = interaction.response.send_message.await_args
+        assert kwargs["ephemeral"] is True
+        assert ("secret" in args[0] and "val.example.org" in args[0]) is allowed
+
+
+async def test_card_never_contains_the_login(bot):
+    cog = bot.get_cog("Servers")
+    server = await add_valheim(bot, cog)
+    text = str(render_server_card(server, None, ServerStatus(True, 0, players=3, max_players=10,
+                                                             name="Redemption")).to_components())
+    assert "ONLINE · 3/10 PLAYERS" in text and "<@&500>" in text and "srv:login" in text
+    assert "secret" not in text and "val.example.org" not in text
+
+
+async def test_status_reaches_board_calendar_and_session_card(bot):
+    cog = bot.get_cog("Servers")
+    server = await add_valheim(bot, cog)
+    assert server_status_line(bot, 1, "valheim") is None  # not checked yet
+    cog._index[server.id] = (1, "valheim")
+    cog.states[server.id] = ServerState(status=ServerStatus(True, 0, players=3, max_players=10))
+    assert server_status_line(bot, 1, "valheim") == "🟢 Server online · 3/10 players"
+    assert server_status_line(bot, 2, "valheim") is None
+
+    now = time.time()
+    card = render_card(None, [Session(1, 10, "valheim", "Valheim", None, False, "manual", now, None)],
+                       server_line=server_status_line(bot, 1, "valheim"))
+    assert "Server online · 3/10" in str(card.to_components())
+
+    sessions = bot.get_cog("Sessions")
+    await bot.db.create_planned(1, 10, "valheim", "Valheim", None, now + 3600, now + 7200, None)
+    view, _ = await sessions.calendar(1, with_image=False)
+    text = str(view.to_components())
+    assert "🟢 Server online" in text and "3/10" not in text  # no player count: no edit every minute
+
+
+async def test_saving_the_form_checks_and_posts(bot, monkeypatch):
+    cog = bot.get_cog("Servers")
+    await bot.db.set_setting(1, "servers_channel_id", 55)
+    channel = MagicMock()
+    channel.send = AsyncMock(side_effect=[MagicMock(id=1000), MagicMock(id=1001)])
+    channel.get_partial_message.return_value.edit = AsyncMock()
+    monkeypatch.setattr(sys.modules[type(cog).__module__], "get_text_channel", AsyncMock(return_value=channel))
+    monkeypatch.setattr(sys.modules[type(cog).__module__], "probe",
+                        AsyncMock(return_value=ServerStatus(True, 0, players=1, max_players=10, method="steam:2457")))
+    interaction = MagicMock()
+    interaction.guild_id = 1
+    interaction.user = member(10)
+    interaction.response.defer = AsyncMock()
+    interaction.followup.send = AsyncMock()
+    await cog.save_from_form(interaction, None, game="Valheim", join="val.example.org:2456", password="pw",
+                             check="", role_id=500)
+    server = (await bot.db.guild_servers(1))[0]
+    assert (server.check_address, server.check_port) == ("host", 2456)
+    assert server.password != b"pw" and cog.vault.decrypt(server.password) == "pw"
+    assert server.message_id == 1001 and channel.send.await_count == 2  # header + card
+    assert "online" in interaction.followup.send.await_args.args[0]
+    assert server_status_line(bot, 1, "valheim", players=False) == "🟢 Server online"
+    await cog.check_all()
+    assert channel.send.await_count == 2  # nothing changed: no new posts
+
+
+async def test_form_and_session_card(bot):
+    cog = bot.get_cog("Servers")
+    server = await add_valheim(bot, cog)
+    assert len(ServerModal(cog).children) == 5  # Discord allows 5 fields per form
+    edit = ServerModal(cog, server, "secret")
+    assert edit.join.default == "val.example.org:2456" and edit.check.default == "host:2456"
+    planned = await bot.db.create_planned(1, 10, "valheim", "Valheim", None, time.time() + 60, time.time() + 3600, None)
+    card = render_session_card(planned, None, {}, {}, time.time(), False, server_line="🔴 Server offline")
+    assert "🔴 Server offline right now" in str(card.to_components())

@@ -70,6 +70,7 @@ def going_text(s: PlannedSession, going: int) -> str:
 WHO_DAYS = 7               # the "Who's coming" list covers the next week
 MAX_NAMES = 15             # per session and status, then "+N"
 CALENDAR_FILE = "calendar.png"
+SERVER_STATUS_AHEAD = 24 * 3600  # the game server status is only interesting for sessions that start soon
 
 
 def _mentions(user_ids: list[int]) -> str:
@@ -80,9 +81,11 @@ def _mentions(user_ids: list[int]) -> str:
 
 
 def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str, list[int]]], now: float,
-                    tz: ZoneInfo, with_image: bool = True) -> ui.LayoutView:
+                    tz: ZoneInfo, with_image: bool = True,
+                    server_lines: dict[str, str] | None = None) -> ui.LayoutView:
     """The calendar message: the calendar picture (calendar_image.py), who's coming with clickable names,
-    the session picker and the buttons. signups: session id -> {"going": [...], "maybe": [...]}."""
+    the session picker and the buttons. signups: session id -> {"going": [...], "maybe": [...]}.
+    server_lines: game key -> game server status ("🟢 Server online"), shown for sessions in the next 24 hours."""
     today = local(now, tz)
     week_end = datetime.combine((today + timedelta(days=WHO_DAYS)).date(), datetime.min.time(), tz).timestamp()
     soon = [s for s in sessions if s.starts_at < week_end]
@@ -102,6 +105,8 @@ def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str,
         line = f"{when} **{_esc(s.game_name)}** · {count} · by <@{s.organizer_id}>"
         if s.note:
             line += f" · „{_esc(s.note)}“"
+        if server_lines and s.game_key in server_lines and s.starts_at < now + SERVER_STATUS_AHEAD:
+            line += f" · {server_lines[s.game_key]}"
         line += "\n-# ✅ " + (_mentions(going) or "nobody yet")
         if maybe:
             line += "  ·  🤔 " + _mentions(maybe)
@@ -153,8 +158,10 @@ def _options(sessions: list[PlannedSession], counts: dict[int, tuple[int, int]],
 
 
 def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str, list[int]],
-                        names: dict[int, str], now: float, can_cancel: bool) -> ui.LayoutView:
-    """A single session, shown just to the member who picked it, with sign-up buttons."""
+                        names: dict[int, str], now: float, can_cancel: bool,
+                        server_line: str | None = None) -> ui.LayoutView:
+    """A single session, shown just to the member who picked it, with sign-up buttons.
+    server_line: the game server's status right now (e.g. "🟢 Server online · 3/10 players"), if it has one."""
     going, maybe = signups.get("going", []), signups.get("maybe", [])
     running = s.starts_at <= now < s.ends_at
     if s.status == "cancelled":
@@ -182,6 +189,8 @@ def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str,
         lines.append(f"📝 „{_esc(s.note)}“")
     hours = (s.ends_at - s.starts_at) / 3600
     lines.append(f"⏱️ about {hours:g} hour{'s' if hours != 1 else ''}")
+    if server_line and s.status == "planned" and s.ends_at > now:
+        lines.append(f"{server_line} right now")
     head = f"✅ **Going ({len(going)}{'/' + str(s.slots) if s.slots else ''})**"
     lines.append(f"\n{head}\n" + (" · ".join(_who(u, names) for u in going) or "-# nobody yet"))
     if maybe:
