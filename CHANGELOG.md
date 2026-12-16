@@ -3,6 +3,17 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
+New notes go under **[Unreleased]**. The version number is set automatically when a pull request is merged
+(see "Releases" in the README).
+
+## [Unreleased]
+
+### Changed
+- Release process: pull requests no longer set the version. They add their notes under `## [Unreleased]`, and
+  the Release workflow picks the next version when they're merged (minor if something was added or removed,
+  otherwise patch), commits it, tags it and publishes the release. Parallel pull requests can no longer claim
+  the same version number. The Tests workflow rejects pull requests that change the version.
+
 ## [0.2.0] - 2026-12-16
 
 New card design: big cards (option B) with buttons (option C).

@@ -13,10 +13,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
       - run: pip install -e ".[dev]"
-      - run: python scripts/release_info.py check
+      - name: Check version and changelog
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # Pull requests must not change the version; it is set when they are merged.
+            python scripts/release_info.py check-pr "origin/${{ github.base_ref }}"
+          else
+            python scripts/release_info.py check
+          fi
       - run: pytest -q
