@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS auto_opt_out (
     PRIMARY KEY (guild_id, user_id)
 );
 
+-- "Leave" on a card of an automatically detected game hides it until the member plays something else.
+CREATE TABLE IF NOT EXISTS auto_dismissed (
+    guild_id INTEGER NOT NULL,
+    user_id  INTEGER NOT NULL,
+    game_key TEXT    NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -204,6 +212,25 @@ class Database:
         ) as cur:
             return await cur.fetchone() is not None
 
+    # ---- "leave" for detected games ------------------------------------
+    async def set_dismissed(self, guild_id: int, user_id: int, game_key: str | None) -> None:
+        if game_key:
+            await self.conn.execute(
+                "INSERT INTO auto_dismissed (guild_id, user_id, game_key) VALUES (?, ?, ?) "
+                "ON CONFLICT(guild_id, user_id) DO UPDATE SET game_key = excluded.game_key",
+                (guild_id, user_id, game_key))
+        else:
+            await self.conn.execute("DELETE FROM auto_dismissed WHERE guild_id = ? AND user_id = ?",
+                                    (guild_id, user_id))
+        await self.conn.commit()
+
+    async def get_dismissed(self, guild_id: int, user_id: int) -> str | None:
+        async with self.conn.execute(
+            "SELECT game_key FROM auto_dismissed WHERE guild_id = ? AND user_id = ?", (guild_id, user_id)
+        ) as cur:
+            row = await cur.fetchone()
+        return row[0] if row else None
+
     # ---- games ----------------------------------------------------------
     async def get_game(self, key: str) -> Game | None:
         async with self.conn.execute("SELECT * FROM games WHERE game_key = ?", (key,)) as cur:
@@ -214,6 +241,17 @@ class Database:
             game_key=row["game_key"], display_name=row["display_name"], icon_url=row["icon_url"],
             store_url=row["store_url"], icon_locked=bool(row["icon_locked"]), looked_up_at=row["looked_up_at"],
         )
+
+    async def get_game_by_key_prefix(self, key: str) -> Game | None:
+        """Button IDs carry at most 80 characters of the game key."""
+        game = await self.get_game(key)
+        if game or len(key) < 80:
+            return game
+        async with self.conn.execute(
+            "SELECT game_key FROM games WHERE substr(game_key, 1, ?) = ? LIMIT 1", (len(key), key)
+        ) as cur:
+            row = await cur.fetchone()
+        return await self.get_game(row[0]) if row else None
 
     async def save_game(self, g: Game) -> None:
         await self.conn.execute(

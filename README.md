@@ -3,7 +3,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.1.5** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.2.0** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -11,7 +11,16 @@ A **board channel** shows one card per game that is being played on the server:
 
 - the game's icon (and a link to its Steam page if it has one), from Steam or Discord's own game list,
 - everyone playing it, and since when,
-- who is **looking for players** (listed first, card turns orange), with their note, e.g. "ranked, need 2 more".
+- who is **looking for players** (listed first with 🔎, card turns green), with their note, e.g. "ranked, need 2 more",
+- three buttons:
+  - **🎮 I'm playing this too**: puts you on the card (for 3 hours by default),
+  - **🔎 Looking for players**: asks for an optional note and marks you as looking for players. Press it again to
+    stop looking,
+  - **Leave**: takes you off the card. For an automatically detected game, it stays hidden until you play
+    something else.
+
+The cards use Discord's newer message layout ("Components V2"), which current Discord apps show. A card holds up
+to about 40 players before it says "… and N more".
 
 Games get on the board in two ways:
 
@@ -19,7 +28,7 @@ Games get on the board in two ways:
 2. **Automatically** from the "Playing ..." status Discord already shows for members. When they stop, they
    disappear from the board again.
 
-The board refreshes every 60 seconds (configurable). It is deliberately not live, to stay well within
+Button presses show up right away. Everything else is refreshed every 60 seconds (configurable). It is deliberately not live, to stay well within
 Discord's rate limits.
 
 ## Commands

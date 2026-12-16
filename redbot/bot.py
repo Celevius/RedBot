@@ -8,6 +8,7 @@ import discord
 from discord.ext import commands
 
 from .board import BoardManager, GameResolver
+from .cards import BoardButton
 from . import __version__
 from .config import Config
 from .db import Database
@@ -43,6 +44,7 @@ class RedBot(commands.Bot):
         self.resolver = GameResolver(self.db, self.http_session)
         self.tree.on_error = self.on_app_command_error
         await self.load_extension("redbot.cogs.playing")
+        self.add_dynamic_items(BoardButton)  # card buttons keep working after restarts
         self.board.start()
         # Commands are registered per server once we know the servers (see on_ready / on_guild_join).
 

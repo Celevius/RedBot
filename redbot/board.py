@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
 import logging
 import time
 from collections import OrderedDict
@@ -12,16 +10,14 @@ from collections import OrderedDict
 import aiohttp
 import discord
 
+from .cards import card_hash, render_card, render_empty
 from .db import Database, Game, Session
 from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discord_app, lookup_steam
 
 log = logging.getLogger(__name__)
 
 EMPTY_KEY = "__empty__"
-COLOR_PLAYING = discord.Colour(0xB71C1C)  # Redemption red
-COLOR_LFG = discord.Colour(0xF39C12)      # orange when someone is looking for players
 RETRY_LOOKUP_AFTER = 24 * 3600            # retry games without an icon once a day
-MAX_DESCRIPTION = 4000
 
 
 def group_sessions(sessions: list[Session]) -> "OrderedDict[str, list[Session]]":
@@ -31,64 +27,6 @@ def group_sessions(sessions: list[Session]) -> "OrderedDict[str, list[Session]]"
         groups.setdefault(s.game_key, []).append(s)
     ordered = sorted(groups.items(), key=lambda kv: (-len(kv[1]), min(s.started_at for s in kv[1])))
     return OrderedDict(ordered)
-
-
-def player_line(s: Session, display_name: str | None = None) -> str:
-    # Plain names instead of <@id> mentions: Discord only resolves a mention inside an embed if the viewer's app
-    # happens to have that member loaded, otherwise people see raw IDs.
-    who = f"**{discord.utils.escape_markdown(display_name)}**" if display_name else f"<@{s.user_id}>"
-    parts = [who]
-    if s.lfg:
-        parts.append("🔎 **looking for players**")
-    if s.note:
-        parts.append(f"„{s.note}“" if not s.note.startswith(("\"", "„")) else s.note)
-    parts.append(f"since <t:{int(s.started_at)}:R>")
-    if s.source == "auto":
-        parts.append("*(auto)*")
-    return " · ".join(parts)
-
-
-def render_game(game: Game | None, players: list[Session],
-                names: dict[int, str] | None = None) -> discord.Embed:
-    name = game.display_name if game else players[0].game_name
-    lfg_count = sum(1 for p in players if p.lfg)
-    # Members who are looking for players go on top so they're easy to spot.
-    players = sorted(players, key=lambda p: (not p.lfg, p.started_at))
-    lines: list[str] = []
-    length = 0
-    for i, p in enumerate(players):
-        line = player_line(p, (names or {}).get(p.user_id))
-        if length + len(line) + 1 > MAX_DESCRIPTION:
-            lines.append(f"… and {len(players) - i} more")
-            break
-        lines.append(line)
-        length += len(line) + 1
-    embed = discord.Embed(
-        title=f"🎮 {name}",
-        url=game.store_url if game and game.store_url else None,
-        description="\n".join(lines),
-        colour=COLOR_LFG if lfg_count else COLOR_PLAYING,
-    )
-    if game and game.icon_url:
-        embed.set_thumbnail(url=game.icon_url)
-    footer = f"{len(players)} playing"
-    if lfg_count:
-        footer += f" · {lfg_count} looking for players"
-    embed.set_footer(text=footer + " · join in with /playing")
-    return embed
-
-
-def render_empty() -> discord.Embed:
-    return discord.Embed(
-        title="Nobody is playing right now",
-        description="Use `/playing` to tell everyone what you're playing, "
-                    "and set `looking_for_players` if you want company.",
-        colour=COLOR_PLAYING,
-    )
-
-
-def embed_hash(embed: discord.Embed) -> str:
-    return hashlib.sha1(json.dumps(embed.to_dict(), sort_keys=True).encode()).hexdigest()
 
 
 async def get_text_channel(client: discord.Client, channel_id: int) -> discord.TextChannel | None:
@@ -212,9 +150,9 @@ class BoardManager:
         sessions = await self.db.guild_sessions(guild_id)
         groups = group_sessions(sessions)
         names = await self._display_names(guild_id, {s.user_id for s in sessions})
-        wanted: "OrderedDict[str, discord.Embed]" = OrderedDict()
+        wanted: "OrderedDict[str, discord.ui.LayoutView]" = OrderedDict()
         for key, players in groups.items():
-            wanted[key] = render_game(await self.db.get_game(key), players, names)
+            wanted[key] = render_card(await self.db.get_game(key), players, names)
         if not wanted:
             wanted[EMPTY_KEY] = render_empty()
 
@@ -226,19 +164,23 @@ class BoardManager:
                 await self._delete(channel, message_id)
                 await self.db.delete_board_message(guild_id, key)
 
-        for key, embed in wanted.items():
-            digest = embed_hash(embed)
+        for key, view in wanted.items():
+            digest = card_hash(view)
             if key in existing:
                 message_id, old_digest = existing[key]
                 if old_digest == digest:
                     continue
-                try:
-                    await channel.get_partial_message(message_id).edit(content=None, embed=embed)
-                    await self.db.set_board_message(guild_id, key, message_id, digest)
-                    continue
-                except discord.NotFound:
-                    pass  # someone deleted it; post a new one below
-            msg = await channel.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+                if old_digest and old_digest.startswith("v2:"):
+                    try:
+                        await channel.get_partial_message(message_id).edit(view=view)
+                        await self.db.set_board_message(guild_id, key, message_id, digest)
+                        continue
+                    except discord.NotFound:
+                        pass  # someone deleted it; post a new one below
+                else:
+                    # Old embed-style card: Discord can't turn it into the new layout, so replace it.
+                    await self._delete(channel, message_id)
+            msg = await channel.send(view=view, allowed_mentions=discord.AllowedMentions.none())
             await self.db.set_board_message(guild_id, key, msg.id, digest)
         return "ok"
 

@@ -1,0 +1,133 @@
+import time
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import discord
+import pytest
+
+from redbot.board import BoardManager, GameResolver
+from redbot.cards import BoardButton
+from redbot.cogs.playing import Playing
+from redbot.db import Database, Game, Session
+from redbot.games import DiscordCatalog
+
+
+@pytest.fixture
+async def setup(tmp_path, monkeypatch):
+    async def no_steam(session, name):
+        return None
+
+    monkeypatch.setattr("redbot.board.lookup_steam", no_steam)
+    db = Database(str(tmp_path / "t.sqlite3"))
+    await db.connect()
+    await db.set_board_channel(1, 99)
+    await db.save_game(Game("worldofwarcraftclassic", "World of Warcraft Classic", None, None, False, time.time()))
+    catalog = DiscordCatalog()
+    catalog.load([])
+    bot = MagicMock()
+    bot.db = db
+    bot.config.auto_detect = True
+    bot.config.default_hours = 3
+    bot.resolver = GameResolver(db, http=None, catalog=catalog)
+    bot.board.sync = AsyncMock(return_value="ok")
+    yield bot, db, Playing(bot)
+    await db.close()
+
+
+def interaction(user_id=10):
+    i = MagicMock()
+    i.guild_id = 1
+    i.user.id = user_id
+    i.response.send_message = AsyncMock()
+    i.response.send_modal = AsyncMock()
+    return i
+
+
+def said(i):
+    return i.response.send_message.await_args.args[0]
+
+
+async def test_join_and_leave(setup):
+    bot, db, cog = setup
+    i = interaction()
+    await cog.handle_board_button(i, "join", "worldofwarcraftclassic")
+    s = await db.get_session(1, 10)
+    assert s.game_key == "worldofwarcraftclassic" and s.source == "manual" and s.expires_at > time.time()
+    i = interaction()
+    await cog.handle_board_button(i, "join", "worldofwarcraftclassic")
+    assert "already" in said(i)
+    i = interaction()
+    await cog.handle_board_button(i, "leave", "worldofwarcraftclassic")
+    assert await db.get_session(1, 10) is None
+    i = interaction(11)
+    await cog.handle_board_button(i, "leave", "worldofwarcraftclassic")
+    assert "not on this card" in said(i)
+
+
+async def test_lfg_opens_modal_then_toggles_off(setup):
+    bot, db, cog = setup
+    i = interaction()
+    await cog.handle_board_button(i, "lfg", "worldofwarcraftclassic")
+    i.response.send_modal.assert_awaited_once()
+    await cog.set_lfg(interaction(), "worldofwarcraftclassic", "need a healer")
+    s = await db.get_session(1, 10)
+    assert s.lfg and s.note == "need a healer"
+    i = interaction()
+    await cog.handle_board_button(i, "lfg", "worldofwarcraftclassic")
+    s = await db.get_session(1, 10)
+    assert not s.lfg and s.note is None
+
+
+async def test_leave_on_detected_game_stays_hidden_until_game_changes(setup):
+    bot, db, cog = setup
+
+    def member(*activities):
+        return SimpleNamespace(id=10, display_name="Zhorr", bot=False, guild=SimpleNamespace(id=1),
+                               activities=activities)
+
+    wow = discord.Activity(type=discord.ActivityType.playing, name="World of Warcraft Classic")
+    await cog.update_from_presence(member(wow))
+    assert (await db.get_session(1, 10)).source == "auto"
+
+    await cog.handle_board_button(interaction(), "leave", "worldofwarcraftclassic")
+    await cog.update_from_presence(member(wow))  # e.g. the 10-minute rescan
+    assert await db.get_session(1, 10) is None
+
+    await cog.update_from_presence(member())  # stopped playing
+    await cog.update_from_presence(member(wow))  # started again later
+    assert (await db.get_session(1, 10)).game_key == "worldofwarcraftclassic"
+
+
+async def test_unknown_game_button(setup):
+    bot, db, cog = setup
+    i = interaction()
+    await cog.handle_board_button(i, "join", "gone")
+    assert "isn't on the board" in said(i)
+
+
+def test_button_custom_id_roundtrip():
+    item = BoardButton("lfg", "x" * 120)
+    assert len(item.item.custom_id) <= 100
+    assert BoardButton.__discord_ui_compiled_template__.fullmatch(item.item.custom_id)
+
+
+async def test_old_embed_cards_are_replaced(tmp_path):
+    db = Database(str(tmp_path / "t.sqlite3"))
+    await db.connect()
+    await db.set_board_channel(1, 99)
+    await db.set_board_message(1, "__empty__", 555, "0123abcd")  # old embed-format hash
+    channel = MagicMock(spec=discord.TextChannel)
+    channel.send = AsyncMock(return_value=SimpleNamespace(id=777))
+    partial = MagicMock()
+    partial.edit = AsyncMock()
+    partial.delete = AsyncMock()
+    channel.get_partial_message.return_value = partial
+    client = MagicMock()
+    client.get_channel.return_value = channel
+    client.get_guild.return_value = None
+    await BoardManager(client, db, 1).sync(1)
+    partial.delete.assert_awaited_once()
+    partial.edit.assert_not_awaited()
+    assert "view" in channel.send.await_args.kwargs
+    assert (await db.board_messages(1))["__empty__"][0] == 777
+    await db.close()

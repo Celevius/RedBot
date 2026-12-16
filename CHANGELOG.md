@@ -3,6 +3,21 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
+## [0.2.0] - 2026-12-16
+
+New card design (option C from the design mockups).
+
+### Added
+- Board cards in Discord's newer layout: "NOW PLAYING · n" header, game name (linked to the store page if there is
+  one), game icon, players with 🔎 marking who is looking for players and their note, and a green accent when
+  someone is looking for players.
+- Buttons on every card: **I'm playing this too**, **Looking for players** (with an optional note, press again to
+  stop) and **Leave**. They keep working after restarts. Changes from buttons show up immediately.
+- "Leave" on an automatically detected game hides it until the member plays something else.
+
+### Changed
+- Existing cards are replaced with the new design automatically on the first refresh after the update.
+
 ## [0.1.5] - 2026-12-16
 
 ### Fixed

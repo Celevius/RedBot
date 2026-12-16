@@ -11,6 +11,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from ..board import get_text_channel
+from ..cards import LfgNoteModal
 from ..db import Session
 from ..games import clean_name
 
@@ -288,6 +289,67 @@ class Playing(commands.Cog):
             lines.append("⚠️ This member turned auto-detect off with `/auto-detect`.")
         await interaction.followup.send("\n".join(lines)[:1900], ephemeral=True)
 
+    # ------------------------------------------------------------------ card buttons
+    async def handle_board_button(self, interaction: discord.Interaction, action: str, key: str) -> None:
+        if interaction.guild_id is None:
+            return
+        game = await self.bot.db.get_game_by_key_prefix(key)
+        if game is None:
+            await interaction.response.send_message("This game isn't on the board any more.", ephemeral=True)
+            return
+        gid, uid = interaction.guild_id, interaction.user.id
+        current = await self.bot.db.get_session(gid, uid)
+        on_this = current is not None and current.game_key == game.game_key
+
+        if action == "join":
+            if on_this:
+                await interaction.response.send_message(f"You're already on **{game.display_name}**.", ephemeral=True)
+                return
+            now = time.time()
+            hours = self.bot.config.default_hours
+            await self.bot.db.upsert_session(Session(
+                guild_id=gid, user_id=uid, game_key=game.game_key, game_name=game.display_name, note=None,
+                lfg=False, source="manual", started_at=now, expires_at=now + hours * 3600))
+            await self.bot.db.set_dismissed(gid, uid, None)
+            await self._refresh_soon(interaction, f"Added you to **{game.display_name}** for {hours} hours.")
+        elif action == "lfg":
+            if on_this and current.lfg:
+                current.lfg = False
+                current.note = None
+                await self.bot.db.upsert_session(current)
+                await self._refresh_soon(interaction, "You're no longer marked as looking for players.")
+            else:
+                await interaction.response.send_modal(LfgNoteModal(self, game.game_key))
+        elif action == "leave":
+            if not on_this:
+                await interaction.response.send_message("You're not on this card.", ephemeral=True)
+                return
+            await self.bot.db.delete_session(gid, uid)
+            if current.source == "auto":
+                await self.bot.db.set_dismissed(gid, uid, game.game_key)
+            await self._refresh_soon(interaction, f"Removed you from **{game.display_name}**.")
+
+    async def set_lfg(self, interaction: discord.Interaction, game_key: str, note: str | None) -> None:
+        game = await self.bot.db.get_game(game_key)
+        gid, uid = interaction.guild_id, interaction.user.id
+        current = await self.bot.db.get_session(gid, uid)
+        now = time.time()
+        if current and current.game_key == game_key:
+            current.lfg, current.note = True, note
+            if current.source == "manual":
+                current.expires_at = max(current.expires_at or 0, now + self.bot.config.default_hours * 3600)
+            await self.bot.db.upsert_session(current)
+        else:
+            await self.bot.db.upsert_session(Session(
+                guild_id=gid, user_id=uid, game_key=game_key, game_name=game.display_name if game else game_key,
+                note=note, lfg=True, source="manual", started_at=now,
+                expires_at=now + self.bot.config.default_hours * 3600))
+        await self._refresh_soon(interaction, "You're marked as **looking for players**. Have fun!")
+
+    async def _refresh_soon(self, interaction: discord.Interaction, text: str) -> None:
+        await interaction.response.send_message(text, ephemeral=True)
+        await self.bot.board.sync(interaction.guild_id)  # buttons should feel instant, so don't wait for the loop
+
     # ------------------------------------------------------------------ auto-detect
     async def update_from_presence(self, member: discord.Member) -> None:
         if member.bot or not self.bot.config.auto_detect:
@@ -302,12 +364,18 @@ class Playing(commands.Cog):
             return
         activity = playing_activity(member)
         if activity is None:
+            await self.bot.db.set_dismissed(gid, uid, None)
             if current:
                 await self.bot.db.delete_session(gid, uid, source="auto")
                 self.bot.board.mark_dirty(gid)
             return
         name, icon, application_id = activity
         game = await self.bot.resolver.resolve(name, fallback_icon=icon, application_id=application_id)
+        dismissed = await self.bot.db.get_dismissed(gid, uid)
+        if dismissed == game.game_key:
+            return  # the member pressed "Leave" on this game's card
+        if dismissed:
+            await self.bot.db.set_dismissed(gid, uid, None)  # playing something else now
         if current and current.game_key == game.game_key:
             return
         await self.bot.db.upsert_session(Session(
