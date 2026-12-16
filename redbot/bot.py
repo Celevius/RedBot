@@ -15,6 +15,11 @@ log = logging.getLogger(__name__)
 
 class RedBot(commands.Bot):
     def __init__(self, config: Config):
+        # The bot never joins voice channels, so discord.py's "PyNaCl/davey is not installed, voice will NOT be
+        # supported" warnings at startup are just noise.
+        discord.VoiceClient.warn_nacl = False
+        if hasattr(discord.VoiceClient, "warn_dave"):
+            discord.VoiceClient.warn_dave = False
         intents = discord.Intents.default()
         if config.auto_detect:
             # Both are "privileged" intents: enable them in the Discord Developer Portal (Bot tab).
@@ -35,13 +40,33 @@ class RedBot(commands.Bot):
         self.resolver = GameResolver(self.db, self.http_session)
         self.tree.on_error = self.on_app_command_error
         await self.load_extension("redbot.cogs.playing")
-        if self.config.dev_guild_id:
-            guild = discord.Object(id=self.config.dev_guild_id)
-            self.tree.copy_global_to(guild=guild)
-            await self.tree.sync(guild=guild)
-        else:
-            await self.tree.sync()
         self.board.start()
+        # Commands are registered per server once we know the servers (see on_ready / on_guild_join).
+
+    async def sync_commands(self, guild: discord.abc.Snowflake) -> None:
+        """Register the commands directly in a server. Unlike global commands, changes there apply instantly,
+        so members never see "This command is outdated" after an update."""
+        self.tree.copy_global_to(guild=guild)
+        await self.tree.sync(guild=guild)
+
+    async def sync_all_commands(self) -> None:
+        guild_ids = [self.config.dev_guild_id] if self.config.dev_guild_id else [g.id for g in self.guilds]
+        for gid in guild_ids:
+            try:
+                await self.sync_commands(discord.Object(id=gid))
+            except discord.HTTPException:
+                log.exception("Could not register commands in server %s", gid)
+        # Remove the old global registration (versions up to 0.1.2), otherwise every command shows up twice.
+        # This only touches Discord's side; the local command tree stays as it is for on_guild_join.
+        try:
+            await self.http.bulk_upsert_global_commands(self.application_id, [])
+        except discord.HTTPException:
+            log.exception("Could not remove global commands")
+        log.info("Commands registered in %d server(s)", len(guild_ids))
+
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        if not self.config.dev_guild_id:
+            await self.sync_commands(guild)
 
     async def on_app_command_error(self, interaction: discord.Interaction,
                                    error: discord.app_commands.AppCommandError) -> None:
@@ -76,6 +101,7 @@ class RedBot(commands.Bot):
         if self._scanned:
             return
         self._scanned = True
+        await self.sync_all_commands()
         cog = self.get_cog("Playing")
         for guild in self.guilds:
             try:

@@ -3,7 +3,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.1.2** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.1.3** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -32,6 +32,7 @@ Discord's rate limits.
 | `/board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
 | `/board refresh` | Manage Server | Rebuild the board right now. |
 | `/board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. |
+| `/board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
 Rules: what a member types with `/playing` always wins over what is detected automatically. One entry per member.
 
@@ -62,7 +63,7 @@ cd RedBot
 powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1   # first run creates .env
 notepad .env                                                                  # put DISCORD_TOKEN=... in
 powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1   # builds and starts the bot
-docker logs -f redbot                                                         # should say "Logged in as ..."
+cmd /c "docker logs -f redbot 2>&1"                                            # should say "Logged in as ..."
 ```
 
 To update later, run `git pull` and then the deploy script again. The data lives in the `redbot-data` volume
@@ -127,7 +128,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `DISCORD_TOKEN` | – | Bot token (required). |
-| `DEV_GUILD_ID` | empty | Server ID for instant slash-command registration while testing. |
+| `DEV_GUILD_ID` | empty | Only register the commands in this one server (for a test bot). By default they're registered in every server the bot is in. |
 | `AUTO_DETECT_GAMES` | `true` | Read games from members' Discord status. |
 | `DEFAULT_PLAYING_HOURS` | `3` | How long a `/playing` entry lasts by default. |
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
@@ -147,6 +148,22 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
    without the `bot` scope: open the invite link (Setup, step 1.3) again and add it to the server.
 2. Make sure the bot's role can **View Channel**, **Send Messages**, **Embed Links** and **Read Message History**
    in the board channel (channel settings → Permissions). Private channels need the role added explicitly.
+
+**Someone is playing but doesn't show up on the board**
+Run `/board debug @member`. It lists what the bot sees:
+- *No activities visible*: the member has "Share your detected activities with others" turned off
+  (Discord Settings → Activity Privacy), or the bot's Presence Intent is off (Developer Portal → Bot).
+- An activity with type `custom`: that's a custom status text, not a detected game. Use `/playing` instead.
+- *turned auto-detect off*: the member opted out with `/auto-detect`.
+
+**"This command is outdated, please try again in a few minutes"**
+Discord still has the old version of a command cached. Since 0.1.3 the bot updates its commands in every server
+at startup, so restart the bot after an update and reload Discord (Ctrl+R). On 0.1.2 and older it can take up to
+an hour.
+
+**Red `NativeCommandError` around `docker logs` in PowerShell**
+Not an error. Windows PowerShell shows everything a program writes to stderr in red, and Python logs to stderr.
+Use `cmd /c "docker logs -f redbot 2>&1"` to see the log without it.
 
 **"CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate"**
 Fixed in 0.1.1: the bot brings its own certificate bundle. Run `git pull` and the deploy script again
