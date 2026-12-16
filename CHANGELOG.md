@@ -3,6 +3,12 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
+## [0.1.4] - 2026-12-16
+
+### Changed
+- The startup log shows the running version ("RedBot 0.1.4 logged in as …") and lists every registered command,
+  so it's easy to check that an update really is running.
+
 ## [0.1.3] - 2026-12-16
 
 ### Fixed

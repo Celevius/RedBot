@@ -3,7 +3,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.1.3** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.1.4** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -148,6 +148,11 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
    without the `bot` scope: open the invite link (Setup, step 1.3) again and add it to the server.
 2. Make sure the bot's role can **View Channel**, **Send Messages**, **Embed Links** and **Read Message History**
    in the board channel (channel settings → Permissions). Private channels need the role added explicitly.
+
+**Is the update really running?**
+The first lines of the log show it: `RedBot 0.1.4 logged in as …` and `Commands registered in 1 server(s): …`.
+Windows: `cmd /c "docker logs redbot 2>&1" | findstr /C:"logged in" /C:"Commands registered"`.
+If the version is old, the container wasn't rebuilt: run `git pull` and the deploy script again.
 
 **Someone is playing but doesn't show up on the board**
 Run `/board debug @member`. It lists what the bot sees:
