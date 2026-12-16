@@ -7,7 +7,7 @@ import hashlib
 import io
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -20,7 +20,8 @@ from ..calendar_image import CalendarEntry, render_calendar_png
 from ..members import display_names
 from ..db import PlannedSession
 from ..planner import CALENDAR_FILE, render_calendar, render_session_card, view_hash
-from ..timeparse import TimeParseError, parse_when
+from ..plan_form import AFTER_MIDNIGHT, FixItView, FormValues, start_time
+from ..timeparse import TimeParseError, check_future, parse_when
 from .playing import NOT_IN_SERVER
 
 log = logging.getLogger(__name__)
@@ -29,9 +30,11 @@ DEFAULT_SESSION_HOURS = 2
 LOOP_SECONDS = 30
 NEEDED_PERMISSIONS = (("View Channel", "view_channel"), ("Send Messages", "send_messages"),
                       ("Embed Links", "embed_links"), ("Read Message History", "read_message_history"))
+CALENDAR_PERMISSIONS = NEEDED_PERMISSIONS + (("Attach Files", "attach_files"),)  # the calendar picture
 
 
-async def check_channel(bot, guild: discord.Guild | None, channel_id: int) -> tuple[Any, str | None]:
+async def check_channel(bot, guild: discord.Guild | None, channel_id: int,
+                        needed=NEEDED_PERMISSIONS) -> tuple[Any, str | None]:
     """The text channel if the bot can post there, else (None, a message saying what to fix)."""
     if guild is None:
         return None, NOT_IN_SERVER
@@ -40,7 +43,7 @@ async def check_channel(bot, guild: discord.Guild | None, channel_id: int) -> tu
         return None, (f"I can't see <#{channel_id}>. Give my role (or me) **View Channel** there "
                       "(channel settings → Permissions), then try again.")
     perms = target.permissions_for(guild.me)
-    missing = [label for label, attr in NEEDED_PERMISSIONS if not getattr(perms, attr)]
+    missing = [label for label, attr in needed if not getattr(perms, attr)]
     if missing:
         return None, (f"I'm missing these permissions in {target.mention}: **{', '.join(missing)}**. "
                       "Add them for my role in the channel settings → Permissions, then run this again.")
@@ -55,6 +58,7 @@ class Sessions(commands.Cog):
     def __init__(self, bot) -> None:
         self.bot = bot
         self._locks: dict[int, asyncio.Lock] = {}
+        self._warned: dict[int, set[str]] = {}  # problems already logged per server
 
     @property
     def tz(self) -> ZoneInfo:
@@ -86,8 +90,9 @@ class Sessions(commands.Cog):
         playing = self.bot.get_cog("Playing")
         return await playing.game_autocomplete(interaction, current) if playing else []
 
-    async def plan(self, interaction: discord.Interaction, game: str, when: str, note: str | None,
+    async def plan(self, interaction: discord.Interaction, game: str, when: str | datetime, note: str | None,
                    slots: int | None, hours: int | None) -> None:
+        """when: what was typed in /session, or the moment picked in the form."""
         if interaction.guild_id is None:
             await interaction.response.send_message("This only works inside a server.", ephemeral=True)
             return
@@ -99,9 +104,19 @@ class Sessions(commands.Cog):
                 ephemeral=True)
             return
         try:
-            start = parse_when(when, datetime.now(timezone.utc), self.tz)
+            if isinstance(when, datetime):
+                start = check_future(when, datetime.now(timezone.utc).astimezone(self.tz))
+            else:
+                start = parse_when(when, datetime.now(timezone.utc), self.tz)
         except TimeParseError as e:
-            await interaction.response.send_message(str(e), ephemeral=True)
+            # Not a dead end: "Fix it" opens the form again with everything filled in.
+            values = FormValues(game=game, note=note or "", slots=str(slots) if slots else "none")
+            if isinstance(when, datetime):
+                values.day, values.time = self._form_day_time(when)
+            text = ("That time has already passed. Pick a later time or another day." if isinstance(when, datetime)
+                    else str(e))
+            await interaction.response.send_message(f"{text}\nPress **Fix it** to change it.",
+                                                    view=FixItView(self, values), ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         resolved = await self.bot.resolver.resolve(game)
@@ -119,6 +134,20 @@ class Sessions(commands.Cog):
             f"reminder {self.bot.config.session_reminder_minutes} minutes before." + event_note,
             ephemeral=True)
 
+    async def plan_from_form(self, interaction: discord.Interaction, values: FormValues) -> None:
+        if not values.day:
+            await interaction.response.send_message("Please pick a day.", view=FixItView(self, values),
+                                                    ephemeral=True)
+            return
+        slots = None if values.slots == "none" else int(values.slots)
+        await self.plan(interaction, values.game, start_time(values.day, values.time, self.tz),
+                        values.note or None, slots, None)
+
+    def _form_day_time(self, when: datetime) -> tuple[str, str]:
+        clock = f"{when:%H:%M}"
+        day = when.date() - timedelta(days=1) if clock in AFTER_MIDNIGHT else when.date()
+        return day.isoformat(), clock
+
     @app_commands.command(name="sessions", description="Show the upcoming planned sessions (just for you)")
     async def sessions(self, interaction: discord.Interaction) -> None:
         if interaction.guild_id is None:
@@ -128,18 +157,42 @@ class Sessions(commands.Cog):
         await interaction.response.send_message(view=view, file=_png_file(png), ephemeral=True)
 
     # ------------------------------------------------------------------ calendar
-    async def calendar(self, guild_id: int) -> tuple[discord.ui.LayoutView, bytes]:
-        """The calendar message's components and its picture."""
+    async def calendar(self, guild_id: int, with_image: bool = True) -> tuple[discord.ui.LayoutView, bytes | None]:
+        """The calendar message's components and its picture (None for the text-only fallback)."""
         now = time.time()
         planned = await self.bot.db.upcoming_planned(guild_id, now)
         signups = {s.id: await self.bot.db.signups(s.id) for s in planned}
-        entries = [CalendarEntry(s.starts_at, s.ends_at, s.game_key, s.game_name,
-                                 len(signups[s.id].get("going", [])), s.slots) for s in planned]
-        png = await asyncio.to_thread(render_calendar_png, entries, now, self.tz)
-        return render_calendar(planned, signups, now, self.tz), png
+        png = None
+        if with_image:
+            entries = [CalendarEntry(s.starts_at, s.ends_at, s.game_key, s.game_name,
+                                     len(signups[s.id].get("going", [])), s.slots) for s in planned]
+            png = await asyncio.to_thread(render_calendar_png, entries, now, self.tz)
+        return render_calendar(planned, signups, now, self.tz, with_image=with_image), png
 
-    async def sync_calendar(self, guild_id: int) -> None:
-        """Edit the calendar message in place (silently, edits never notify); post it if it's missing."""
+    async def sync_calendar(self, guild_id: int) -> bool:
+        """Edit the calendar message in place (silently, edits never notify); post it if it's missing.
+
+        Never raises: a calendar that can't be updated must not break /session or the sign-up buttons. Problems
+        are logged once per server until they're fixed."""
+        try:
+            await self._sync_calendar(guild_id)
+        except discord.HTTPException as e:
+            self._warn_once(guild_id, f"http:{e.status}:{getattr(e, 'code', 0)}",
+                            "Could not update the session calendar in server %s: %s. Check my permissions in the "
+                            "sessions channel (View Channel, Send Messages, Embed Links, Attach Files, Read Message "
+                            "History).", guild_id, e)
+            return False
+        # Working again: warn again if it breaks later.
+        self._warned[guild_id] = {k for k in self._warned.get(guild_id, set()) if not k.startswith("http:")}
+        return True
+
+    def _warn_once(self, guild_id: int, key: str, msg: str, *args) -> None:
+        keys = self._warned.setdefault(guild_id, set())
+        if key not in keys:
+            keys.add(key)
+            log.warning(msg, *args)
+
+    async def _sync_calendar(self, guild_id: int) -> None:
         lock = self._locks.setdefault(guild_id, asyncio.Lock())
         async with lock:
             channel_id = await self.bot.db.get_setting(guild_id, "sessions_channel_id")
@@ -147,25 +200,36 @@ class Sessions(commands.Cog):
                 return
             channel = await get_text_channel(self.bot, channel_id)
             if channel is None:
-                log.warning("Sessions channel %s in server %s is gone or hidden from me", channel_id, guild_id)
+                self._warn_once(guild_id, "channel", "Sessions channel %s in server %s is gone or hidden from me",
+                                channel_id, guild_id)
                 return
-            view, png = await self.calendar(guild_id)
-            digest = "img:" + view_hash(view) + hashlib.sha1(png).hexdigest()[:16]
+            me = getattr(channel.guild, "me", None)
+            can_attach = me is None or channel.permissions_for(me).attach_files
+            if can_attach:
+                self._warned.get(guild_id, set()).discard("attach")
+            else:
+                self._warn_once(guild_id, "attach", "No Attach Files permission in #%s (server %s): showing the "
+                                "session calendar as text. Give my role Attach Files there for the calendar picture.",
+                                channel, guild_id)
+            view, png = await self.calendar(guild_id, with_image=can_attach)
+            digest = ("img:" + view_hash(view) + hashlib.sha1(png).hexdigest()[:16]) if png else "txt:" + view_hash(view)
+            files = [_png_file(png)] if png else []
             message_id = await self.bot.db.get_setting(guild_id, "calendar_message_id")
             if message_id and digest == await self.bot.db.get_setting(guild_id, "calendar_hash"):
                 return
             if message_id:
                 try:
                     await channel.get_partial_message(message_id).edit(
-                        view=view, attachments=[_png_file(png)], allowed_mentions=RESOLVE_MENTIONS)
+                        view=view, attachments=files, allowed_mentions=RESOLVE_MENTIONS)
                     await self.bot.db.set_setting(guild_id, "calendar_hash", digest)
                     return
                 except discord.NotFound:
                     pass  # deleted by someone: post a new one
             # Post without pings, then edit with user mentions allowed so the names become clickable.
-            msg = await channel.send(view=view, file=_png_file(png), allowed_mentions=NO_PING, silent=True)
+            kwargs = {"file": files[0]} if files else {}
+            msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=True, **kwargs)
             await self.bot.db.set_setting(guild_id, "calendar_message_id", msg.id)
-            await msg.edit(view=view, attachments=[_png_file(png)], allowed_mentions=RESOLVE_MENTIONS)
+            await msg.edit(view=view, attachments=[_png_file(png)] if png else [], allowed_mentions=RESOLVE_MENTIONS)
             await self.bot.db.set_setting(guild_id, "calendar_hash", digest)
 
     # ------------------------------------------------------------------ session card + buttons
@@ -363,7 +427,7 @@ class Sessions(commands.Cog):
     async def configure_channel(self, interaction: discord.Interaction, channel: Any) -> None:
         await interaction.response.defer(ephemeral=True)
         gid = interaction.guild_id
-        target, error = await check_channel(self.bot, self.bot.get_guild(gid), channel.id)
+        target, error = await check_channel(self.bot, self.bot.get_guild(gid), channel.id, CALENDAR_PERMISSIONS)
         if error:
             await interaction.followup.send(error, ephemeral=True)
             return

@@ -51,7 +51,7 @@ def parse_when(text: str, now: datetime, tz: ZoneInfo) -> datetime:
     if m := _RELATIVE.match(raw):
         amount, unit = int(m[1]), m[2]
         delta = timedelta(minutes=amount) if unit.startswith("m") else timedelta(hours=amount)
-        return _check((now + delta).replace(second=0, microsecond=0), now)
+        return check_future((now + delta).replace(second=0, microsecond=0), now)
 
     rest = raw
     day: date | None = None
@@ -108,7 +108,7 @@ def parse_when(text: str, now: datetime, tz: ZoneInfo) -> datetime:
             day = now.date()
             if datetime.combine(day, clock, tz) <= now:
                 day += timedelta(days=1)
-    return _check(datetime.combine(day, clock, tz), now)
+    return check_future(datetime.combine(day, clock, tz), now)
 
 
 def _make_date(year: int, month: int, day: int) -> date:
@@ -126,7 +126,8 @@ def _make_time(hour: int, minute: int) -> time:
     return time(hour, minute)
 
 
-def _check(when: datetime, now: datetime) -> datetime:
+def check_future(when: datetime, now: datetime) -> datetime:
+    """Raises TimeParseError if `when` is in the past or too far ahead."""
     if when <= now:
         raise TimeParseError(f"{when:%a %d.%m. %H:%M} is in the past. {EXAMPLES}")
     if when - now > timedelta(days=MAX_DAYS_AHEAD):

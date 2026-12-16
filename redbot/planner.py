@@ -27,7 +27,6 @@ import hashlib
 import json
 import re
 from datetime import datetime, timedelta
-from typing import Any
 from zoneinfo import ZoneInfo
 
 import discord
@@ -127,6 +126,9 @@ def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str,
     if with_image:
         container.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{CALENDAR_FILE}",
                                                                     description="Session calendar")))
+    else:
+        body += ("\n" if body else "") + ("-# The calendar picture needs the **Attach Files** permission for the bot "
+                                          "in this channel.")
     container.add_item(ui.TextDisplay("### Who's coming\n" + body if sessions else body))
     container.add_item(ui.Separator())
     pickable = sessions[:25]
@@ -238,6 +240,7 @@ class CalendarButton(ui.DynamicItem[ui.Button], template=r"cal:(?P<action>new|mi
     async def callback(self, interaction: discord.Interaction) -> None:
         cog = _cog(interaction)
         if self.action == "new":
+            from .plan_form import PlanModal  # the form module is independent of the calendar layout
             await interaction.response.send_modal(PlanModal(cog))
         else:
             await cog.show_my_sessions(interaction)
@@ -263,24 +266,3 @@ class SessionButton(ui.DynamicItem[ui.Button], template=r"ps:(?P<action>going|ma
 
     async def callback(self, interaction: discord.Interaction) -> None:
         await _cog(interaction).handle_session_button(interaction, self.action, self.session_id)
-
-
-class PlanModal(ui.Modal, title="Plan a session"):
-    game = ui.TextInput(label="Game", max_length=100, placeholder="e.g. World of Warcraft")
-    when = ui.TextInput(label="When?", max_length=60,
-                        placeholder="e.g. Friday 20:00, tomorrow 19:30, 24.12. 18:00")
-    note = ui.TextInput(label="Note (optional)", required=False, max_length=150,
-                        placeholder="e.g. raid, need a healer")
-    slots = ui.TextInput(label="Max. players (optional)", required=False, max_length=3, placeholder="e.g. 5")
-
-    def __init__(self, cog: Any) -> None:
-        super().__init__()
-        self.cog = cog
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        slots = self.slots.value.strip()
-        if slots and (not slots.isdigit() or not 1 <= int(slots) <= 100):
-            await interaction.response.send_message("Max. players must be a number from 1 to 100.", ephemeral=True)
-            return
-        await self.cog.plan(interaction, self.game.value, self.when.value, self.note.value.strip() or None,
-                            int(slots) if slots else None, None)

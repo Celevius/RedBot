@@ -132,7 +132,7 @@ class RedBot(commands.Bot):
         if not self.guilds:
             log.warning("The bot isn't in any server yet. Invite it with: "
                         "https://discord.com/oauth2/authorize?client_id=%s&scope=bot+applications.commands"
-                        "&permissions=84992", self.user.id)
+                        "&permissions=117760", self.user.id)
         if self._scanned:
             return
         self._scanned = True

@@ -65,10 +65,14 @@ older ones out of sight):
 - a menu to **pick a session**: it opens that session's card just for you, with the game's artwork, everyone who
   is going or maybe coming, and the buttons **✅ Going**, **🤔 Maybe**, **Can't make it** (and **Cancel session** for
   the organizer and admins),
-- **➕ Plan a session** (a small form, same as `/session`) and **🗓️ My sessions**.
+- **➕ Plan a session** and **🗓️ My sessions**. The form asks for the game (typed) and has dropdowns for the
+  **day** (today and the next 24 days), the **time** (10:00 to 01:00; 00:00 to 01:00 count as the night after the
+  chosen day) and **max. players**, plus an optional note. Nothing can be mistyped. If the chosen time has already
+  passed, the bot says so with a **Fix it** button that opens the form again, filled in as before.
 
-Times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
-`tomorrow 19:30`, `morgen 19.30`, `24.12. 18:00`, `20:00` (today, or tomorrow if that's passed), `in 2h`.
+With `/session`, times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
+`tomorrow 19:30`, `morgen 19.30`, `24.12. 18:00`, `20:00` (today, or tomorrow if that's passed), `in 2h`. If the bot
+can't read the time, its answer has a **Fix it** button that opens the form with the dropdowns.
 
 Everyone who is going or maybe gets **pinged 15 minutes before** in the sessions channel; the ping is deleted again
 when the session is over. When a session is cancelled, everyone signed up gets a DM. If the bot has the
@@ -121,9 +125,11 @@ have entries for several games; Discord itself only shows one detected game at a
 2. **Bot** tab: reset/copy the token. Enable **Presence Intent** and **Server Members Intent**
    (only needed for automatic detection; set `AUTO_DETECT_GAMES=false` otherwise).
 3. **OAuth2 → URL Generator**: scopes `bot` and `applications.commands`; bot permissions
-   *View Channels*, *Send Messages*, *Embed Links*, *Read Message History*, and optionally *Create Events* (so
-   planned sessions also show up in the server's Events list). Open the URL and add the bot to the server.
-   Already added? Just give the bot's role **Create Events** in Server Settings → Roles, no new invite needed.
+   *View Channels*, *Send Messages*, *Embed Links*, *Attach Files* (for the session calendar picture),
+   *Read Message History*, and optionally *Create Events* (so planned sessions also show up in the server's Events
+   list). That is `permissions=117760` in the invite link, plus 17592186044416 for Create Events. Open the URL and
+   add the bot to the server. Already added? Just give the bot's role **Attach Files** (and **Create Events**) in
+   Server Settings → Roles, no new invite needed.
 4. Optional, the icon: **General Information → App Icon** and **Bot → Icon** both take
    `assets/icon/redbot-icon-bot-1024.png` (see [App icon](#app-icon)).
 
@@ -214,7 +220,8 @@ In Discord, create a channel such as `#now-playing`, ideally where only the bot 
 ### 4. Optional: sessions and weekly stats
 
 - Create a channel such as `#sessions` (again best if only the bot can post there) and run
-  `/redbot sessions channel #sessions`. The calendar appears there right away.
+  `/redbot sessions channel #sessions`. The calendar appears there right away. The bot needs **Attach Files**
+  there for the calendar picture; without it the calendar is shown as text and the log says so once.
 - For a weekly summary run `/redbot stats weekly #general` (or any channel).
 
 ## Automatic updates and health alerts

@@ -133,3 +133,37 @@ def test_cogs_only_use_public_helpers_of_other_modules():
                     if re.search(r"self\.bot\.\w+\._[a-z]", line):
                         offenders.append(f"{name}:{i}: {line.strip()}")
     assert not offenders, "\n".join(offenders)
+
+
+async def test_calendar_without_attach_files_falls_back_to_text_and_warns_once(bot, monkeypatch, caplog):
+    sessions = bot.get_cog("Sessions")
+    await bot.db.set_setting(1, "sessions_channel_id", 55)
+    await bot.db.create_planned(1, 10, "wow", "World of Warcraft", None, time.time() + 3600, time.time() + 7200, None)
+    channel = MagicMock()
+    channel.permissions_for.return_value = discord.Permissions(view_channel=True, send_messages=True,
+                                                               embed_links=True, read_message_history=True)
+    posted = MagicMock(id=777)
+    posted.edit = AsyncMock()
+    channel.send = AsyncMock(return_value=posted)
+    monkeypatch.setattr(sys.modules[type(sessions).__module__], "get_text_channel", AsyncMock(return_value=channel))
+    assert await sessions.sync_calendar(1) is True
+    sent = channel.send.await_args.kwargs
+    assert "file" not in sent and "Attach Files" in str(sent["view"].to_components())
+    assert "attachment://" not in str(sent["view"].to_components())
+    assert posted.edit.await_args.kwargs["attachments"] == []
+    await sessions.sync_calendar(1)
+    assert caplog.text.count("No Attach Files permission") == 1
+
+
+async def test_calendar_errors_never_break_session_commands(bot, monkeypatch, caplog):
+    sessions = bot.get_cog("Sessions")
+    await bot.db.set_setting(1, "sessions_channel_id", 55)
+    await bot.db.set_setting(1, "calendar_message_id", 777)
+    channel = MagicMock()
+    forbidden = discord.Forbidden(MagicMock(status=403, reason="Forbidden"), {"code": 50013, "message": "Missing Permissions"})
+    channel.get_partial_message.return_value.edit = AsyncMock(side_effect=forbidden)
+    monkeypatch.setattr(sys.modules[type(sessions).__module__], "get_text_channel", AsyncMock(return_value=channel))
+    assert await sessions.sync_calendar(1) is False
+    await bot.db.create_planned(1, 10, "wow", "World of Warcraft", None, time.time() + 3600, time.time() + 7200, None)
+    assert await sessions.sync_calendar(1) is False
+    assert caplog.text.count("Could not update the session calendar") == 1
