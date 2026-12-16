@@ -74,4 +74,4 @@ $runExit = $LASTEXITCODE
 Remove-Item $dockerEnv -ErrorAction SilentlyContinue  # contains the token
 if ($runExit -ne 0) { throw "docker run failed" }
 
-Write-Host "RedBot is running. Logs: docker logs -f $Name"
+Write-Host "RedBot is running. Logs: cmd /c `"docker logs -f $Name 2>&1`""

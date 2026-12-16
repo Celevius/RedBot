@@ -3,7 +3,7 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
-## [0.1.3] - 2026-12-16
+## [0.1.4] - 2026-12-16
 
 ### Added
 - App icon for the Discord application and bot avatar, in three designs (bot, controller, signal) as SVG source
@@ -12,6 +12,28 @@ and each release is tagged in git as `vX.Y.Z`.
 
 ### Fixed
 - `pip install -e .` no longer fails when the repo has non-code folders next to `redbot/` (package discovery is now limited to `redbot`).
+
+## [0.1.3] - 2026-12-16
+
+### Fixed
+- After an update, commands could fail with "This command is outdated, please try again in a few minutes",
+  because they were registered globally and Discord takes a while to roll those out. Commands are now registered
+  directly in each server the bot is in (at startup and when it joins a server), which takes effect immediately.
+  The old global registration is removed so commands don't show up twice.
+- Player names on the board showed up as raw IDs for some people, because Discord only resolves @mentions inside
+  embeds when the viewer's app has that member loaded. The board now shows display names as plain text.
+- One member with an unusual activity could stop the activity scan for everyone after them.
+- Games reported as "Competing in …" instead of "Playing …" are detected too.
+
+### Added
+- `/board debug member` (Manage Server): shows exactly which activities the bot sees for a member, whether they
+  count as a game, whether the member is on the board or opted out, and whether the bot's intents are active.
+- Every automatically detected game is logged ("Detected <name> playing <game>").
+
+### Changed
+- No more "PyNaCl/davey is not installed, voice will NOT be supported" warnings at startup. The bot doesn't use
+  voice, so they were only confusing.
+- README: how to read the Docker log in PowerShell without red `NativeCommandError` noise.
 
 ## [0.1.2] - 2026-12-16
 

@@ -17,6 +17,7 @@ redbot/cogs/__init__.py
 redbot/cogs/playing.py
 tests/test_board.py
 tests/test_board_channel.py
+tests/test_bot.py
 tests/test_config.py
 tests/test_games.py
 tests/test_main.py
