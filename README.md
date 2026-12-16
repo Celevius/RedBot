@@ -68,15 +68,18 @@ older ones out of sight):
   the organizer and admins),
 - **➕ Plan a session** and **🗓️ My sessions**. The form asks for the game (typed) and has dropdowns for the
   **day** (today and the next 24 days), the **time** (10:00 to 01:00; 00:00 to 01:00 count as the night after the
-  chosen day) and **max. players**, plus an optional note. Nothing can be mistyped. If the chosen time has already
+  chosen day), an optional note and a **🔔 Reminder** checkbox. Nothing can be mistyped. (A form holds at most
+  5 fields, so a player limit is set with `/session ... slots:5`.) If the chosen time has already
   passed, the bot says so with a **Fix it** button that opens the form again, filled in as before.
 
 With `/session`, times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
 `tomorrow 19:30`, `morgen 19.30`, `24.12. 18:00`, `20:00` (today, or tomorrow if that's passed), `in 2h`. If the bot
 can't read the time, its answer has a **Fix it** button that opens the form with the dropdowns.
 
-Everyone who is going or maybe gets **pinged 15 minutes before** in the sessions channel; the ping is deleted again
-when the session is over. When a session is cancelled, everyone signed up gets a DM. If the bot has the
+**Reminders are opt-in:** only when the organizer ticks **🔔 Reminder** (or uses `/session ... reminder:True`),
+everyone who is going or maybe gets a **DM 15 minutes before** the start. There is no ping in the channel, so
+nobody else gets a notification. Such sessions show a 🔔 in the calendar list, the session menu and on the
+session card. Members who don't accept DMs from server members simply get none (the bot logs it once). When a session is cancelled, everyone signed up gets a DM. If the bot has the
 **Create Events** permission, every session also shows up in the server's **Events** list (with the game's
 artwork); cancelling it there is done by cancelling the session.
 
@@ -142,7 +145,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/stop-playing` | everyone | You're no longer shown as playing right now (you stay under "Last played"; use **Leave** on a card to remove yourself from a game). |
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
-| `/session game when [note] [slots] [hours]` | everyone | Plan a session. `slots` = max. players, `hours` = about how long (default 2). You're signed up automatically. |
+| `/session game when [note] [slots] [hours] [reminder]` | everyone | Plan a session. `slots` = max. players, `hours` = about how long (default 2), `reminder:True` = DM everyone signed up 15 min before. You're signed up automatically. |
 | `/sessions` | everyone | Show the session calendar just for you (handy outside the sessions channel). |
 | `/stats [period] [member]` | everyone | Most played games and most active members (last 7 days, 30 days or all time), or one member's games. |
 | `/redbot sessions channel channel` | Manage Server | Choose the channel for the session calendar. The old calendar message is removed. |
@@ -355,7 +358,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored without Docker. With Docker it is always the data volume (`C:\data` / `/data`), whatever `.env` says. |
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |
 | `TIMEZONE` | `Europe/Berlin` | Time zone for planned sessions (what members type) and the weekly stats. |
-| `SESSION_REMINDER_MINUTES` | `15` | How many minutes before a planned session the reminder goes out. |
+| `SESSION_REMINDER_MINUTES` | `15` | How many minutes before a planned session the reminder DM goes out (only for sessions with 🔔 Reminder). |
 | `ALERT_WEBHOOK_URL` | empty | Discord webhook for health alerts (bot, watchdog and auto-updater). |
 | `ALERT_MENTION` | empty | Who to ping in alerts, e.g. `<@user id>` or `<@&role id>`. |
 | `HEARTBEAT_URL` | empty | Called every minute while the bot is healthy (e.g. healthchecks.io), to notice when the whole server is down. |

@@ -8,6 +8,14 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **Session reminders are now DMs and opt-in** (Dominik): the reminder 15 minutes before a session is no longer a
+  ping in the sessions channel (that notified everyone). It's a DM to each member who is going or maybe, and only
+  if the organizer ticked the new **🔔 Reminder** checkbox in the "Plan a session" form (or `/session ...
+  reminder:True`). Sessions with a reminder show 🔔 in the calendar list, the menu and the session card. Closed
+  DMs are skipped. The checkbox took the form's "Max. players" spot (forms hold at most 5 fields); the limit is
+  still available with `/session ... slots`. Existing sessions keep no reminder.
+
 ## [0.9.1] - 2026-12-16
 
 ### Changed

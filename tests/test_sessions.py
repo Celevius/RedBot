@@ -27,9 +27,9 @@ async def setup(tmp_path):
     await db.close()
 
 
-async def planned(db, organizer=10, starts_in=3600, slots=None, created_ago=86400):
+async def planned(db, organizer=10, starts_in=3600, slots=None, created_ago=86400, remind=False):
     s = await db.create_planned(1, organizer, "wow", "World of Warcraft", "raid", time.time() + starts_in,
-                                time.time() + starts_in + 7200, slots)
+                                time.time() + starts_in + 7200, slots, remind=remind)
     await db.conn.execute("UPDATE planned_sessions SET created_at = ? WHERE id = ?", (time.time() - created_ago, s.id))
     await db.conn.commit()
     return await db.get_planned(s.id)
@@ -115,31 +115,87 @@ async def test_plan_creates_session(setup):
     assert "<#55>" in i.followup.send.await_args.args[0]
 
 
-async def test_reminder_pings_signed_up_members_once(setup, monkeypatch):
+async def test_reminder_is_a_dm_to_signed_up_members_once(setup, monkeypatch):
     bot, db, cog = setup
-    s = await planned(db, starts_in=600)  # starts in 10 min, reminder window is 15
+    s = await planned(db, starts_in=600, remind=True)  # starts in 10 min, reminder window is 15
     await db.set_signup(s.id, 20, "maybe")
+    await db.set_signup(s.id, 30, "cant")
     await db.set_setting(1, "sessions_channel_id", 55)
-    channel = MagicMock()
-    channel.id = 55
-    channel.send = AsyncMock(return_value=MagicMock(id=999))
-    monkeypatch.setattr("redbot.cogs.sessions.get_text_channel", AsyncMock(return_value=channel))
-    await cog._send_reminders()
-    await cog._send_reminders()
-    assert channel.send.await_count == 1
-    text = channel.send.await_args.args[0]
-    assert "<@10>" in text and "Maybe: <@20>" in text
-    assert (await db.get_planned(s.id)).reminder_message_id == 999
-
-
-async def test_no_reminder_for_sessions_planned_at_short_notice(setup, monkeypatch):
-    bot, db, cog = setup
-    s = await planned(db, starts_in=600, created_ago=60)
     get_channel = AsyncMock()
     monkeypatch.setattr("redbot.cogs.sessions.get_text_channel", get_channel)
+    sent = {}
+
+    async def dm(uid, text):
+        sent[uid] = text
+        return True
+    cog._dm = dm
     await cog._send_reminders()
-    get_channel.assert_not_awaited()
+    await cog._send_reminders()
+    assert set(sent) == {10, 20}  # going + maybe, not "can't make it"
+    assert "World of Warcraft" in sent[10] and "<#55>" in sent[10] and "maybe" not in sent[10]
+    assert "You said maybe" in sent[20]
+    get_channel.assert_not_awaited()  # nothing posted in the channel, so nobody else gets pinged
     assert (await db.get_planned(s.id)).reminded
+
+
+async def test_no_reminder_unless_the_organizer_asked_for_one(setup):
+    bot, db, cog = setup
+    s = await planned(db, starts_in=600)
+    cog._dm = AsyncMock(return_value=True)
+    await cog._send_reminders()
+    cog._dm.assert_not_awaited()
+    assert not (await db.get_planned(s.id)).remind
+
+
+async def test_closed_dms_do_not_stop_the_other_reminders(setup):
+    bot, db, cog = setup
+    s = await planned(db, starts_in=600, remind=True)
+    await db.set_signup(s.id, 20, "going")
+    user = MagicMock()
+    user.send = AsyncMock(side_effect=[discord.Forbidden(MagicMock(status=403), "Cannot send messages"), None])
+    bot.get_user.return_value = user
+    await cog._send_reminders()
+    assert user.send.await_count == 2
+
+
+async def test_no_reminder_for_sessions_planned_at_short_notice(setup):
+    bot, db, cog = setup
+    s = await planned(db, starts_in=600, created_ago=60, remind=True)
+    cog._dm = AsyncMock(return_value=True)
+    await cog._send_reminders()
+    cog._dm.assert_not_awaited()
+    assert (await db.get_planned(s.id)).reminded
+
+
+async def test_reminder_choice_is_saved_and_shown(setup):
+    bot, db, cog = setup
+    await db.set_setting(1, "sessions_channel_id", 55)
+    bot.resolver.resolve = AsyncMock(return_value=MagicMock(game_key="wow", display_name="World of Warcraft"))
+    i = interaction()
+    await cog.plan(i, "wow", "in 3h", None, None, None, remind=True)
+    (s,) = await db.upcoming_planned(1)
+    assert s.remind
+    assert "DM" in i.followup.send.await_args.args[0]
+    i = interaction()
+    await cog.plan(i, "wow", "in 4h", None, None, None)
+    assert "DM" not in i.followup.send.await_args.args[0]
+
+
+async def test_old_database_gets_the_reminder_column(tmp_path):
+    import sqlite3
+    path = str(tmp_path / "old.sqlite3")
+    db = Database(path)
+    await db.connect()
+    await db.close()
+    with sqlite3.connect(path) as conn:  # make it look like a database from before this release
+        conn.execute("ALTER TABLE planned_sessions DROP COLUMN remind")
+    conn.close()
+    db = Database(path)
+    await db.connect()
+    cursor = await db.conn.execute("PRAGMA table_info(planned_sessions)")
+    cols = [row[1] for row in await cursor.fetchall()]
+    await db.close()
+    assert "remind" in cols
 
 
 async def test_calendar_lists_who_is_coming():
@@ -194,15 +250,18 @@ def test_plan_form_has_pickers_and_reopens_filled_in():
     from types import SimpleNamespace
     from redbot.plan_form import FormValues, PlanModal
     cog = SimpleNamespace(tz=TZ)
-    modal = PlanModal(cog, FormValues(game="WoW", day="2026-12-18", time="21:30", note="raid", slots="5"),
-                      today=date(2026, 12, 16))
+    modal = PlanModal(cog, FormValues(game="WoW", day="2026-12-18", time="21:30", note="raid", slots="5",
+                                      remind=True), today=date(2026, 12, 16))
     data = modal.to_components()
     assert len(data) == 5 and all(c["type"] == 18 for c in data)  # five labelled fields
     text = str(data)
     assert "Today (Wednesday, 16.12.)" in text and "Tomorrow (Thursday, 17.12.)" in text
     picked = [o["value"] for c in data if c["component"]["type"] == 3 for o in c["component"]["options"]
               if o.get("default")]
-    assert picked == ["2026-12-18", "21:30", "5"]
+    assert picked == ["2026-12-18", "21:30"]
+    (box,) = [c["component"] for c in data if c["component"]["type"] == 23]  # the Reminder checkbox
+    assert box["default"] is True and "Reminder" in text
+    assert modal.values().slots == "5"  # a limit from /session survives "Fix it"
     assert "'value': 'WoW'" in text and "'value': 'raid'" in text
 
 
