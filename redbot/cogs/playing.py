@@ -4,15 +4,42 @@ from __future__ import annotations
 
 import logging
 import time
+from typing import Any
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 
+from ..board import get_text_channel
 from ..db import Session
 from ..games import clean_name
 
 log = logging.getLogger(__name__)
+
+NOT_IN_SERVER = (
+    "I'm not a member of this server, only my commands are. That happens when the bot was added without the "
+    "**bot** scope. Re-invite it with the invite link from the README (scopes `bot` and `applications.commands`), "
+    "then try again."
+)
+
+
+class TextChannelOption(app_commands.Transformer):
+    """Lets Discord show only text/announcement channels, but doesn't need the channel in the bot's cache.
+
+    discord.py's built-in TextChannel option fails with "Failed to convert ... to TextChannel" when the bot hasn't
+    got the channel cached (e.g. it can't see it). We look the channel up ourselves and give a helpful message.
+    """
+
+    @property
+    def type(self) -> discord.AppCommandOptionType:
+        return discord.AppCommandOptionType.channel
+
+    @property
+    def channel_types(self) -> list[discord.ChannelType]:
+        return [discord.ChannelType.text, discord.ChannelType.news]
+
+    async def transform(self, interaction: discord.Interaction, value: Any) -> Any:
+        return value  # an AppCommandChannel (or a cached channel); both have .id
 
 
 def playing_activity(member: discord.Member) -> tuple[str, str | None, int | None] | None:
@@ -123,21 +150,38 @@ class Playing(commands.Cog):
     )
 
     @board.command(name="channel", description="Pick the channel that shows what everyone is playing")
-    async def board_channel(self, interaction: discord.Interaction, channel: discord.TextChannel) -> None:
-        perms = channel.permissions_for(interaction.guild.me)
-        missing = [n for n, ok in (("View Channel", perms.view_channel), ("Send Messages", perms.send_messages),
-                                   ("Embed Links", perms.embed_links)) if not ok]
-        if missing:
-            await interaction.response.send_message(
-                f"I'm missing these permissions in {channel.mention}: {', '.join(missing)}.", ephemeral=True)
-            return
-        old = await self.bot.db.get_board_channel(interaction.guild.id)
+    @app_commands.describe(channel="A text channel, ideally one where only the bot can post")
+    async def board_channel(
+        self, interaction: discord.Interaction, channel: app_commands.Transform[Any, TextChannelOption]
+    ) -> None:
         await interaction.response.defer(ephemeral=True)
-        await self.bot.board.reset(interaction.guild.id, old)
-        await self.bot.db.set_board_channel(interaction.guild.id, channel.id)
-        await self.bot.board.sync(interaction.guild.id)
+        guild = self.bot.get_guild(interaction.guild_id)
+        if guild is None:
+            await interaction.followup.send(NOT_IN_SERVER, ephemeral=True)
+            return
+        target = await get_text_channel(self.bot, channel.id)
+        if target is None:
+            await interaction.followup.send(
+                f"I can't see <#{channel.id}>. Give my role (or me) **View Channel** there "
+                "(channel settings → Permissions), then try again.", ephemeral=True)
+            return
+        perms = target.permissions_for(guild.me)
+        missing = [n for n, ok in (("View Channel", perms.view_channel), ("Send Messages", perms.send_messages),
+                                   ("Embed Links", perms.embed_links),
+                                   ("Read Message History", perms.read_message_history)) if not ok]
+        if missing:
+            await interaction.followup.send(
+                f"I'm missing these permissions in {target.mention}: **{', '.join(missing)}**. "
+                "Add them for my role in the channel settings → Permissions, then run this again.", ephemeral=True)
+            return
+        old = await self.bot.db.get_board_channel(guild.id)
+        await self.bot.board.reset(guild.id, old)
+        await self.bot.db.set_board_channel(guild.id, target.id)
+        await self.bot.board.sync(guild.id)
+        if self.bot.config.auto_detect:
+            await self.scan_guild(guild)
         await interaction.followup.send(
-            f"The board now lives in {channel.mention}. Tip: let only the bot post there so it stays tidy.",
+            f"The board now lives in {target.mention}. Tip: let only the bot post there so it stays tidy.",
             ephemeral=True,
         )
 
