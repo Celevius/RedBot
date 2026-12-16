@@ -58,3 +58,33 @@ async def test_board_channel_reports_missing_permissions(monkeypatch):
     interaction = make_interaction()
     await Playing.board_channel.callback(Playing(bot), interaction, SimpleNamespace(id=5))
     assert "Embed Links" in sent_text(interaction) and "Read Message History" in sent_text(interaction)
+
+
+async def test_scan_adds_members_already_playing(tmp_path, monkeypatch):
+    from redbot.board import GameResolver
+    from redbot.db import Database
+    from redbot.games import DiscordCatalog
+
+    async def no_steam(session, name):
+        return None
+
+    monkeypatch.setattr("redbot.board.lookup_steam", no_steam)
+    db = Database(str(tmp_path / "t.sqlite3"))
+    await db.connect()
+    await db.set_board_channel(1, 99)
+    catalog = DiscordCatalog()
+    catalog.load([])
+    bot = MagicMock()
+    bot.db = db
+    bot.config.auto_detect = True
+    bot.resolver = GameResolver(db, http=None, catalog=catalog)
+
+    wow = discord.Activity(type=discord.ActivityType.playing, name="World of Warcraft")
+    playing = SimpleNamespace(id=10, bot=False, activities=(wow,), guild=SimpleNamespace(id=1))
+    idle = SimpleNamespace(id=11, bot=False, activities=(), guild=SimpleNamespace(id=1))
+    guild = SimpleNamespace(id=1, chunked=True, members=[playing, idle])
+
+    await Playing(bot).scan_guild(guild)
+    sessions = await db.guild_sessions(1)
+    assert [(s.user_id, s.game_name, s.source) for s in sessions] == [(10, "World of Warcraft", "auto")]
+    await db.close()

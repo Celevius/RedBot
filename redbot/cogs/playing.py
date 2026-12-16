@@ -8,7 +8,7 @@ from typing import Any
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from ..board import get_text_channel
 from ..db import Session
@@ -51,9 +51,32 @@ def playing_activity(member: discord.Member) -> tuple[str, str | None, int | Non
     return None
 
 
+RESCAN_MINUTES = 10
+
+
 class Playing(commands.Cog):
     def __init__(self, bot: "RedBot"):  # noqa: F821 (imported lazily to avoid a cycle)
         self.bot = bot
+
+    async def cog_load(self) -> None:
+        if self.bot.config.auto_detect:
+            self.rescan.start()
+
+    async def cog_unload(self) -> None:
+        self.rescan.cancel()
+
+    @tasks.loop(minutes=RESCAN_MINUTES)
+    async def rescan(self) -> None:
+        """Safety net: catch players whose status change we missed (e.g. during a reconnect)."""
+        for guild in self.bot.guilds:
+            try:
+                await self.scan_guild(guild)
+            except Exception:
+                log.exception("Rescan of %s failed", guild.id)
+
+    @rescan.before_loop
+    async def _before_rescan(self) -> None:
+        await self.bot.wait_until_ready()
 
     # ------------------------------------------------------------------ helpers
     async def _guild_only(self, interaction: discord.Interaction) -> bool:
