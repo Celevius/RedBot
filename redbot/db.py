@@ -92,6 +92,7 @@ class Game:
     store_url: str | None
     icon_locked: bool
     looked_up_at: float | None
+    banner_url: str | None = None
 
 
 class Database:
@@ -103,7 +104,16 @@ class Database:
         self.conn = await aiosqlite.connect(self.path)
         self.conn.row_factory = aiosqlite.Row
         await self.conn.executescript(SCHEMA)
+        await self._migrate()
         await self.conn.commit()
+
+    async def _migrate(self) -> None:
+        async with self.conn.execute("PRAGMA table_info(games)") as cur:
+            columns = {r[1] for r in await cur.fetchall()}
+        if "banner_url" not in columns:
+            # 0.2.0: wide banner artwork. Mark every game for a fresh lookup so they get one.
+            await self.conn.execute("ALTER TABLE games ADD COLUMN banner_url TEXT")
+            await self.conn.execute("UPDATE games SET looked_up_at = 0")
 
     async def close(self) -> None:
         if self.conn:
@@ -191,6 +201,10 @@ class Database:
         ) as cur:
             return [_session(r) for r in await cur.fetchall()]
 
+    async def active_game_names(self) -> list[str]:
+        async with self.conn.execute("SELECT DISTINCT game_name FROM sessions") as cur:
+            return [r[0] for r in await cur.fetchall()]
+
     async def known_game_names(self, guild_id: int, prefix: str, limit: int = 25) -> list[str]:
         """Names for autocomplete: games played in this guild plus every game we know an icon for."""
         like = f"%{prefix}%"
@@ -275,6 +289,7 @@ class Database:
         return Game(
             game_key=row["game_key"], display_name=row["display_name"], icon_url=row["icon_url"],
             store_url=row["store_url"], icon_locked=bool(row["icon_locked"]), looked_up_at=row["looked_up_at"],
+            banner_url=row["banner_url"],
         )
 
     async def get_game_by_key_prefix(self, key: str) -> Game | None:
@@ -290,11 +305,11 @@ class Database:
 
     async def save_game(self, g: Game) -> None:
         await self.conn.execute(
-            "INSERT INTO games (game_key, display_name, icon_url, store_url, icon_locked, looked_up_at) "
-            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(game_key) DO UPDATE SET display_name = excluded.display_name, "
+            "INSERT INTO games (game_key, display_name, icon_url, store_url, icon_locked, looked_up_at, banner_url) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(game_key) DO UPDATE SET display_name = excluded.display_name, "
             "icon_url = excluded.icon_url, store_url = excluded.store_url, icon_locked = excluded.icon_locked, "
-            "looked_up_at = excluded.looked_up_at",
-            (g.game_key, g.display_name, g.icon_url, g.store_url, int(g.icon_locked), g.looked_up_at),
+            "looked_up_at = excluded.looked_up_at, banner_url = excluded.banner_url",
+            (g.game_key, g.display_name, g.icon_url, g.store_url, int(g.icon_locked), g.looked_up_at, g.banner_url),
         )
         await self.conn.commit()
 

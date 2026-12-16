@@ -7,11 +7,12 @@ Current version: **0.2.0** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
-A **board channel** shows one card per game that is being played on the server:
+A **board channel** shows one big card per game that is being played on the server:
 
-- the game's icon (and a link to its Steam page if it has one), from Steam or Discord's own game list,
+- the game's name (linked to its store page if it has one) and how many people play it,
+- a wide picture of the game (Steam artwork, or Discord's cover art). Games without one show their icon instead,
 - everyone playing it, and since when,
-- who is **looking for players** (listed first with 🔎, card turns green), with their note, e.g. "ranked, need 2 more",
+- who is **looking for players** (🔎, card turns green), with their note, e.g. "ranked, need 2 more",
 - three buttons:
   - **🎮 I'm playing this too**: puts you on the card (for 3 hours by default),
   - **🔎 Looking for players**: asks for an optional note and marks you as looking for players. Press it again to

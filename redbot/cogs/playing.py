@@ -81,7 +81,14 @@ class Playing(commands.Cog):
     @tasks.loop(minutes=RESCAN_MINUTES)
     async def rescan(self) -> None:
         """Safety net: catch players whose status change we missed (e.g. during a reconnect)."""
+        # Refresh artwork of games on the board (looked up again once a day if something is missing).
+        for name in await self.bot.db.active_game_names():
+            try:
+                await self.bot.resolver.resolve(name)
+            except Exception:
+                log.exception("Lookup for %s failed", name)
         for guild in self.bot.guilds:
+            self.bot.board.mark_dirty(guild.id)
             try:
                 await self.scan_guild(guild)
             except Exception:

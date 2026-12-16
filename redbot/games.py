@@ -45,6 +45,7 @@ class GameInfo:
     name: str
     icon_url: str | None = None
     store_url: str | None = None
+    banner_url: str | None = None  # wide artwork for the big card image
 
 
 def pick_steam_match(query: str, items: list[dict]) -> dict | None:
@@ -77,8 +78,15 @@ async def lookup_steam(session: aiohttp.ClientSession, name: str) -> GameInfo | 
     return GameInfo(
         name=clean_name(match.get("name", name)),
         icon_url=STEAM_HEADER_URL.format(appid=appid),
+        banner_url=STEAM_HEADER_URL.format(appid=appid),
         store_url=STEAM_STORE_URL.format(appid=appid),
     )
+
+
+def discord_cover_url(app: dict) -> str | None:
+    if app.get("id") and app.get("cover_image"):
+        return f"https://cdn.discordapp.com/app-icons/{app['id']}/{app['cover_image']}.png?size=1024"
+    return None
 
 
 def discord_icon_url(app: dict) -> str | None:
@@ -100,7 +108,7 @@ async def lookup_discord_app(session: aiohttp.ClientSession, app_id: int | str) 
         return None
     if not app.get("name"):
         return None
-    return GameInfo(name=clean_name(app["name"]), icon_url=discord_icon_url(app))
+    return GameInfo(name=clean_name(app["name"]), icon_url=discord_icon_url(app), banner_url=discord_cover_url(app))
 
 
 class DiscordCatalog:
@@ -145,4 +153,4 @@ class DiscordCatalog:
         app = self._by_key.get(game_key(name))
         if not app:
             return None
-        return GameInfo(name=clean_name(app["name"]), icon_url=discord_icon_url(app))
+        return GameInfo(name=clean_name(app["name"]), icon_url=discord_icon_url(app), banner_url=discord_cover_url(app))

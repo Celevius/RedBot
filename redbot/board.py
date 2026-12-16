@@ -74,21 +74,25 @@ class GameResolver:
         async with lock:
             game = await self.db.get_game(key)
             now = time.time()
-            needs_lookup = game is None or (
-                not game.icon_locked and not game.icon_url and now - (game.looked_up_at or 0) > RETRY_LOOKUP_AFTER
-            )
+            stale = game is not None and now - (game.looked_up_at or 0) > RETRY_LOOKUP_AFTER
+            needs_lookup = game is None or (stale and (not game.banner_url or (not game.icon_url and not game.icon_locked)))
             if needs_lookup:
                 discord_info, steam_info = await self._lookup(name, application_id)
                 # Only adopt a canonical spelling that still means the same game.
                 canonical = next((i.name for i in (discord_info, steam_info) if i and game_key(i.name) == key), None)
+                locked = bool(game and game.icon_locked)
                 game = Game(
                     game_key=key,
                     display_name=canonical or (game.display_name if game else name),
-                    icon_url=(discord_info and discord_info.icon_url) or (steam_info and steam_info.icon_url)
+                    icon_url=(game.icon_url if locked else None)
+                             or (discord_info and discord_info.icon_url) or (steam_info and steam_info.icon_url)
                              or (game.icon_url if game else None),
                     store_url=(steam_info and steam_info.store_url) or (game.store_url if game else None),
-                    icon_locked=False,
+                    icon_locked=locked,
                     looked_up_at=now,
+                    # Steam's header art is the best wide picture; Discord's cover art is the fallback.
+                    banner_url=(steam_info and steam_info.banner_url) or (discord_info and discord_info.banner_url)
+                               or (game.banner_url if game else None),
                 )
             if not game.icon_url and fallback_icon:
                 game.icon_url = fallback_icon

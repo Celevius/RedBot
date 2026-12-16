@@ -5,12 +5,13 @@ and each release is tagged in git as `vX.Y.Z`.
 
 ## [0.2.0] - 2026-12-16
 
-New card design (option C from the design mockups).
+New card design: big cards (option B) with buttons (option C).
 
 ### Added
-- Board cards in Discord's newer layout: "NOW PLAYING · n" header, game name (linked to the store page if there is
-  one), game icon, players with 🔎 marking who is looking for players and their note, and a green accent when
-  someone is looking for players.
+- Big board cards in Discord's newer layout: "NOW PLAYING · n" header, game name (linked to the store page if there
+  is one), a wide picture of the game (Steam artwork or Discord's cover art; the icon if there is none), everyone
+  playing, who is looking for players with their note, and a green accent when someone is looking for players.
+- Wide game artwork is looked up for every game, including ones already known to the bot.
 - Buttons on every card: **I'm playing this too**, **Looking for players** (with an optional note, press again to
   stop) and **Leave**. They keep working after restarts. Changes from buttons show up immediately.
 - "Leave" on an automatically detected game hides it until the member plays something else.

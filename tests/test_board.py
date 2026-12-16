@@ -177,3 +177,31 @@ async def test_alias_groups_with_official_name(db, monkeypatch):
     typed = await resolver.resolve("lol")
     detected = await resolver.resolve("League of Legends")
     assert typed.game_key == detected.game_key and typed.display_name == "League of Legends"
+
+
+def test_big_card_uses_banner_and_lists_lfg():
+    game = Game("wowf", "World of Warcraft: Forever", "https://icon.png", None, False, None,
+                banner_url="https://banner.jpg")
+    players = [make(1, "wowf"), make(2, "wowf", lfg=True, note="Raid tonight")]
+    comps = render_card(game, players, {1: "garkan17", 2: "UseLess"}).to_components()[0]["components"]
+    assert [c["type"] for c in comps] == [10, 12, 10, 14, 1]  # header, gallery, players, separator, buttons
+    assert comps[1]["items"][0]["media"]["url"] == "https://banner.jpg"
+    text = comps[2]["content"]
+    assert text.splitlines()[0] == "**UseLess** · **garkan17**"
+    assert "🔎 **UseLess** is **looking for players**: „Raid tonight“" in text
+
+
+async def test_old_database_gets_banner_column(tmp_path):
+    import aiosqlite
+
+    path = str(tmp_path / "old.sqlite3")
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute("CREATE TABLE games (game_key TEXT PRIMARY KEY, display_name TEXT NOT NULL, icon_url TEXT,"
+                           " store_url TEXT, icon_locked INTEGER NOT NULL DEFAULT 0, looked_up_at REAL)")
+        await conn.execute("INSERT INTO games VALUES ('x', 'X', NULL, NULL, 0, 12345)")
+        await conn.commit()
+    db = Database(path)
+    await db.connect()
+    game = await db.get_game("x")
+    assert game.banner_url is None and game.looked_up_at == 0  # will be looked up again
+    await db.close()

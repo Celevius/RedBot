@@ -3,10 +3,14 @@
 One message per game:
 
     ┌──────────────────────────────────────────────┐
-    │ NOW PLAYING · 4                       [icon] │
+    │ NOW PLAYING · 4                              │
     │ World of Warcraft: Forever                   │
-    │ 🔎 UseLess · "raid tonight" · 5 min ago      │
-    │ garkan17 · since 2 min                       │
+    │ ┌──────────────────────────────────────────┐ │
+    │ │          wide game artwork               │ │
+    │ └──────────────────────────────────────────┘ │
+    │ UseLess · garkan17 · Seraneri                │
+    │ 🔎 UseLess is looking for players: „raid“    │
+    │ playing since 5 minutes ago                  │
     │ ──────────────────────────────────────────── │
     │ [🎮 I'm playing this too] [🔎 Looking for players] [Leave] │
     └──────────────────────────────────────────────┘
@@ -44,26 +48,30 @@ def _name(s: Session, names: dict[int, str]) -> str:
     return f"**{discord.utils.escape_markdown(name)}**" if name else f"<@{s.user_id}>"
 
 
-def player_line(s: Session, names: dict[int, str]) -> str:
-    parts = [("🔎 " if s.lfg else "") + _name(s, names)]
-    if s.note:
-        parts.append(f"„{discord.utils.escape_markdown(s.note)}“")
-    parts.append(f"since <t:{int(s.started_at)}:R>")
-    return " · ".join(parts)
+def lfg_lines(players: list[Session], names: dict[int, str]) -> list[str]:
+    lines = []
+    for p in sorted((p for p in players if p.lfg), key=lambda p: p.started_at):
+        line = f"🔎 {_name(p, names)} is **looking for players**"
+        if p.note:
+            line += f": „{discord.utils.escape_markdown(p.note)}“"
+        lines.append(line)
+    return lines
 
 
 def player_text(players: list[Session], names: dict[int, str]) -> str:
-    # Members who are looking for players go on top so they're easy to spot.
-    players = sorted(players, key=lambda p: (not p.lfg, p.started_at))
-    lines: list[str] = []
+    """Everyone on one line ("A · B · C"), then who is looking for players, then since when."""
+    ordered = sorted(players, key=lambda p: (not p.lfg, p.started_at))
+    shown: list[str] = []
     length = 0
-    for i, p in enumerate(players):
-        line = player_line(p, names)
-        if length + len(line) + 1 > MAX_PLAYER_TEXT:
-            lines.append(f"… and {len(players) - i} more")
+    for i, p in enumerate(ordered):
+        part = _name(p, names)
+        if length + len(part) + 3 > MAX_PLAYER_TEXT:
+            shown.append(f"… and {len(ordered) - i} more")
             break
-        lines.append(line)
-        length += len(line) + 1
+        shown.append(part)
+        length += len(part) + 3
+    lines = [" · ".join(shown), *lfg_lines(players, names)[:10]]
+    lines.append(f"-# playing since <t:{int(min(p.started_at for p in players))}:R>")
     return "\n".join(lines)
 
 
@@ -106,6 +114,7 @@ class LfgNoteModal(ui.Modal, title="Looking for players"):
 
 
 def render_card(game: Game | None, players: list[Session], names: dict[int, str] | None = None) -> ui.LayoutView:
+    """Big card: header, wide game artwork, players, buttons. Without wide artwork the icon goes top right."""
     names = names or {}
     title = game.display_name if game else players[0].game_name
     key = game.game_key if game else players[0].game_key
@@ -114,15 +123,17 @@ def render_card(game: Game | None, players: list[Session], names: dict[int, str]
     heading = f"-# NOW PLAYING · {len(players)}" + (f" · 🔎 {lfg_count} LOOKING FOR PLAYERS" if lfg_count else "")
     name = f"[{discord.utils.escape_markdown(title)}]({game.store_url})" if game and game.store_url \
         else discord.utils.escape_markdown(title)
-    texts = [ui.TextDisplay(f"{heading}\n### {name}"), ui.TextDisplay(player_text(players, names))]
-    top = ui.Section(*texts, accessory=ui.Thumbnail(game.icon_url)) if game and game.icon_url else None
+    header = ui.TextDisplay(f"{heading}\n## {name}")
 
     container = ui.Container(accent_colour=COLOR_LFG if lfg_count else COLOR_PLAYING)
-    if top:
-        container.add_item(top)
+    if game and game.banner_url:
+        container.add_item(header)
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.banner_url, description=title[:100])))
+    elif game and game.icon_url:
+        container.add_item(ui.Section(header, accessory=ui.Thumbnail(game.icon_url)))
     else:
-        for t in texts:
-            container.add_item(t)
+        container.add_item(header)
+    container.add_item(ui.TextDisplay(player_text(players, names)))
     container.add_item(ui.Separator())
     container.add_item(ui.ActionRow(BoardButton("join", key), BoardButton("lfg", key), BoardButton("leave", key)))
 
