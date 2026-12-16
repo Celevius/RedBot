@@ -87,6 +87,17 @@ def embed_hash(embed: discord.Embed) -> str:
     return hashlib.sha1(json.dumps(embed.to_dict(), sort_keys=True).encode()).hexdigest()
 
 
+async def get_text_channel(client: discord.Client, channel_id: int) -> discord.TextChannel | None:
+    """Channel from the cache, or from the API if it isn't cached. None if it's gone or the bot can't see it."""
+    channel = client.get_channel(channel_id)
+    if channel is None:
+        try:
+            channel = await client.fetch_channel(channel_id)
+        except (discord.NotFound, discord.Forbidden):
+            return None
+    return channel if isinstance(channel, discord.TextChannel) else None
+
+
 class GameResolver:
     """Turns a typed or detected game name into a Game with a canonical name and icon.
 
@@ -188,9 +199,9 @@ class BoardManager:
         channel_id = await self.db.get_board_channel(guild_id)
         if not channel_id:
             return
-        channel = self.client.get_channel(channel_id)
-        if not isinstance(channel, discord.TextChannel):
-            log.warning("Board channel %s for guild %s not found", channel_id, guild_id)
+        channel = await get_text_channel(self.client, channel_id)
+        if channel is None:
+            log.warning("Board channel %s for guild %s not found or not visible to the bot", channel_id, guild_id)
             return
 
         groups = group_sessions(await self.db.guild_sessions(guild_id))
@@ -227,8 +238,8 @@ class BoardManager:
         """Forget (and try to delete) old board messages, e.g. when the board channel changes."""
         async with self._sync_lock:
             existing = await self.db.board_messages(guild_id)
-            channel = self.client.get_channel(old_channel_id) if old_channel_id else None
-            if isinstance(channel, discord.TextChannel):
+            channel = await get_text_channel(self.client, old_channel_id) if old_channel_id else None
+            if channel is not None:
                 for message_id, _ in existing.values():
                     await self._delete(channel, message_id)
             await self.db.clear_board_messages(guild_id)
