@@ -8,6 +8,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- `/redbot sessions channel`, the session calendar, `/sessions`, `/stats` and the weekly stats post crashed since
+  0.6.1 with "'BoardManager' object has no attribute '_display_names'": they used a helper of the board that the
+  board's redesign removed. They now look up member names themselves.
+- New tests run the session and stats features on the real bot (instead of mocks) and fail when a feature uses
+  another part's internal helpers, so this kind of break is caught before a release.
+
 ## [0.6.3] - 2026-12-16
 
 ### Fixed

@@ -20,7 +20,6 @@ async def setup(tmp_path):
     bot.db = db
     bot.config.timezone = "Europe/Berlin"
     bot.config.session_reminder_minutes = 15
-    bot.board._display_names = AsyncMock(return_value={})
     bot.get_guild.return_value = None
     cog = Sessions(bot)
     cog.sync_calendar = AsyncMock()

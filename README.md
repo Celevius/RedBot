@@ -407,7 +407,9 @@ Code layout: `redbot/cogs/playing.py` (member commands and activity detection),
 `redbot/cogs/admin.py` (the `/redbot` server management commands), `redbot/board.py` (board rendering
 and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (SQLite),
 `redbot/cogs/sessions.py` + `redbot/planner.py` + `redbot/timeparse.py` (planned sessions and the calendar),
-`redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats).
+`redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/members.py` (member name lookup).
+`tests/test_integration.py` runs the features together on a real bot; features must only use each other's public
+functions.
 
 ### Releases
 
