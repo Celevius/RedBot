@@ -47,6 +47,34 @@ async def start_fake_a2s(port=0):
     return transport, transport.get_extra_info("sockname")[1]
 
 
+class ReplyFromOtherPort(asyncio.DatagramProtocol):
+    """Asked on one port, answers from another socket (like Valheim seen from Luna's Docker container)."""
+
+    def __init__(self, other):
+        self.other = other
+
+    def connection_made(self, transport):
+        self.transport = transport
+
+    def datagram_received(self, data, addr):
+        self.other.sendto(info_packet(), addr)
+
+
+async def test_steam_answer_from_another_port_is_accepted(caplog):
+    loop = asyncio.get_running_loop()
+    other, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, local_addr=("127.0.0.1", 0))
+    asked, _ = await loop.create_datagram_endpoint(lambda: ReplyFromOtherPort(other), local_addr=("127.0.0.1", 0))
+    port = asked.get_extra_info("sockname")[1]
+    try:
+        with caplog.at_level("INFO"):
+            status = await probe("steam", "127.0.0.1", port, timeout=1)
+    finally:
+        asked.close()
+        other.close()
+    assert status.online and status.players == 3
+    assert "was answered from 127.0.0.1:" in caplog.text
+
+
 def test_parse_info():
     info = parse_info(info_packet()[4:])
     assert info["name"] == "Redemption Valheim" and info["players"] == 3 and info["max_players"] == 10
