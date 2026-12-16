@@ -28,6 +28,10 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 ### Changed
 - New dependency `tzdata` (Windows has no time zone database of its own). The Docker images install it
   automatically; without Docker run `pip install -r requirements.txt` once after updating.
+
+## [0.3.1] - 2026-12-16
+
+### Changed
 - All server management commands now start with `/redbot`: `/redbot board channel`, `/redbot board refresh`,
   `/redbot board game-icon`, `/redbot board ignore`, `/redbot board unignore` and `/redbot board debug`
   (before: `/board ...`). Member commands (`/playing`, `/stop-playing`, `/auto-detect`, `/version`) stay as they
