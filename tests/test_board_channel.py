@@ -98,3 +98,15 @@ async def test_scan_handles_competing_activity_and_keeps_going(tmp_path, monkeyp
     custom = discord.CustomActivity(name="Playing WoW")
     assert playing_activity(SimpleNamespace(activities=(competing,)))[0] == "WoW Forever"
     assert playing_activity(SimpleNamespace(activities=(custom,))) is None
+
+
+async def test_version_command_shows_version():
+    from redbot import __version__
+
+    bot = MagicMock()
+    bot.started_at = 1_700_000_000
+    interaction = MagicMock()
+    interaction.response.send_message = AsyncMock()
+    await Playing.version.callback(Playing(bot), interaction)
+    text = interaction.response.send_message.await_args.args[0]
+    assert __version__ in text and "<t:1700000000:R>" in text
