@@ -8,6 +8,12 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **Plan a session** form: the day, time and max. players are now picked from dropdowns instead of typed, so a
+  wrong date can't happen. Times from 00:00 to 01:00 belong to the night after the chosen day.
+- A time that has already passed, or a `/session` time the bot can't read, no longer ends in a dead-end error: the
+  answer has a **Fix it** button that opens the form again with everything filled in.
+
 ## [0.7.0] - 2026-12-16
 
 ### Added

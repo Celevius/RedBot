@@ -7,7 +7,7 @@ import hashlib
 import io
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -20,7 +20,8 @@ from ..calendar_image import CalendarEntry, render_calendar_png
 from ..members import display_names
 from ..db import PlannedSession
 from ..planner import CALENDAR_FILE, render_calendar, render_session_card, view_hash
-from ..timeparse import TimeParseError, parse_when
+from ..plan_form import AFTER_MIDNIGHT, FixItView, FormValues, start_time
+from ..timeparse import TimeParseError, check_future, parse_when
 from .playing import NOT_IN_SERVER
 
 log = logging.getLogger(__name__)
@@ -86,8 +87,9 @@ class Sessions(commands.Cog):
         playing = self.bot.get_cog("Playing")
         return await playing.game_autocomplete(interaction, current) if playing else []
 
-    async def plan(self, interaction: discord.Interaction, game: str, when: str, note: str | None,
+    async def plan(self, interaction: discord.Interaction, game: str, when: str | datetime, note: str | None,
                    slots: int | None, hours: int | None) -> None:
+        """when: what was typed in /session, or the moment picked in the form."""
         if interaction.guild_id is None:
             await interaction.response.send_message("This only works inside a server.", ephemeral=True)
             return
@@ -99,9 +101,19 @@ class Sessions(commands.Cog):
                 ephemeral=True)
             return
         try:
-            start = parse_when(when, datetime.now(timezone.utc), self.tz)
+            if isinstance(when, datetime):
+                start = check_future(when, datetime.now(timezone.utc).astimezone(self.tz))
+            else:
+                start = parse_when(when, datetime.now(timezone.utc), self.tz)
         except TimeParseError as e:
-            await interaction.response.send_message(str(e), ephemeral=True)
+            # Not a dead end: "Fix it" opens the form again with everything filled in.
+            values = FormValues(game=game, note=note or "", slots=str(slots) if slots else "none")
+            if isinstance(when, datetime):
+                values.day, values.time = self._form_day_time(when)
+            text = ("That time has already passed. Pick a later time or another day." if isinstance(when, datetime)
+                    else str(e))
+            await interaction.response.send_message(f"{text}\nPress **Fix it** to change it.",
+                                                    view=FixItView(self, values), ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         resolved = await self.bot.resolver.resolve(game)
@@ -118,6 +130,20 @@ class Sessions(commands.Cog):
             f"You're signed up. It's in the calendar in <#{channel_id}>, and everyone who signs up gets a "
             f"reminder {self.bot.config.session_reminder_minutes} minutes before." + event_note,
             ephemeral=True)
+
+    async def plan_from_form(self, interaction: discord.Interaction, values: FormValues) -> None:
+        if not values.day:
+            await interaction.response.send_message("Please pick a day.", view=FixItView(self, values),
+                                                    ephemeral=True)
+            return
+        slots = None if values.slots == "none" else int(values.slots)
+        await self.plan(interaction, values.game, start_time(values.day, values.time, self.tz),
+                        values.note or None, slots, None)
+
+    def _form_day_time(self, when: datetime) -> tuple[str, str]:
+        clock = f"{when:%H:%M}"
+        day = when.date() - timedelta(days=1) if clock in AFTER_MIDNIGHT else when.date()
+        return day.isoformat(), clock
 
     @app_commands.command(name="sessions", description="Show the upcoming planned sessions (just for you)")
     async def sessions(self, interaction: discord.Interaction) -> None:

@@ -187,3 +187,68 @@ async def test_session_card_buttons():
     s.status = "cancelled"
     text = str(render_session_card(s, None, {}, {}, now, True).to_components())
     assert "CANCELLED" in text and "ps:going" not in text
+
+
+def test_plan_form_has_pickers_and_reopens_filled_in():
+    from datetime import date
+    from types import SimpleNamespace
+    from redbot.plan_form import FormValues, PlanModal
+    cog = SimpleNamespace(tz=TZ)
+    modal = PlanModal(cog, FormValues(game="WoW", day="2026-12-18", time="21:30", note="raid", slots="5"),
+                      today=date(2026, 12, 16))
+    data = modal.to_components()
+    assert len(data) == 5 and all(c["type"] == 18 for c in data)  # five labelled fields
+    text = str(data)
+    assert "Today (Wednesday, 16.12.)" in text and "Tomorrow (Thursday, 17.12.)" in text
+    picked = [o["value"] for c in data if c["component"]["type"] == 3 for o in c["component"]["options"]
+              if o.get("default")]
+    assert picked == ["2026-12-18", "21:30", "5"]
+    assert "'value': 'WoW'" in text and "'value': 'raid'" in text
+
+
+def test_start_time_after_midnight_is_the_same_night():
+    from redbot.plan_form import start_time
+    assert start_time("2026-12-18", "20:00", TZ).isoformat() == "2026-12-18T20:00:00+01:00"
+    assert start_time("2026-12-18", "00:30", TZ).isoformat() == "2026-12-19T00:30:00+01:00"
+
+
+async def test_form_with_a_past_time_offers_fix_it(setup):
+    from redbot.plan_form import FixItView, FormValues
+    from datetime import datetime, timedelta
+    bot, db, cog = setup
+    await db.set_setting(1, "sessions_channel_id", 55)
+    yesterday = (datetime.now(TZ) - timedelta(days=1)).date().isoformat()
+    i = interaction()
+    await cog.plan_from_form(i, FormValues(game="WoW", day=yesterday, time="10:00", note="raid", slots="5"))
+    kwargs = i.response.send_message.await_args.kwargs
+    assert "already passed" in i.response.send_message.await_args.args[0]
+    view = kwargs["view"]
+    assert isinstance(view, FixItView) and view.form_values.game == "WoW" and view.form_values.slots == "5"
+    fix = interaction()
+    fix.response.send_modal = AsyncMock()
+    await view.fix.callback(fix)
+    modal = fix.response.send_modal.await_args.args[0]
+    assert "WoW" in str(modal.to_components())
+    assert await db.upcoming_planned(1) == []
+
+
+async def test_form_creates_session(setup):
+    from redbot.plan_form import FormValues
+    from datetime import datetime, timedelta
+    bot, db, cog = setup
+    await db.set_setting(1, "sessions_channel_id", 55)
+    bot.resolver.resolve = AsyncMock(return_value=MagicMock(game_key="wow", display_name="World of Warcraft"))
+    cog._create_event = AsyncMock(return_value="")
+    day = (datetime.now(TZ) + timedelta(days=2)).date().isoformat()
+    await cog.plan_from_form(interaction(), FormValues(game="WoW", day=day, time="20:30", slots="none"))
+    (s,) = await db.upcoming_planned(1)
+    assert datetime.fromtimestamp(s.starts_at, TZ).strftime("%Y-%m-%d %H:%M") == f"{day} 20:30" and s.slots is None
+
+
+async def test_typed_time_error_offers_the_form(setup):
+    from redbot.plan_form import FixItView
+    bot, db, cog = setup
+    await db.set_setting(1, "sessions_channel_id", 55)
+    i = interaction()
+    await cog.plan(i, "WoW", "someday", "raid", 4, None)
+    assert isinstance(i.response.send_message.await_args.kwargs["view"], FixItView)

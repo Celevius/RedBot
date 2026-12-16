@@ -62,10 +62,14 @@ older ones out of sight):
 - a menu to **pick a session**: it opens that session's card just for you, with the game's artwork, everyone who
   is going or maybe coming, and the buttons **✅ Going**, **🤔 Maybe**, **Can't make it** (and **Cancel session** for
   the organizer and admins),
-- **➕ Plan a session** (a small form, same as `/session`) and **🗓️ My sessions**.
+- **➕ Plan a session** and **🗓️ My sessions**. The form asks for the game (typed) and has dropdowns for the
+  **day** (today and the next 24 days), the **time** (10:00 to 01:00; 00:00 to 01:00 count as the night after the
+  chosen day) and **max. players**, plus an optional note. Nothing can be mistyped. If the chosen time has already
+  passed, the bot says so with a **Fix it** button that opens the form again, filled in as before.
 
-Times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
-`tomorrow 19:30`, `morgen 19.30`, `24.12. 18:00`, `20:00` (today, or tomorrow if that's passed), `in 2h`.
+With `/session`, times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
+`tomorrow 19:30`, `morgen 19.30`, `24.12. 18:00`, `20:00` (today, or tomorrow if that's passed), `in 2h`. If the bot
+can't read the time, its answer has a **Fix it** button that opens the form with the dropdowns.
 
 Everyone who is going or maybe gets **pinged 15 minutes before** in the sessions channel; the ping is deleted again
 when the session is over. When a session is cancelled, everyone signed up gets a DM. If the bot has the
