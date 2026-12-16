@@ -8,6 +8,12 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- The board no longer posts a new message for every new game. It is a fixed set of 11 messages, the top 10 games as
+  big cards plus one "Also played" card for the rest, posted once (silently) and from then on only edited. No more
+  notifications or unread badges when someone starts a game. Cards are re-sorted in place on every refresh.
+  An existing board is converted on the first refresh: the 11 oldest board messages are reused, the rest deleted.
+
 ## [0.6.1] - 2026-12-16
 
 ### Changed

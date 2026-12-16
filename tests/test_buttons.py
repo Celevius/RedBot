@@ -123,7 +123,8 @@ async def test_old_embed_cards_are_replaced(tmp_path):
     await db.set_board_channel(1, 99)
     await db.set_board_message(1, "__empty__", 555, "0123abcd")  # old embed-format hash
     channel = MagicMock(spec=discord.TextChannel)
-    channel.send = AsyncMock(return_value=SimpleNamespace(id=777))
+    ids = iter(range(777, 900))
+    channel.send = AsyncMock(side_effect=lambda **kw: SimpleNamespace(id=next(ids), edit=AsyncMock()))
     partial = MagicMock()
     partial.edit = AsyncMock()
     partial.delete = AsyncMock()
@@ -135,7 +136,7 @@ async def test_old_embed_cards_are_replaced(tmp_path):
     partial.delete.assert_awaited_once()
     partial.edit.assert_not_awaited()
     assert "view" in channel.send.await_args.kwargs
-    assert (await db.board_messages(1))["__empty__"][0] == 777
+    assert sorted(m for m, _ in (await db.board_messages(1)).values())[0] == 777
     await db.close()
 
 

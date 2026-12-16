@@ -170,7 +170,7 @@ def render_more(games: list[tuple[str, int, float | None]]) -> ui.LayoutView:
     """One compact card for the games that don't fit on the board: (name, players, last played or None = now)."""
     lines = [f"**{discord.utils.escape_markdown(name)}** · {count} player{'s' if count != 1 else ''} · "
              + ("🟢 playing now" if last is None else f"<t:{int(last)}:R>") for name, count, last in games]
-    text = "### Also played recently\n" + "\n".join(lines)
+    text = "### Also played\n" + "\n".join(lines)
     if len(text) > MAX_PLAYER_TEXT:
         text = text[:MAX_PLAYER_TEXT].rsplit("\n", 1)[0] + "\n…"
     view = ui.LayoutView(timeout=None)
@@ -186,6 +186,13 @@ def render_empty(days: int = 0) -> ui.LayoutView:
                        "Games in your Discord status show up here automatically."),
         accent_colour=COLOR_PLAYING,
     ))
+    return view
+
+
+def render_spare() -> ui.LayoutView:
+    """A board message that isn't needed right now. It's kept, so a new game can use it without a new post."""
+    view = ui.LayoutView(timeout=None)
+    view.add_item(ui.TextDisplay("-# ·"))
     return view
 
 

@@ -11,7 +11,7 @@ from collections import OrderedDict
 import aiohttp
 import discord
 
-from .cards import card_hash, render_card, render_empty, render_more
+from .cards import card_hash, render_card, render_empty, render_more, render_spare
 from .db import Database, Game, RecentPlay, Session
 from .health import Health
 from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discord_app, lookup_steam
@@ -20,7 +20,8 @@ log = logging.getLogger(__name__)
 
 EMPTY_KEY = "__empty__"
 MORE_KEY = "__more__"
-MAX_CARDS = 20                            # more games than this are listed together on one compact card
+MAX_CARDS = 10                            # top 10 big cards; the rest go onto one "Also played" card
+BOARD_SLOTS = MAX_CARDS + 1
 FULL_REFRESH_EVERY = 3600
 # Player names are clickable mentions. A new card is posted without any mentions allowed, so nobody gets pinged,
 # and then edited with user mentions allowed: Discord doesn't notify on edits, but it does then send the mentioned
@@ -258,18 +259,23 @@ class BoardManager:
         if not wanted:
             wanted[EMPTY_KEY] = render_empty(days)
 
+        # The board is a fixed set of BOARD_SLOTS messages (top 10 cards + "Also played"), oldest message at the
+        # top. Each refresh edits them in place; unused ones show a tiny "·". New messages are only posted (silently)
+        # when the board is first set up or someone deleted one, so a game starting never notifies anyone.
+        cards = list(wanted.values())
+        cards += [render_spare()] * (BOARD_SLOTS - len(cards))
         existing = await self.db.board_messages(guild_id)
+        slots = sorted((message_id, digest, key) for key, (message_id, digest) in existing.items())
+        for message_id, _, key in slots[BOARD_SLOTS:]:  # e.g. one card per game from before 0.7
+            await self._delete(channel, message_id)  # deleting doesn't notify anyone
+            await self.db.delete_board_message(guild_id, key)
+        slots = slots[:BOARD_SLOTS]
 
-        # Remove games nobody plays any more.
-        for key, (message_id, _) in existing.items():
-            if key not in wanted:
-                await self._delete(channel, message_id)
-                await self.db.delete_board_message(guild_id, key)
-
-        for key, view in wanted.items():
+        posted_any = False
+        for i, view in enumerate(cards):
             digest = card_hash(view)
-            if key in existing:
-                message_id, old_digest = existing[key]
+            if i < len(slots):
+                message_id, old_digest, key = slots[i]
                 if old_digest == digest:
                     continue
                 if old_digest and old_digest.startswith("v2:"):
@@ -283,13 +289,17 @@ class BoardManager:
                 else:
                     # Old embed-style card: Discord can't turn it into the new layout, so replace it.
                     await self._delete(channel, message_id)
-            msg = await channel.send(view=view, allowed_mentions=NO_PING)
-            await self.db.set_board_message(guild_id, key, msg.id, digest)
+                await self.db.delete_board_message(guild_id, key)
+                posted_any = True  # a slot went missing: positions shift, the next round re-sorts everything
+            msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=True)
+            await self.db.set_board_message(guild_id, f"slot:{msg.id}", msg.id, digest)
             if "<@" in json.dumps(view.to_components()):
                 try:
                     await msg.edit(view=view, allowed_mentions=RESOLVE_MENTIONS)
                 except discord.HTTPException:
                     log.warning("Could not add clickable names to board card %s", msg.id)
+        if posted_any:
+            self.mark_dirty(guild_id)
         return "ok"
 
     def _still_members(self, guild_id: int, recent: list[RecentPlay]) -> list[RecentPlay]:
