@@ -1,10 +1,14 @@
 import logging
 import os
+import sys
+import time
 from logging.handlers import RotatingFileHandler
-from pathlib import Path
 
 from .bot import RedBot
-from .config import Config, _load_dotenv
+from .config import Config, MissingTokenError, _load_dotenv
+
+
+CONFIG_ERROR_WAIT = 300  # seconds
 
 
 def setup_logging() -> None:
@@ -19,9 +23,16 @@ def setup_logging() -> None:
 
 
 def main() -> None:
-    _load_dotenv(Path(".env"))  # so LOG_FILE from .env applies before logging starts
+    _load_dotenv()  # so LOG_FILE from .env applies before logging starts
     setup_logging()
-    config = Config.from_env()
+    try:
+        config = Config.from_env()
+    except MissingTokenError as exc:
+        logging.getLogger("redbot").error("%s", exc.code)
+        # Docker/the Windows task restart the bot right away; wait so the log isn't flooded.
+        if not sys.stdin or not sys.stdin.isatty():
+            time.sleep(CONFIG_ERROR_WAIT)
+        raise SystemExit(2) from None
     RedBot(config).run(config.token, log_handler=None)
 
 

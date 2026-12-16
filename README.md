@@ -3,7 +3,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.1.0** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.1.1** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -133,6 +133,18 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
 | `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored. |
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |
+
+## Troubleshooting
+
+**"DISCORD_TOKEN is not set" in the log**
+1. Check the file is really called `.env` (not `.env.txt`): `Get-ChildItem -Force .env*`
+2. Check it contains the token: `Select-String DISCORD_TOKEN .env` should show `DISCORD_TOKEN=...` with the token after `=`.
+3. Docker reads `.env` only when the container is **created**. After changing `.env`, run the deploy script
+   again (Windows) or `docker compose up -d` (Linux). `docker restart` is not enough.
+
+**"The argument '.\scripts\windows\docker-deploy.ps1' ... does not exist"**
+You're in a folder without the script: either an older download or the wrong folder. Go to the folder that
+contains `Dockerfile.windows` and run `git pull`.
 
 ## Good to know
 

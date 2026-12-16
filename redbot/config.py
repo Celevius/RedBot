@@ -7,22 +7,71 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-def _load_dotenv(path: Path) -> None:
-    """Minimal .env loader so we don't need an extra dependency."""
-    if not path.is_file():
-        return
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
+def read_env_text(path: Path) -> str:
+    """Read a .env file whatever editor wrote it: UTF-8 with or without BOM, UTF-16 (PowerShell), ANSI."""
+    data = path.read_bytes()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
+def parse_env(text: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip().lstrip("\ufeff")
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        key = key.strip()
+        if key.startswith("export "):
+            key = key[len("export "):].strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
+def find_env_file(directory: Path = Path(".")) -> Path | None:
+    """The .env file, also when Windows Notepad saved it as ".env.txt"."""
+    for name in (".env", ".env.txt"):
+        candidate = directory / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _load_dotenv(path: Path | None = None) -> Path | None:
+    """Minimal .env loader so we don't need an extra dependency. Real environment variables win."""
+    path = path if path is not None and path.is_file() else find_env_file()
+    if path is None:
+        return None
+    for key, value in parse_env(read_env_text(path)).items():
+        if not os.environ.get(key):
+            os.environ[key] = value
+    return path
 
 
 def _bool(value: str | None, default: bool) -> bool:
     if value is None or value == "":
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+class MissingTokenError(SystemExit):
+    def __init__(self, env_file: Path | None):
+        where = f"Read settings from {env_file.resolve()}." if env_file else (
+            f"No .env file found in {Path.cwd()} and DISCORD_TOKEN is not set in the environment.")
+        super().__init__(
+            "DISCORD_TOKEN is not set, so the bot can't log in.\n"
+            f"  {where}\n"
+            "  Fix: put a line DISCORD_TOKEN=<your bot token> into .env (copy .env.example if there is none).\n"
+            "  Docker: the token is read when the container is CREATED. After editing .env, recreate the\n"
+            "  container (Windows: run scripts\\windows\\docker-deploy.ps1 again; Linux: docker compose up -d)."
+        )
 
 
 @dataclass(frozen=True)
@@ -40,10 +89,10 @@ class Config:
 
     @classmethod
     def from_env(cls) -> "Config":
-        _load_dotenv(Path(".env"))
-        token = os.environ.get("DISCORD_TOKEN", "")
-        if not token:
-            raise SystemExit("DISCORD_TOKEN is not set. Copy .env.example to .env and fill it in.")
+        env_file = _load_dotenv()
+        token = os.environ.get("DISCORD_TOKEN", "").strip()
+        if not token or token == "your-new-token":
+            raise MissingTokenError(env_file)
         guild = os.environ.get("DEV_GUILD_ID", "").strip()
         return cls(
             token=token,
