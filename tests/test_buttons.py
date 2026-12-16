@@ -163,3 +163,35 @@ async def test_ignored_games_are_not_detected(setup):
     assert "detected automatically again" in i.response.send_message.await_args.args[0]
     await cog.update_from_presence(m)
     assert (await one(db)).game_name == "CurseForge"
+
+
+def week_ago():
+    return time.time() - 7 * 86400
+
+
+async def test_leave_removes_only_that_game(setup):
+    bot, db, cog = setup
+    t = time.time()
+    await db.save_game(Game("gta", "GTA", None, None, False, t))
+    await db.upsert_session(Session(1, 10, "gta", "GTA", None, False, "auto", t - 600, None))
+    await cog.handle_board_button(interaction(), "join", "worldofwarcraftclassic")
+    assert len(await db.user_sessions(1, 10)) == 2
+
+    await cog.handle_board_button(interaction(), "leave", "worldofwarcraftclassic")
+    assert [s.game_key for s in await db.user_sessions(1, 10)] == ["gta"]
+
+    # Leaving a game you only played earlier hides it from "Last played".
+    await db.delete_session(1, 10)
+    assert [r.game_key for r in await db.recent_plays(1, week_ago())] == ["gta"]
+    await cog.handle_board_button(interaction(), "leave", "gta")
+    assert await db.recent_plays(1, week_ago()) == []
+
+
+async def test_manual_entry_and_detected_game_side_by_side(setup):
+    bot, db, cog = setup
+    gta = discord.Activity(type=discord.ActivityType.playing, name="GTA")
+    member = SimpleNamespace(id=10, display_name="Dom", bot=False, guild=SimpleNamespace(id=1), activities=(gta,))
+    await cog.handle_board_button(interaction(), "join", "worldofwarcraftclassic")
+    await cog.update_from_presence(member)
+    assert {(s.game_key, s.source) for s in await db.user_sessions(1, 10)} == {
+        ("worldofwarcraftclassic", "manual"), ("gta", "auto")}

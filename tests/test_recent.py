@@ -11,7 +11,6 @@ import pytest
 from redbot.board import MAX_CARDS, MORE_KEY, BoardManager, board_games
 from redbot.cards import render_card
 from redbot.db import Database, Game, RecentPlay, Session
-from tests.test_buttons import interaction, setup  # noqa: F401  (fixture)
 
 
 @pytest.fixture
@@ -125,31 +124,3 @@ async def test_board_folds_extra_games_into_one_card(db):
     assert len(messages) == MAX_CARDS + 1 and MORE_KEY in messages
     more = str(channel.send.await_args_list[-1].kwargs["view"].to_components())
     assert "Also played recently" in more and more.count("1 player") == 3
-
-
-async def test_leave_removes_only_that_game(setup):  # noqa: F811
-    bot, db, cog = setup
-    t = time.time()
-    await db.save_game(Game("gta", "GTA", None, None, False, t))
-    await db.upsert_session(Session(1, 10, "gta", "GTA", None, False, "auto", t - 600, None))
-    await cog.handle_board_button(interaction(), "join", "worldofwarcraftclassic")
-    assert len(await db.user_sessions(1, 10)) == 2
-
-    await cog.handle_board_button(interaction(), "leave", "worldofwarcraftclassic")
-    assert [s.game_key for s in await db.user_sessions(1, 10)] == ["gta"]
-
-    # Leaving a game you only played earlier hides it from "Last played".
-    await db.delete_session(1, 10)
-    assert [r.game_key for r in await db.recent_plays(1, week_ago())] == ["gta"]
-    await cog.handle_board_button(interaction(), "leave", "gta")
-    assert await db.recent_plays(1, week_ago()) == []
-
-
-async def test_manual_entry_and_detected_game_side_by_side(setup):  # noqa: F811
-    bot, db, cog = setup
-    gta = discord.Activity(type=discord.ActivityType.playing, name="GTA")
-    member = SimpleNamespace(id=10, display_name="Dom", bot=False, guild=SimpleNamespace(id=1), activities=(gta,))
-    await cog.handle_board_button(interaction(), "join", "worldofwarcraftclassic")
-    await cog.update_from_presence(member)
-    assert {(s.game_key, s.source) for s in await db.user_sessions(1, 10)} == {
-        ("worldofwarcraftclassic", "manual"), ("gta", "auto")}
