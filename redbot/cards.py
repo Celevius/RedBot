@@ -128,6 +128,53 @@ class LfgNoteModal(ui.Modal, title="Looking for players"):
         await self.cog.set_lfg(interaction, self.game_key, self.note.value.strip() or None)
 
 
+DAY_CHOICES = (1, 2, 3, 5, 7, 14)
+
+
+class AddGameButton(ui.DynamicItem[ui.Button], template=r"board:add"):
+    """"Add a game" on the last board message: opens a form, so nobody needs /playing."""
+
+    def __init__(self) -> None:
+        super().__init__(ui.Button(label="Add a game", emoji="➕", style=discord.ButtonStyle.primary,
+                                   custom_id="board:add"))
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: ui.Button, match: re.Match[str], /):
+        return cls()
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        cog = interaction.client.get_cog("Playing")
+        await interaction.response.send_modal(AddGameModal(cog, cog.bot.config.default_days))
+
+
+class AddGameModal(ui.Modal, title="What are you playing?"):
+    """Same as /playing. Only the game name is typed; everything else is picked, so nothing can be invalid."""
+
+    def __init__(self, cog: Any, default_days: int) -> None:
+        super().__init__()
+        self.cog = cog
+        self.game = ui.TextInput(max_length=100, placeholder="e.g. World of Warcraft, GTA V, Valheim")
+        self.lfg = ui.Checkbox()
+        self.note = ui.TextInput(required=False, max_length=150, placeholder="e.g. raid tonight, need a healer")
+        days = sorted(set(DAY_CHOICES) | {default_days})
+        self.days = ui.Select(options=[
+            discord.SelectOption(label=f"{d} day{'s' if d != 1 else ''}", value=str(d), default=d == default_days)
+            for d in days])
+        self.add_item(ui.Label(text="Game", component=self.game))
+        self.add_item(ui.Label(text="Looking for players?", description="Others see that you'd like company",
+                               component=self.lfg))
+        self.add_item(ui.Label(text="Note (optional)", component=self.note))
+        self.add_item(ui.Label(text="Show it on the board for", component=self.days))
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        game = self.game.value.strip()
+        if not game:  # only spaces; Discord already requires the field
+            await interaction.response.send_message("Please type the name of the game.", ephemeral=True)
+            return
+        days = int(self.days.values[0]) if self.days.values else None
+        await self.cog.add_manual(interaction, game, bool(self.lfg.value), self.note.value.strip() or None, days)
+
+
 def render_card(game: Game | None, players: list[Session], recent: list[RecentPlay] | None = None) -> ui.LayoutView:
     """Big card: header, wide game artwork, players, buttons. Without wide artwork the icon goes top right."""
     recent = recent or []
@@ -166,15 +213,18 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
     return view
 
 
-def render_more(games: list[tuple[str, int, float | None]]) -> ui.LayoutView:
-    """One compact card for the games that don't fit on the board: (name, players, last played or None = now)."""
-    lines = [f"**{discord.utils.escape_markdown(name)}** · {count} player{'s' if count != 1 else ''} · "
-             + ("🟢 playing now" if last is None else f"<t:{int(last)}:R>") for name, count, last in games]
-    text = "### Also played\n" + "\n".join(lines)
-    if len(text) > MAX_PLAYER_TEXT:
-        text = text[:MAX_PLAYER_TEXT].rsplit("\n", 1)[0] + "\n…"
+def render_footer(more: list[tuple[str, int, float | None]] | None = None) -> ui.LayoutView:
+    """The last board message: games that don't fit (name, players, last played or None = now) and "Add a game"."""
+    if more:
+        lines = [f"**{discord.utils.escape_markdown(name)}** · {count} player{'s' if count != 1 else ''} · "
+                 + ("🟢 playing now" if last is None else f"<t:{int(last)}:R>") for name, count, last in more]
+        text = "### Also played\n" + "\n".join(lines)
+        if len(text) > MAX_PLAYER_TEXT:
+            text = text[:MAX_PLAYER_TEXT].rsplit("\n", 1)[0] + "\n…"
+    else:
+        text = "### Playing something?\nAdd it to the board, so others can join you."
     view = ui.LayoutView(timeout=None)
-    view.add_item(ui.Container(ui.TextDisplay(text), accent_colour=COLOR_RECENT))
+    view.add_item(ui.Container(ui.TextDisplay(text), ui.ActionRow(AddGameButton()), accent_colour=COLOR_RECENT))
     return view
 
 
@@ -182,7 +232,7 @@ def render_empty(days: int = 0) -> ui.LayoutView:
     title = f"Nobody has played anything in the last {days} days" if days else "Nobody is playing right now"
     view = ui.LayoutView(timeout=None)
     view.add_item(ui.Container(
-        ui.TextDisplay(f"### {title}\nUse `/playing` to tell everyone what you're playing. "
+        ui.TextDisplay(f"### {title}\nPress **Add a game** below (or use `/playing`) to tell everyone what you're playing. "
                        "Games in your Discord status show up here automatically."),
         accent_colour=COLOR_PLAYING,
     ))
