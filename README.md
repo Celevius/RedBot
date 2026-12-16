@@ -248,13 +248,19 @@ and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (S
 
 ### Releases
 
-Releases are automatic. To ship a new version:
+Releases are automatic, and **pull requests never change the version number**. That way, pull requests that are
+worked on at the same time can't claim the same version.
 
-1. Bump the version in `pyproject.toml` and `redbot/__init__.py` (e.g. `0.2.0`).
-2. Add a `## [0.2.0] - YYYY-MM-DD` section to [CHANGELOG.md](CHANGELOG.md).
-3. Merge to `main`.
+1. In your pull request, describe the change in [CHANGELOG.md](CHANGELOG.md) under `## [Unreleased]`, in a
+   `### Added`, `### Changed`, `### Fixed` or `### Removed` section.
+2. Merge it to `main`.
 
-The **Release** workflow then creates the tag `v0.2.0` and a GitHub release with that changelog section as
-release notes. If the version already has a tag, nothing happens, so merges without a version bump are fine.
-The **Tests** workflow runs `pytest` on every PR and checks that the version and changelog agree
-(`python scripts/release_info.py check`).
+The **Release** workflow then picks the next version (minor if something was *Added* or *Removed*, otherwise
+patch), moves the notes under `## [x.y.z] - date`, updates `pyproject.toml`, `redbot/__init__.py` and the version
+at the top of this README, commits that to `main` as "Release vX.Y.Z", and creates the tag and a GitHub release
+with those notes. Merges with nothing under `[Unreleased]` (for example README fixes) release nothing.
+To force a bigger step (e.g. 1.0.0), run the Release workflow by hand in the Actions tab and choose the bump.
+
+The **Tests** workflow runs `pytest` on every PR and fails if a PR changes the version or the version files
+disagree (`python scripts/release_info.py check-pr origin/main`). Pull `main` before you start new work, since the
+release commit changes it after every merge.

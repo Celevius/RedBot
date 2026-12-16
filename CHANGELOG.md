@@ -3,11 +3,20 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
+New notes go under **[Unreleased]**. The version number is set automatically when a pull request is merged
+(see "Releases" in the README).
+
 ## [Unreleased]
 
 ### Added
 - App icon for the Discord application and bot avatar: a red bot head with a controller visor
   (`assets/icon/redbot-icon-bot.svg`, plus 1024 px and 512 px PNGs). Shown in the README.
+
+### Changed
+- Release process: pull requests no longer set the version. They add their notes under `## [Unreleased]`, and
+  the Release workflow picks the next version when they're merged (minor if something was added or removed,
+  otherwise patch), commits it, tags it and publishes the release. Parallel pull requests can no longer claim
+  the same version number. The Tests workflow rejects pull requests that change the version.
 
 ### Fixed
 - `pip install -e .` no longer fails when the repo has non-code folders next to `redbot/` (package discovery is now limited to `redbot`).
