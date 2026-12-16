@@ -81,19 +81,13 @@ class RedBot(commands.Bot):
                  ", ".join(sorted(self._command_names())))
 
     def _command_names(self) -> list[str]:
-        names = []
-
-        def walk(cmd, prefix: str) -> None:
+        def walk(cmd) -> list[str]:
             subs = getattr(cmd, "commands", None)
-            if subs:
-                for sub in subs:
-                    walk(sub, f"{prefix}{cmd.name} ")
-            else:
-                names.append(f"/{prefix}{cmd.name}")
+            if not subs:
+                return [f"/{cmd.qualified_name}"]
+            return [name for sub in subs for name in walk(sub)]
 
-        for cmd in self.tree.get_commands():
-            walk(cmd, "")
-        return names
+        return [name for cmd in self.tree.get_commands() for name in walk(cmd)]
 
     async def on_guild_join(self, guild: discord.Guild) -> None:
         if not self.config.dev_guild_id:
@@ -138,7 +132,7 @@ class RedBot(commands.Bot):
         for guild in self.guilds:
             if not await self.db.get_board_channel(guild.id):
                 log.warning("No board channel set in %s: nothing is detected or shown there. "
-                            "Run /board channel in Discord.", guild.name)
+                            "Run /redbot board channel in Discord.", guild.name)
             try:
                 await cog.scan_guild(guild)
             except Exception:

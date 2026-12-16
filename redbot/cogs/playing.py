@@ -27,8 +27,8 @@ NOT_IN_SERVER = (
 BOARD_STATUS = {
     "ok": "Board refreshed.",
     "no_channel": "There is no board channel set up (any more), so there is nothing to refresh. "
-                  "Pick one with `/board channel`. Old board messages from before can simply be deleted.",
-    "channel_missing": "I can't find or see the board channel any more. Pick it again with `/board channel`.",
+                  "Pick one with `/redbot board channel`. Old board messages from before can simply be deleted.",
+    "channel_missing": "I can't find or see the board channel any more. Pick it again with `/redbot board channel`.",
 }
 
 
@@ -109,7 +109,7 @@ class Playing(commands.Cog):
         channel_id = await self.bot.db.get_board_channel(guild_id)
         if channel_id:
             return f" It will show up in <#{channel_id}> shortly."
-        return " (No board channel is set up yet, an admin can do that with `/board channel`.)"
+        return " (No board channel is set up yet, an admin can do that with `/redbot board channel`.)"
 
     # ------------------------------------------------------------------ /playing
     @app_commands.command(name="playing", description="Show the server what you're playing right now")
@@ -198,16 +198,9 @@ class Playing(commands.Cog):
         await interaction.response.send_message(text, ephemeral=True)
 
     # ------------------------------------------------------------------ admin
-    board = app_commands.Group(
-        name="board", description="Set up the now-playing board",
-        default_permissions=discord.Permissions(manage_guild=True), guild_only=True,
-    )
+    # The /redbot board commands live in cogs/admin.py and call these methods.
 
-    @board.command(name="channel", description="Pick the channel that shows what everyone is playing")
-    @app_commands.describe(channel="A text channel, ideally one where only the bot can post")
-    async def board_channel(
-        self, interaction: discord.Interaction, channel: app_commands.Transform[Any, TextChannelOption]
-    ) -> None:
+    async def board_channel(self, interaction: discord.Interaction, channel: Any) -> None:
         await interaction.response.defer(ephemeral=True)
         guild = self.bot.get_guild(interaction.guild_id)
         if guild is None:
@@ -239,7 +232,6 @@ class Playing(commands.Cog):
             ephemeral=True,
         )
 
-    @board.command(name="refresh", description="Rebuild the board right now")
     async def board_refresh(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer(ephemeral=True)
         result = await self.bot.board.sync(interaction.guild_id)
@@ -248,8 +240,6 @@ class Playing(commands.Cog):
             result = await self.bot.board.sync(interaction.guild_id)
         await interaction.followup.send(BOARD_STATUS[result], ephemeral=True)
 
-    @board.command(name="game-icon", description="Set the picture for a game (if the automatic one is wrong or missing)")
-    @app_commands.describe(game="Game name as it appears on the board", image_url="Direct link to a PNG/JPG")
     async def game_icon(self, interaction: discord.Interaction, game: str, image_url: str) -> None:
         if not image_url.startswith("https://"):
             await interaction.response.send_message("Please use an https:// image link.", ephemeral=True)
@@ -262,9 +252,6 @@ class Playing(commands.Cog):
         await self.bot.board.sync(interaction.guild.id)
         await interaction.followup.send(f"Icon for **{resolved.display_name}** updated.", ephemeral=True)
 
-    game_icon.autocomplete("game")(game_autocomplete)
-
-    @board.command(name="debug", description="Show what the bot sees of a member's activity")
     async def board_debug(self, interaction: discord.Interaction, member: discord.Member) -> None:
         await interaction.response.defer(ephemeral=True)
         guild = self.bot.get_guild(interaction.guild_id)
@@ -288,7 +275,7 @@ class Playing(commands.Cog):
                          + (f", app id `{app}`" if app else "") + f" → {counts}")
         board_channel = await self.bot.db.get_board_channel(interaction.guild_id)
         lines.insert(1, f"**Board channel:** <#{board_channel}>" if board_channel else
-                     "**Board channel:** ❌ not set, so nothing is detected or shown. Use `/board channel`.")
+                     "**Board channel:** ❌ not set, so nothing is detected or shown. Use `/redbot board channel`.")
         session = await self.bot.db.get_session(interaction.guild_id, member.id)
         lines.append(f"**On the board:** {session.game_name} ({session.source})" if session else
                      "**On the board:** no")
@@ -296,19 +283,16 @@ class Playing(commands.Cog):
             lines.append("⚠️ This member turned auto-detect off with `/auto-detect`.")
         await interaction.followup.send("\n".join(lines)[:1900], ephemeral=True)
 
-    @board.command(name="ignore", description="Never pick up this game automatically (e.g. launchers like CurseForge)")
-    @app_commands.describe(game="The game as it appears on the board")
-    async def board_ignore(self, interaction: discord.Interaction, game: app_commands.Range[str, 1, 100]) -> None:
+    async def board_ignore(self, interaction: discord.Interaction, game: str) -> None:
         await interaction.response.defer(ephemeral=True)
         resolved = await self.bot.resolver.resolve(game)
         await self.bot.db.set_ignored(interaction.guild_id, resolved.game_key, resolved.display_name, True)
         await self.bot.board.sync(interaction.guild_id)
         await interaction.followup.send(
             f"**{resolved.display_name}** won't be picked up automatically any more. Members can still add it "
-            f"with `/playing`. Undo with `/board unignore`.\n{await self._ignore_list(interaction.guild_id)}",
+            f"with `/playing`. Undo with `/redbot board unignore`.\n{await self._ignore_list(interaction.guild_id)}",
             ephemeral=True)
 
-    @board.command(name="unignore", description="Pick up an ignored game automatically again")
     async def board_unignore(self, interaction: discord.Interaction, game: str) -> None:
         resolved_key = game_key(game)
         removed = await self.bot.db.set_ignored(interaction.guild_id, resolved_key, game, False)
@@ -321,12 +305,7 @@ class Playing(commands.Cog):
         if removed and interaction.guild:
             await self.scan_guild(interaction.guild)
 
-    @board_ignore.autocomplete("game")
-    async def _ignore_autocomplete(self, interaction: discord.Interaction, current: str):
-        return await self.game_autocomplete(interaction, current)
-
-    @board_unignore.autocomplete("game")
-    async def _unignore_autocomplete(self, interaction: discord.Interaction, current: str):
+    async def ignored_autocomplete(self, interaction: discord.Interaction, current: str):
         names = [n for _, n in await self.bot.db.ignored_games(interaction.guild_id)]
         return [app_commands.Choice(name=n[:100], value=n[:100]) for n in names
                 if current.lower() in n.lower()][:25]

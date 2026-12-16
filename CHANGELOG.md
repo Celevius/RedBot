@@ -28,7 +28,10 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 ### Changed
 - New dependency `tzdata` (Windows has no time zone database of its own). The Docker images install it
   automatically; without Docker run `pip install -r requirements.txt` once after updating.
-- The startup log lists nested commands in full (e.g. `/redbot sessions channel`).
+- All server management commands now start with `/redbot`: `/redbot board channel`, `/redbot board refresh`,
+  `/redbot board game-icon`, `/redbot board ignore`, `/redbot board unignore` and `/redbot board debug`
+  (before: `/board ...`). Member commands (`/playing`, `/stop-playing`, `/auto-detect`, `/version`) stay as they
+  are. The old `/board` commands disappear automatically when the bot restarts. The board channel setting is kept.
 
 ## [0.3.0] - 2026-12-16
 
