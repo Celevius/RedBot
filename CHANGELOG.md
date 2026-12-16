@@ -3,7 +3,7 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
-## [0.1.2] - 2026-12-16
+## [0.1.3] - 2026-12-16
 
 ### Added
 - App icon for the Discord application and bot avatar, in three designs (bot, controller, signal) as SVG source
@@ -12,6 +12,22 @@ and each release is tagged in git as `vX.Y.Z`.
 
 ### Fixed
 - `pip install -e .` no longer fails when the repo has non-code folders next to `redbot/` (package discovery is now limited to `redbot`).
+
+## [0.1.2] - 2026-12-16
+
+### Fixed
+- `/board channel` failed with "Failed to convert … to TextChannel" when the bot didn't have the channel cached.
+  The bot now looks the channel up itself and explains what's wrong: the bot isn't really a member of the server
+  (added without the `bot` scope), it can't see the channel, or which permissions it is missing there.
+- The board also works when its channel isn't in the bot's cache.
+- Members who were already playing when the board channel was set (or while the bot was reconnecting) didn't
+  show up until their game changed. Setting the board channel now adds everyone who is currently playing, and
+  the bot re-checks everyone's activity every 10 minutes as a safety net.
+
+### Changed
+- Every command error now gets a short answer in Discord instead of "The application did not respond", and is
+  logged.
+- The startup log lists the servers the bot is in and prints an invite link if it's in none.
 
 ## [0.1.1] - 2026-12-16
 

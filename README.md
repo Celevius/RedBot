@@ -5,7 +5,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.1.2** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.1.3** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -145,6 +145,12 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 2. Check it contains the token: `Select-String DISCORD_TOKEN .env` should show `DISCORD_TOKEN=...` with the token after `=`.
 3. Docker reads `.env` only when the container is **created**. After changing `.env`, run the deploy script
    again (Windows) or `docker compose up -d` (Linux). `docker restart` is not enough.
+
+**`/board channel` says "Failed to convert … to TextChannel"** (0.1.1 and older), or the bot says it isn't a member
+1. In the bot's log, the line `Logged in as … in N server(s): …` must list your server. If not, the bot was added
+   without the `bot` scope: open the invite link (Setup, step 1.3) again and add it to the server.
+2. Make sure the bot's role can **View Channel**, **Send Messages**, **Embed Links** and **Read Message History**
+   in the board channel (channel settings → Permissions). Private channels need the role added explicitly.
 
 **"CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate"**
 Fixed in 0.1.1: the bot brings its own certificate bundle. Run `git pull` and the deploy script again
