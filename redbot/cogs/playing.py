@@ -170,6 +170,17 @@ class Playing(commands.Cog):
             ephemeral=True,
         )
 
+    @app_commands.command(name="version", description="Show which version of the bot is running")
+    async def version(self, interaction: discord.Interaction) -> None:
+        from .. import __version__
+
+        started = getattr(self.bot, "started_at", None)
+        text = (f"**RedBot {__version__}**, release notes: "
+                f"<https://github.com/Celevius/RedBot/releases/tag/v{__version__}>")
+        if started:
+            text += f"\nRunning since <t:{int(started)}:R>."
+        await interaction.response.send_message(text, ephemeral=True)
+
     # ------------------------------------------------------------------ admin
     board = app_commands.Group(
         name="board", description="Set up the now-playing board",

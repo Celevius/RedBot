@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import aiohttp
 import discord
 from discord.ext import commands
 
 from .board import BoardManager, GameResolver
+from . import __version__
 from .config import Config
 from .db import Database
 
@@ -33,6 +35,7 @@ class RedBot(commands.Bot):
         self.resolver: GameResolver | None = None
         self.board = BoardManager(self, self.db, config.refresh_seconds)
         self._scanned = False
+        self.started_at = time.time()
 
     async def setup_hook(self) -> None:
         await self.db.connect()
@@ -62,7 +65,15 @@ class RedBot(commands.Bot):
             await self.http.bulk_upsert_global_commands(self.application_id, [])
         except discord.HTTPException:
             log.exception("Could not remove global commands")
-        log.info("Commands registered in %d server(s)", len(guild_ids))
+        log.info("Commands registered in %d server(s): %s", len(guild_ids),
+                 ", ".join(sorted(self._command_names())))
+
+    def _command_names(self) -> list[str]:
+        names = []
+        for cmd in self.tree.get_commands():
+            subs = getattr(cmd, "commands", None)
+            names += [f"/{cmd.name} {s.name}" for s in subs] if subs else [f"/{cmd.name}"]
+        return names
 
     async def on_guild_join(self, guild: discord.Guild) -> None:
         if not self.config.dev_guild_id:
@@ -92,7 +103,8 @@ class RedBot(commands.Bot):
             pass
 
     async def on_ready(self) -> None:
-        log.info("Logged in as %s (%s) in %d server(s): %s", self.user, self.user.id, len(self.guilds),
+        log.info("RedBot %s logged in as %s (%s) in %d server(s): %s", __version__, self.user, self.user.id,
+                 len(self.guilds),
                  ", ".join(g.name for g in self.guilds) or "none")
         if not self.guilds:
             log.warning("The bot isn't in any server yet. Invite it with: "
