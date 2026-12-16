@@ -9,6 +9,7 @@ from discord.ext import commands
 
 from .board import BoardManager, GameResolver
 from .cards import BoardButton
+from .planner import CalendarButton, PickSession, SessionButton
 from . import __version__
 from .config import Config
 from .db import Database
@@ -44,15 +45,23 @@ class RedBot(commands.Bot):
         self.board = BoardManager(self, self.db, config.refresh_seconds, self.health)
         self._scanned = False
         self.started_at = time.time()
+        # When the bot was last seen running before this start (for play-time stats), if it was down for a while.
+        self.offline_since: float | None = None
 
     async def setup_hook(self) -> None:
         await self.db.connect()
+        heartbeat = await self.db.get_meta("heartbeat")
+        if heartbeat and time.time() - float(heartbeat) > 300:
+            self.offline_since = float(heartbeat)
         self.http_session = aiohttp.ClientSession(headers={"User-Agent": "RedBot (Discord community bot)"})
         self.resolver = GameResolver(self.db, self.http_session)
         self.tree.on_error = self.on_app_command_error
         await self.load_extension("redbot.cogs.playing")
+        await self.load_extension("redbot.cogs.sessions")
+        await self.load_extension("redbot.cogs.stats")
         await self.load_extension("redbot.cogs.admin")
-        self.add_dynamic_items(BoardButton)  # card buttons keep working after restarts
+        # Buttons and menus keep working after restarts.
+        self.add_dynamic_items(BoardButton, CalendarButton, PickSession, SessionButton)
         self.board.start()
         # Commands are registered per server once we know the servers (see on_ready / on_guild_join).
 
@@ -136,6 +145,7 @@ class RedBot(commands.Bot):
             except Exception:
                 log.exception("Initial scan of %s failed", guild.id)
             self.board.mark_dirty(guild.id)
+        self.offline_since = None  # only the first scan after a restart ends stale entries in the past
 
     async def close(self) -> None:
         await self.board.stop()

@@ -86,6 +86,10 @@ class Config:
     default_hours: int
     # Seconds between board refreshes (edits are batched to stay within rate limits).
     refresh_seconds: int
+    # Time zone for planned sessions and the weekly stats (what members type is read in this zone).
+    timezone: str = "Europe/Berlin"
+    # How many minutes before a planned session the reminder goes out.
+    session_reminder_minutes: int = 15
     # Health alerts (see redbot/health.py). Webhook of an admin channel; who to ping there, e.g. <@123> or <@&456>.
     alert_webhook_url: str | None = None
     alert_mention: str = ""
@@ -108,6 +112,8 @@ class Config:
             auto_detect=_bool(os.environ.get("AUTO_DETECT_GAMES"), True),
             default_hours=int(os.environ.get("DEFAULT_PLAYING_HOURS", "3")),
             refresh_seconds=int(os.environ.get("BOARD_REFRESH_SECONDS", "60")),
+            timezone=os.environ.get("TIMEZONE", "").strip() or "Europe/Berlin",
+            session_reminder_minutes=int(os.environ.get("SESSION_REMINDER_MINUTES", "") or "15"),
             alert_webhook_url=os.environ.get("ALERT_WEBHOOK_URL", "").strip() or None,
             alert_mention=os.environ.get("ALERT_MENTION", "").strip(),
             heartbeat_url=os.environ.get("HEARTBEAT_URL", "").strip() or None,

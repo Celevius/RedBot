@@ -8,6 +8,27 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Planned sessions**: `/session game when [note] [slots] [hours]` plans a session, e.g. "World of Warcraft,
+  Friday 20:00". Times are read in server time (Europe/Berlin), in English or German ("fr 20 uhr", "morgen 19.30",
+  "24.12. 18:00", "in 2h").
+- **Session calendar**: one message in a sessions channel of its own, edited in place, so new sessions never push
+  older ones away. It shows the next 14 days grouped by day, what's happening now, how many are going, and has a
+  menu to open a session's card (with **Going**, **Maybe**, **Can't make it** and, for the organizer and admins,
+  **Cancel session**), plus **Plan a session** and **My sessions** buttons. `/sessions` shows it anywhere.
+- Reminder ping 15 minutes before a session for everyone going or maybe (deleted after the session; by DM if the
+  channel can't be used). DM to everyone signed up when a session is cancelled. Optional max. players per session.
+- Planned sessions show up in the server's **Events** list too when the bot has the Create Events permission.
+- **Stats**: `/stats` shows the most-played games and most active members for the last 7 days, 30 days or all
+  time; `/stats member:` shows one member's games. Play time is recorded from now on, from the board's entries.
+- Optional **weekly stats post** every Monday at 10:00.
+- Admin commands for these live under `/redbot`: `/redbot sessions channel` and `/redbot stats weekly`.
+- Settings `TIMEZONE` (default `Europe/Berlin`) and `SESSION_REMINDER_MINUTES` (default 15).
+
+### Changed
+- New dependency `tzdata` (Windows has no time zone database of its own). The Docker images install it
+  automatically; without Docker run `pip install -r requirements.txt` once after updating.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added

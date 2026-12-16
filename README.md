@@ -34,6 +34,38 @@ Games get on the board in two ways:
 Button presses show up right away. Everything else is refreshed every 60 seconds (configurable). It is deliberately not live, to stay well within
 Discord's rate limits.
 
+### Planned sessions
+
+Members plan sessions ahead, e.g. `/session game:World of Warcraft when:Friday 20:00`. A **sessions channel**
+holds one **calendar message** that the bot keeps up to date (it is edited in place, so new sessions never push
+older ones out of sight):
+
+- the next 14 days grouped by day ("Friday, 18.12. · tomorrow"), with time, game, how many are going
+  (e.g. `4/5 going · full`), maybes, the organizer and their note. Sessions happening right now are under **🔴 Now**,
+- a menu to **pick a session**: it opens that session's card just for you, with the game's artwork, everyone who
+  is going or maybe coming, and the buttons **✅ Going**, **🤔 Maybe**, **Can't make it** (and **Cancel session** for
+  the organizer and admins),
+- **➕ Plan a session** (a small form, same as `/session`) and **🗓️ My sessions**.
+
+Times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
+`tomorrow 19:30`, `morgen 19.30`, `24.12. 18:00`, `20:00` (today, or tomorrow if that's passed), `in 2h`.
+
+Everyone who is going or maybe gets **pinged 15 minutes before** in the sessions channel; the ping is deleted again
+when the session is over. When a session is cancelled, everyone signed up gets a DM. If the bot has the
+**Create Events** permission, every session also shows up in the server's **Events** list (with the game's
+artwork); cancelling it there is done by cancelling the session.
+
+### Stats
+
+`/stats` shows the most-played games (hours and number of players) and the most active members of the last
+7 days, 30 days or all time. `/stats member:@someone` shows one member's games. Optionally the bot posts last
+week's stats every **Monday at 10:00** in a channel of your choice.
+
+Play time comes from the board: automatic detection and `/playing` entries. Good to know: a `/playing` entry
+counts for as long as it's on the board (3 hours by default) unless the member removes it; a single stretch counts
+at most 12 hours (a game left running overnight), and anything under a minute is ignored. Stats start counting
+with this version, older play time wasn't recorded.
+
 ## Commands
 
 | Command | Who | What it does |
@@ -42,6 +74,11 @@ Discord's rate limits.
 | `/stop-playing` | everyone | Remove yourself from the board. |
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
+| `/session game when [note] [slots] [hours]` | everyone | Plan a session. `slots` = max. players, `hours` = about how long (default 2). You're signed up automatically. |
+| `/sessions` | everyone | Show the session calendar just for you (handy outside the sessions channel). |
+| `/stats [period] [member]` | everyone | Most played games and most active members (last 7 days, 30 days or all time), or one member's games. |
+| `/redbot sessions channel channel` | Manage Server | Choose the channel for the session calendar. The old calendar message is removed. |
+| `/redbot stats weekly [channel]` | Manage Server | Post last week's stats every Monday at 10:00 in this channel. Without a channel: turn it off. |
 | `/redbot board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
 | `/redbot board refresh` | Manage Server | Rebuild the board right now. |
 | `/redbot board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. |
@@ -62,7 +99,9 @@ Rules: what a member types with `/playing` always wins over what is detected aut
 2. **Bot** tab: reset/copy the token. Enable **Presence Intent** and **Server Members Intent**
    (only needed for automatic detection; set `AUTO_DETECT_GAMES=false` otherwise).
 3. **OAuth2 → URL Generator**: scopes `bot` and `applications.commands`; bot permissions
-   *View Channels*, *Send Messages*, *Embed Links*, *Read Message History*. Open the URL and add the bot to the server.
+   *View Channels*, *Send Messages*, *Embed Links*, *Read Message History*, and optionally *Create Events* (so
+   planned sessions also show up in the server's Events list). Open the URL and add the bot to the server.
+   Already added? Just give the bot's role **Create Events** in Server Settings → Roles, no new invite needed.
 4. Optional, the icon: **General Information → App Icon** and **Bot → Icon** both take
    `assets/icon/redbot-icon-bot-1024.png` (see [App icon](#app-icon)).
 
@@ -150,6 +189,12 @@ Steam and the Discord CDN), and no database server.
 In Discord, create a channel such as `#now-playing`, ideally where only the bot can post, then run
 `/redbot board channel #now-playing`.
 
+### 4. Optional: sessions and weekly stats
+
+- Create a channel such as `#sessions` (again best if only the bot can post there) and run
+  `/redbot sessions channel #sessions`. The calendar appears there right away.
+- For a weekly summary run `/redbot stats weekly #general` (or any channel).
+
 ## Automatic updates and health alerts
 
 ### Alerts
@@ -226,6 +271,8 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
 | `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored. |
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |
+| `TIMEZONE` | `Europe/Berlin` | Time zone for planned sessions (what members type) and the weekly stats. |
+| `SESSION_REMINDER_MINUTES` | `15` | How many minutes before a planned session the reminder goes out. |
 | `ALERT_WEBHOOK_URL` | empty | Discord webhook for health alerts (bot, watchdog and auto-updater). |
 | `ALERT_MENTION` | empty | Who to ping in alerts, e.g. `<@user id>` or `<@&role id>`. |
 | `HEARTBEAT_URL` | empty | Called every minute while the bot is healthy (e.g. healthchecks.io), to notice when the whole server is down. |
@@ -327,7 +374,9 @@ pytest
 
 Code layout: `redbot/cogs/playing.py` (member commands and activity detection),
 `redbot/cogs/admin.py` (the `/redbot` server management commands), `redbot/board.py` (board rendering
-and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (SQLite).
+and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (SQLite),
+`redbot/cogs/sessions.py` + `redbot/planner.py` + `redbot/timeparse.py` (planned sessions and the calendar),
+`redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats).
 
 ### Releases
 

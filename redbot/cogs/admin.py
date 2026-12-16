@@ -70,6 +70,25 @@ class Admin(commands.Cog):
     async def _ignored_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self._playing().ignored_autocomplete(interaction, current)
 
+    # ------------------------------------------------------------------ /redbot sessions ...
+    sessions = app_commands.Group(name="sessions", description="Planned sessions and the session calendar",
+                                  parent=redbot)
+
+    @sessions.command(name="channel", description="Pick the channel for the session calendar")
+    @app_commands.describe(channel="A text channel, ideally one where only the bot can post")
+    async def sessions_channel(self, interaction: discord.Interaction,
+                               channel: app_commands.Transform[Any, TextChannelOption]) -> None:
+        await self.bot.get_cog("Sessions").configure_channel(interaction, channel)
+
+    # ------------------------------------------------------------------ /redbot stats ...
+    stats = app_commands.Group(name="stats", description="Play-time statistics", parent=redbot)
+
+    @stats.command(name="weekly", description="Post a stats summary every Monday (leave empty to turn it off)")
+    @app_commands.describe(channel="Where to post it. Leave empty to turn the weekly post off.")
+    async def stats_weekly(self, interaction: discord.Interaction,
+                           channel: app_commands.Transform[Any, TextChannelOption] | None = None) -> None:
+        await self.bot.get_cog("Stats").configure_weekly(interaction, channel)
+
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(Admin(bot))

@@ -1,0 +1,272 @@
+"""Planned sessions: the calendar message, the per-session card and their buttons.
+
+The sessions channel holds ONE calendar message that the bot edits in place, so new sessions never push older ones
+out of sight:
+
+    ┌────────────────────────────────────────────────────┐
+    │ UPCOMING SESSIONS · NEXT 14 DAYS                   │
+    │ 📅 Session calendar                                │
+    │ 🔴 Now                                             │
+    │ 19:00  Valheim · 3 going · by Luna                 │
+    │ Friday, 18.12. · tomorrow                          │
+    │ 20:00  World of Warcraft · 4/5 going · by UseLess  │
+    │        „Raid, need a healer“                       │
+    │ ────────────────────────────────────────────────── │
+    │ [ Pick a session to sign up or see who's coming ▾] │
+    │ [➕ Plan a session] [🗓️ My sessions]               │
+    └────────────────────────────────────────────────────┘
+
+Picking a session opens its card just for you (with Going / Maybe / Can't make it buttons).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import discord
+from discord import ui
+
+from .db import Game, PlannedSession
+
+COLOR_SESSION = 0xFF4B55
+COLOR_RUNNING = 0x3DDC84
+CALENDAR_DAYS = 14
+MAX_CALENDAR_TEXT = 3400
+WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def _esc(text: str) -> str:
+    return discord.utils.escape_markdown(text)
+
+
+def _who(user_id: int, names: dict[int, str]) -> str:
+    name = names.get(user_id)
+    return f"**{_esc(name)}**" if name else f"<@{user_id}>"
+
+
+def local(ts: float, tz: ZoneInfo) -> datetime:
+    return datetime.fromtimestamp(ts, tz)
+
+
+def day_label(day: datetime, today: datetime) -> str:
+    label = f"{WEEKDAY_NAMES[day.weekday()]}, {day:%d.%m.}"
+    delta = (day.date() - today.date()).days
+    if delta == 0:
+        label += " · today"
+    elif delta == 1:
+        label += " · tomorrow"
+    return label
+
+
+def going_text(s: PlannedSession, going: int) -> str:
+    return f"{going}/{s.slots} going" if s.slots else f"{going} going"
+
+
+def render_calendar(sessions: list[PlannedSession], counts: dict[int, tuple[int, int]], names: dict[int, str],
+                    now: float, tz: ZoneInfo) -> ui.LayoutView:
+    """counts: session id -> (going, maybe)."""
+    today = local(now, tz)
+    horizon = datetime.combine((today + timedelta(days=CALENDAR_DAYS)).date(), datetime.min.time(), tz).timestamp()
+    running = [s for s in sessions if s.starts_at <= now]
+    upcoming = [s for s in sessions if now < s.starts_at < horizon]
+    later = [s for s in sessions if s.starts_at >= horizon]
+
+    def line(s: PlannedSession) -> str:
+        going, maybe = counts.get(s.id, (0, 0))
+        text = f"`{local(s.starts_at, tz):%H:%M}` **{_esc(s.game_name)}** · {going_text(s, going)}"
+        if s.slots and going >= s.slots:
+            text += " · **full**"
+        if maybe:
+            text += f" · {maybe} maybe"
+        text += f" · by {_who(s.organizer_id, names)}"
+        if s.note:
+            text += f"\n-# ↳ „{_esc(s.note)}“"
+        return text
+
+    blocks: list[str] = []
+    if running:
+        blocks.append("### 🔴 Now\n" + "\n".join(line(s) for s in running))
+    current_day = None
+    for s in upcoming:
+        day = local(s.starts_at, tz)
+        if day.date() != current_day:
+            current_day = day.date()
+            blocks.append(f"### {day_label(day, today)}")
+        blocks[-1] += "\n" + line(s)
+    if later:
+        blocks.append(f"-# + {len(later)} more session{'s' if len(later) != 1 else ''} after that")
+
+    body = ""
+    for block in blocks:
+        if len(body) + len(block) > MAX_CALENDAR_TEXT:
+            body += "\n-# … and more, pick from the list below"
+            break
+        body += ("\n" if body else "") + block
+    if not body:
+        body = "Nothing planned yet. Press **➕ Plan a session** or use `/session` to plan one."
+
+    container = ui.Container(accent_colour=COLOR_RUNNING if running else COLOR_SESSION)
+    container.add_item(ui.TextDisplay(f"-# UPCOMING SESSIONS · NEXT {CALENDAR_DAYS} DAYS\n## 📅 Session calendar"))
+    container.add_item(ui.TextDisplay(body))
+    container.add_item(ui.TextDisplay(f"-# Times are {tz.key.replace('_', ' ')} time. "
+                                      "Pick a session below to sign up."))
+    container.add_item(ui.Separator())
+    pickable = sessions[:25]
+    if pickable:
+        container.add_item(ui.ActionRow(PickSession(_options(pickable, counts, tz))))
+    container.add_item(ui.ActionRow(CalendarButton("new"), CalendarButton("mine")))
+    view = ui.LayoutView(timeout=None)
+    view.add_item(container)
+    return view
+
+
+def _options(sessions: list[PlannedSession], counts: dict[int, tuple[int, int]], tz: ZoneInfo):
+    options = []
+    for s in sessions:
+        going, _ = counts.get(s.id, (0, 0))
+        when = local(s.starts_at, tz)
+        label = f"{WEEKDAY_NAMES[when.weekday()][:3]} {when:%d.%m. %H:%M} · {s.game_name}"
+        options.append(discord.SelectOption(label=label[:100], value=str(s.id),
+                                            description=(going_text(s, going) + (f" · {s.note}" if s.note else ""))[:100]))
+    return options
+
+
+def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str, list[int]],
+                        names: dict[int, str], now: float, can_cancel: bool) -> ui.LayoutView:
+    """A single session, shown just to the member who picked it, with sign-up buttons."""
+    going, maybe = signups.get("going", []), signups.get("maybe", [])
+    running = s.starts_at <= now < s.ends_at
+    if s.status == "cancelled":
+        state = "CANCELLED"
+    elif s.ends_at <= now:
+        state = "OVER"
+    elif running:
+        state = "HAPPENING NOW"
+    else:
+        state = "PLANNED SESSION"
+    title = f"[{_esc(s.game_name)}]({game.store_url})" if game and game.store_url else _esc(s.game_name)
+    header = ui.TextDisplay(f"-# {state}\n## {title}\n🗓️ <t:{int(s.starts_at)}:F> · <t:{int(s.starts_at)}:R>")
+
+    container = ui.Container(accent_colour=COLOR_RUNNING if running else COLOR_SESSION)
+    if game and game.banner_url:
+        container.add_item(header)
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.banner_url, description=s.game_name[:100])))
+    elif game and game.icon_url:
+        container.add_item(ui.Section(header, accessory=ui.Thumbnail(game.icon_url)))
+    else:
+        container.add_item(header)
+
+    lines = [f"Planned by {_who(s.organizer_id, names)}"]
+    if s.note:
+        lines.append(f"📝 „{_esc(s.note)}“")
+    hours = (s.ends_at - s.starts_at) / 3600
+    lines.append(f"⏱️ about {hours:g} hour{'s' if hours != 1 else ''}")
+    head = f"✅ **Going ({len(going)}{'/' + str(s.slots) if s.slots else ''})**"
+    lines.append(f"\n{head}\n" + (" · ".join(_who(u, names) for u in going) or "-# nobody yet"))
+    if maybe:
+        lines.append(f"🤔 **Maybe ({len(maybe)})**\n" + " · ".join(_who(u, names) for u in maybe))
+    container.add_item(ui.TextDisplay("\n".join(lines)))
+
+    if s.status == "planned" and s.ends_at > now:
+        container.add_item(ui.Separator())
+        buttons = [SessionButton("going", s.id), SessionButton("maybe", s.id), SessionButton("out", s.id)]
+        if can_cancel:
+            buttons.append(SessionButton("cancel", s.id))
+        container.add_item(ui.ActionRow(*buttons))
+    view = ui.LayoutView(timeout=None)
+    view.add_item(container)
+    return view
+
+
+def view_hash(view: ui.LayoutView) -> str:
+    payload = json.dumps(view.to_components(), sort_keys=True, default=str)
+    return hashlib.sha1(payload.encode()).hexdigest()
+
+
+def _cog(interaction: discord.Interaction):
+    return interaction.client.get_cog("Sessions")
+
+
+class PickSession(ui.DynamicItem[ui.Select], template=r"cal:pick"):
+    """The dropdown under the calendar. Persistent: works after restarts."""
+
+    def __init__(self, options: list[discord.SelectOption] | None = None) -> None:
+        super().__init__(ui.Select(custom_id="cal:pick", placeholder="Pick a session to sign up or see who's coming",
+                                   options=options or [discord.SelectOption(label="-", value="0")]))
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: ui.Select, match: re.Match[str], /):
+        return cls()
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        values = (interaction.data or {}).get("values") or ["0"]
+        await _cog(interaction).show_session(interaction, int(values[0]))
+
+
+class CalendarButton(ui.DynamicItem[ui.Button], template=r"cal:(?P<action>new|mine)"):
+    LABELS = {"new": ("Plan a session", "➕", discord.ButtonStyle.success),
+              "mine": ("My sessions", "🗓️", discord.ButtonStyle.secondary)}
+
+    def __init__(self, action: str) -> None:
+        label, emoji, style = self.LABELS[action]
+        super().__init__(ui.Button(label=label, emoji=emoji, style=style, custom_id=f"cal:{action}"))
+        self.action = action
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: ui.Button, match: re.Match[str], /):
+        return cls(match["action"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        cog = _cog(interaction)
+        if self.action == "new":
+            await interaction.response.send_modal(PlanModal(cog))
+        else:
+            await cog.show_my_sessions(interaction)
+
+
+class SessionButton(ui.DynamicItem[ui.Button], template=r"ps:(?P<action>going|maybe|out|cancel):(?P<id>\d+)"):
+    LABELS = {
+        "going": ("Going", "✅", discord.ButtonStyle.success),
+        "maybe": ("Maybe", "🤔", discord.ButtonStyle.secondary),
+        "out": ("Can't make it", None, discord.ButtonStyle.secondary),
+        "cancel": ("Cancel session", "🗑️", discord.ButtonStyle.danger),
+    }
+
+    def __init__(self, action: str, session_id: int) -> None:
+        label, emoji, style = self.LABELS[action]
+        super().__init__(ui.Button(label=label, emoji=emoji, style=style, custom_id=f"ps:{action}:{session_id}"))
+        self.action = action
+        self.session_id = session_id
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: ui.Button, match: re.Match[str], /):
+        return cls(match["action"], int(match["id"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await _cog(interaction).handle_session_button(interaction, self.action, self.session_id)
+
+
+class PlanModal(ui.Modal, title="Plan a session"):
+    game = ui.TextInput(label="Game", max_length=100, placeholder="e.g. World of Warcraft")
+    when = ui.TextInput(label="When?", max_length=60,
+                        placeholder="e.g. Friday 20:00, tomorrow 19:30, 24.12. 18:00")
+    note = ui.TextInput(label="Note (optional)", required=False, max_length=150,
+                        placeholder="e.g. raid, need a healer")
+    slots = ui.TextInput(label="Max. players (optional)", required=False, max_length=3, placeholder="e.g. 5")
+
+    def __init__(self, cog: Any) -> None:
+        super().__init__()
+        self.cog = cog
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        slots = self.slots.value.strip()
+        if slots and (not slots.isdigit() or not 1 <= int(slots) <= 100):
+            await interaction.response.send_message("Max. players must be a number from 1 to 100.", ephemeral=True)
+            return
+        await self.cog.plan(interaction, self.game.value, self.when.value, self.note.value.strip() or None,
+                            int(slots) if slots else None, None)
