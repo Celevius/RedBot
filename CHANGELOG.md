@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-16
+
 ### Changed
 - All server management commands now start with `/redbot`: `/redbot board channel`, `/redbot board refresh`,
   `/redbot board game-icon`, `/redbot board ignore`, `/redbot board unignore` and `/redbot board debug`
