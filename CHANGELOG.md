@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-16
+
 ### Added
 - **➕ Add a game** button on the board's last message: a form with the game, "Looking for players?", an optional
   note and how long to show it. No slash command needed any more (`/playing` still works). The last message also
