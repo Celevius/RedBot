@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-16
+
 ### Added
 - **Game servers** (Luna's idea): a servers channel (`/redbot servers channel`) lists the servers members host,
   one card each with **🟢 online / 🔴 offline**, the player count and the server name, edited in place.
