@@ -30,7 +30,8 @@ RUN C:\Python\python.exe -m pip install --no-cache-dir --disable-pip-version-che
 COPY redbot ./redbot
 
 ENV DATABASE_PATH=C:\data\redbot.sqlite3 `
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 `
+    REDBOT_DOCKER=1
 VOLUME C:\data
 # Healthy = logged in to Discord and the board loop keeps running (see redbot/health.py). The auto-updater rolls
 # back a release that never becomes healthy, and the watchdog alerts when the bot turns unhealthy.

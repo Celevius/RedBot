@@ -11,6 +11,7 @@ from collections import OrderedDict
 import aiohttp
 import discord
 
+from .server_cards import server_status_line
 from .cards import card_hash, render_card, render_empty, render_footer, render_spare
 from .db import Database, Game, RecentPlay, Session
 from .health import Health
@@ -252,7 +253,8 @@ class BoardManager:
         shown, more = games[:MAX_CARDS], games[MAX_CARDS:]
         wanted: "OrderedDict[str, discord.ui.LayoutView]" = OrderedDict()
         for g in shown:
-            wanted[g.key] = render_card(await self.db.get_game(g.key), g.live, g.recent)
+            wanted[g.key] = render_card(await self.db.get_game(g.key), g.live, g.recent,
+                                        server_line=server_status_line(self.client, guild_id, g.key))
         if not wanted:
             wanted[EMPTY_KEY] = render_empty(days)
         footer = render_footer([(g.name, len(g.live) + len(g.recent), None if g.live else g.last_activity)

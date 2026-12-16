@@ -117,6 +117,25 @@ CREATE TABLE IF NOT EXISTS meta (
     value TEXT
 );
 
+-- Game servers that members host (/redbot servers): status checks and login details.
+-- password is encrypted (vault.py); access_role_id = who may see the login (NULL: only the owner and admins).
+CREATE TABLE IF NOT EXISTS game_servers (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id       INTEGER NOT NULL,
+    owner_id       INTEGER NOT NULL,
+    game_key       TEXT    NOT NULL,
+    game_name      TEXT    NOT NULL,
+    check_address  TEXT    NOT NULL,
+    check_port     INTEGER NOT NULL,
+    check_kind     TEXT    NOT NULL DEFAULT 'auto',
+    join_address   TEXT,
+    password       BLOB,
+    access_role_id INTEGER,
+    message_id     INTEGER,
+    content_hash   TEXT,
+    created_at     REAL    NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -135,6 +154,9 @@ GUILD_SETTING_COLUMNS = {
     "stats_channel_id": "INTEGER",
     "stats_last_week": "TEXT",
     "board_retention_days": "INTEGER",
+    "servers_channel_id": "INTEGER",
+    "server_host_role_id": "INTEGER",
+    "servers_message_id": "INTEGER",
 }
 
 # How long a game stays on the board after a member last played it (per server: /redbot board retention).
@@ -193,6 +215,28 @@ class Session:
     source: str
     started_at: float
     expires_at: float | None
+
+
+@dataclass
+class GameServer:
+    id: int
+    guild_id: int
+    owner_id: int
+    game_key: str
+    game_name: str
+    check_address: str
+    check_port: int
+    check_kind: str
+    join_address: str | None
+    password: bytes | None  # encrypted, see vault.py
+    access_role_id: int | None
+    message_id: int | None
+    content_hash: str | None
+    created_at: float
+
+
+GAME_SERVER_FIELDS = {"owner_id", "game_key", "game_name", "check_address", "check_port", "check_kind",
+                      "join_address", "password", "access_role_id", "message_id", "content_hash"}
 
 
 @dataclass
@@ -696,6 +740,50 @@ class Database:
         ) as cur:
             return [_planned(r) for r in await cur.fetchall()]
 
+
+
+    # --- game servers (/redbot servers) ---------------------------------------------------------------
+    async def add_server(self, guild_id: int, owner_id: int, game_key: str, game_name: str, check_address: str,
+                         check_port: int, **fields) -> GameServer:
+        unknown = set(fields) - GAME_SERVER_FIELDS
+        if unknown:
+            raise ValueError(f"unknown fields {unknown}")
+        values = {"guild_id": guild_id, "owner_id": owner_id, "game_key": game_key, "game_name": game_name,
+                  "check_address": check_address, "check_port": check_port, "created_at": time.time(), **fields}
+        cols = ", ".join(values)
+        marks = ", ".join("?" for _ in values)
+        cur = await self.conn.execute(f"INSERT INTO game_servers ({cols}) VALUES ({marks})", tuple(values.values()))
+        await self.conn.commit()
+        return await self.get_server(cur.lastrowid)
+
+    async def get_server(self, server_id: int) -> GameServer | None:
+        async with self.conn.execute("SELECT * FROM game_servers WHERE id = ?", (server_id,)) as cur:
+            row = await cur.fetchone()
+        return _server(row) if row else None
+
+    async def guild_servers(self, guild_id: int) -> list[GameServer]:
+        async with self.conn.execute("SELECT * FROM game_servers WHERE guild_id = ? ORDER BY id", (guild_id,)) as cur:
+            return [_server(r) for r in await cur.fetchall()]
+
+    async def all_servers(self) -> list[GameServer]:
+        async with self.conn.execute("SELECT * FROM game_servers ORDER BY id") as cur:
+            return [_server(r) for r in await cur.fetchall()]
+
+    async def update_server(self, server_id: int, **fields) -> None:
+        unknown = set(fields) - GAME_SERVER_FIELDS
+        if unknown or not fields:
+            raise ValueError(f"unknown fields {unknown}")
+        assignments = ", ".join(f"{k} = ?" for k in fields)
+        await self.conn.execute(f"UPDATE game_servers SET {assignments} WHERE id = ?", (*fields.values(), server_id))
+        await self.conn.commit()
+
+    async def delete_server(self, server_id: int) -> None:
+        await self.conn.execute("DELETE FROM game_servers WHERE id = ?", (server_id,))
+        await self.conn.commit()
+
+
+def _server(row) -> GameServer:
+    return GameServer(**{k: row[k] for k in row.keys()})
 
 
 def _planned(row) -> PlannedSession:

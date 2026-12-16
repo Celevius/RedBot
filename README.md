@@ -91,6 +91,48 @@ these days" and can stay on the board for days, so they don't count as play time
 at most 12 hours (a game left running overnight), and anything under a minute is ignored. Stats start counting
 with this version, older play time wasn't recorded.
 
+### Game servers
+
+For games that members host themselves (Valheim, Minecraft, ARK, ...), a **servers channel** lists one card per
+server, edited in place like the board:
+
+- the game with its artwork, **🟢 online / 🔴 offline**, the **player count** (e.g. `3/10`) and the server's name,
+  who hosts it, and since when it is online or offline,
+- **🔑 Show login**: the join address and password, shown **only to the person who pressed it**, and only if they
+  have the role the host picked (the host and admins always can). Everyone else is told whom to ask. The login is
+  never in the card itself,
+- **✏️ Manage** (host and admins): change the details, **check now** (shows exactly what answered or why not) or
+  remove the server,
+- **➕ Add a server** on the top message: a form with the game, the join address, an optional password, **who may
+  see the login** (a role) and an optional status check address.
+
+The status also shows up elsewhere: on the **session card** ("🟢 Server online · 3/10 players right now"), in the
+**session calendar** for sessions in the next 24 hours (just online/offline, so the calendar isn't edited every
+time someone joins), and on the game's **board card**.
+
+How the status is checked: not with a ping. A ping only shows that the *machine* is up, and the bot runs on the
+same machine as the game servers, so it would always say "online". Instead the bot asks the game itself, every
+60 seconds:
+
+1. the **Steam server query** (A2S) on the port, then on port + 1. Every Steam dedicated server answers it, with
+   the server name and player count. Valheim answers on its game port + 1 (game `2456` → query `2457`), which the
+   bot finds by itself,
+2. otherwise a **TCP connection** to the port (Minecraft, Terraria, FiveM ...): online/offline only, no players.
+
+A server counts as offline after two failed checks in a row, so one lost packet doesn't make it flicker. Status
+address `host` (the default when the field is left empty) means "the machine the bot runs on", also from inside the
+Docker container. Valheim started with `-crossplay` does not answer the Steam query; for such a server the status
+stays "offline" (see Troubleshooting).
+
+Who can add servers: admins, plus members with the role set by `/redbot servers host-role`. Hosts can only change
+their own servers.
+
+Passwords are stored **encrypted** in the database and never written to the log. The key is `SERVER_SECRET_KEY`
+from `.env`, or, if that's empty, the file `redbot-secret.key` that the bot creates next to the database (in the
+data volume with Docker). Be aware what this protects: a copy or backup of the database alone is useless without
+the key, but anyone with access to the host machine can read both. Keep the key file when moving the database; if
+it's lost, hosts have to enter their passwords again (the bot tells them so).
+
 ## Commands
 
 | Command | Who | What it does |
@@ -110,6 +152,8 @@ with this version, older play time wasn't recorded.
 | `/redbot board ignore game` | Manage Server | Never pick up this game automatically (e.g. launchers like CurseForge). `/playing` still works for it. |
 | `/redbot board unignore game` | Manage Server | Detect an ignored game automatically again. |
 | `/redbot board retention days` | Manage Server | How many days a game stays on the board after someone last played it (default 7, max 30). `0` shows only what people play right now. |
+| `/redbot servers channel channel` | Manage Server | Choose the channel for the game server list. The old list messages are removed. |
+| `/redbot servers host-role [role]` | Manage Server | Members with this role can add their own game servers. Without a role: only admins. |
 | `/redbot board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
 All server management commands start with `/redbot`. Discord shows them only to people with the **Manage Server**
@@ -225,6 +269,14 @@ In Discord, create a channel such as `#now-playing`, ideally where only the bot 
   there for the calendar picture; without it the calendar is shown as text and the log says so once.
 - For a weekly summary run `/redbot stats weekly #general` (or any channel).
 
+### 5. Optional: game servers
+
+- Create a channel such as `#servers` (only the bot posts there) and run `/redbot servers channel #servers`.
+- Optional: `/redbot servers host-role @Server hosts` lets members with that role add their own servers.
+- Press **➕ Add a server** in the channel. For a Valheim server on the bot's machine, the join address
+  (e.g. `your.domain:2456`) is enough: the status is checked on `host`, port 2457 is found automatically.
+  The answer tells you right away whether the bot can reach it.
+
 ## Automatic updates and health alerts
 
 ### Alerts
@@ -307,8 +359,23 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `ALERT_MENTION` | empty | Who to ping in alerts, e.g. `<@user id>` or `<@&role id>`. |
 | `HEARTBEAT_URL` | empty | Called every minute while the bot is healthy (e.g. healthchecks.io), to notice when the whole server is down. |
 | `HEALTH_FILE` | next to the database | Where the heartbeat file for the health check is written. |
+| `SERVER_CHECK_SECONDS` | `60` | How often the game servers are checked (minimum 30). |
+| `SERVER_SECRET_KEY` | empty | Key for encrypting game server passwords (any text). Empty: `redbot-secret.key` next to the database is created and used. Changing it makes saved passwords unreadable. |
+| `GAME_SERVER_HOST` | automatic | What the status check address `host` means. Without Docker `127.0.0.1`; in Docker `host.docker.internal` or the container's default gateway (the host's virtual network card). Set it to the host's LAN IP if the automatic one doesn't work. |
 
 ## Troubleshooting
+
+**A game server shows 🔴 offline although it's running**
+1. Press **✏️ Manage → Check now** on its card: it shows which address was asked and what went wrong
+   (`no answer within 3 s`, `connection refused`, ...).
+2. Valheim: the status check needs the **query port** (game port + 1, e.g. 2457) reachable. If the server runs with
+   `-crossplay`, it doesn't answer Steam queries at all; remove `-crossplay` or accept that it shows offline.
+3. Windows container: `host` is the container's gateway, i.e. the host's virtual network card. The Windows
+   firewall must allow the game's query port (UDP) on **all** network profiles, also for the virtual Docker network
+   (`vEthernet (nat)`), not only "Private". Alternative: set `GAME_SERVER_HOST=<the server's LAN IP>` in `.env` and
+   run `docker-deploy.ps1` again.
+4. Test from the bot's side: `docker exec redbot C:\Python\python.exe -m redbot.gameserver auto host 2456`
+   (without Docker: `python -m redbot.gameserver auto 127.0.0.1 2456`).
 
 **"DISCORD_TOKEN is not set" in the log**
 1. Check the file is really called `.env` (not `.env.txt`): `Get-ChildItem -Force .env*`

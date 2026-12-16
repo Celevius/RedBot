@@ -96,6 +96,20 @@ class Admin(commands.Cog):
                            channel: app_commands.Transform[Any, TextChannelOption] | None = None) -> None:
         await self.bot.get_cog("Stats").configure_weekly(interaction, channel)
 
+    # ------------------------------------------------------------------ /redbot servers ...
+    servers = app_commands.Group(name="servers", description="Game servers that members host", parent=redbot)
+
+    @servers.command(name="channel", description="Pick the channel that lists the game servers")
+    @app_commands.describe(channel="A text channel, ideally one where only the bot can post")
+    async def servers_channel(self, interaction: discord.Interaction,
+                              channel: app_commands.Transform[Any, TextChannelOption]) -> None:
+        await self.bot.get_cog("Servers").configure_channel(interaction, channel)
+
+    @servers.command(name="host-role", description="Who may add their own game servers (leave empty: only admins)")
+    @app_commands.describe(role="Members with this role can add servers and manage their own")
+    async def servers_host_role(self, interaction: discord.Interaction, role: discord.Role | None = None) -> None:
+        await self.bot.get_cog("Servers").configure_host_role(interaction, role)
+
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(Admin(bot))

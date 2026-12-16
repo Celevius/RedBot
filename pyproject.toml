@@ -10,6 +10,7 @@ dependencies = [
     "certifi>=2024.2.2",
     "tzdata>=2024.1",  # time zones on Windows (no system tz database there)
     "Pillow>=10.4",    # draws the session calendar picture
+    "cryptography>=42",  # encrypts game server passwords
 ]
 
 [project.optional-dependencies]

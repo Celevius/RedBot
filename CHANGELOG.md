@@ -8,6 +8,22 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Game servers** (Luna's idea): a servers channel (`/redbot servers channel`) lists the servers members host,
+  one card each with **🟢 online / 🔴 offline**, the player count and the server name, edited in place.
+- The status is checked every 60 s with the **Steam server query** (Valheim's query port = game port + 1 is found
+  automatically) and a TCP port check as fallback, not with a ping (a ping would only show that the machine is
+  up). `host` as address means the bot's own machine, also from inside the Windows container. Offline only after
+  two failed checks in a row.
+- **🔑 Show login** on each card shows the join address and password privately, only to members with the role the
+  host picked (plus the host and admins). Passwords are stored encrypted (`SERVER_SECRET_KEY` or
+  `redbot-secret.key` next to the database) and never logged.
+- **➕ Add a server** form for admins and the role set with `/redbot servers host-role`; hosts manage their own
+  servers (**✏️ Manage**: change, check now, remove).
+- The server status also shows on **session cards**, in the **session calendar** (sessions in the next 24 hours)
+  and on the game's **board card**.
+- New settings `SERVER_CHECK_SECONDS`, `SERVER_SECRET_KEY`, `GAME_SERVER_HOST`. New dependency `cryptography`.
+
 ## [0.8.2] - 2026-12-16
 
 ### Changed
