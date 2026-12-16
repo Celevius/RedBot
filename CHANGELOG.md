@@ -8,6 +8,9 @@ and each release is tagged in git as `vX.Y.Z`.
 Fixes for the first setup on Windows Server.
 
 ### Fixed
+- Login failed on Windows Server with `CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate`,
+  because Windows Server (Core) often lacks root certificates that Python needs. The bot now also trusts the
+  CA bundle from `certifi` (new dependency). An `SSL_CERT_FILE` set by an admin still wins.
 - `.env` files are read correctly whatever editor saved them: UTF-8 with BOM, UTF-16 (PowerShell's default),
   ANSI, quoted values. A file that Notepad saved as `.env.txt` is found too.
 - The Windows deploy script checks `.env` before building, stops with a clear message if `DISCORD_TOKEN` is

@@ -142,6 +142,10 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 3. Docker reads `.env` only when the container is **created**. After changing `.env`, run the deploy script
    again (Windows) or `docker compose up -d` (Linux). `docker restart` is not enough.
 
+**"CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate"**
+Fixed in 0.1.1: the bot brings its own certificate bundle. Run `git pull` and the deploy script again
+(without Docker: `install-task.ps1` again, then restart the task).
+
 **"The argument '.\scripts\windows\docker-deploy.ps1' ... does not exist"**
 You're in a folder without the script: either an older download or the wrong folder. Go to the folder that
 contains `Dockerfile.windows` and run `git pull`.
