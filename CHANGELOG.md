@@ -5,6 +5,12 @@ and each release is tagged in git as `vX.Y.Z`.
 
 ## [0.1.3] - 2026-12-16
 
+### Fixed
+- After an update, commands could fail with "This command is outdated, please try again in a few minutes",
+  because they were registered globally and Discord takes a while to roll those out. Commands are now registered
+  directly in each server the bot is in (at startup and when it joins a server), which takes effect immediately.
+  The old global registration is removed so commands don't show up twice.
+
 ### Changed
 - No more "PyNaCl/davey is not installed, voice will NOT be supported" warnings at startup. The bot doesn't use
   voice, so they were only confusing.

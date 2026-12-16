@@ -127,7 +127,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `DISCORD_TOKEN` | – | Bot token (required). |
-| `DEV_GUILD_ID` | empty | Server ID for instant slash-command registration while testing. |
+| `DEV_GUILD_ID` | empty | Only register the commands in this one server (for a test bot). By default they're registered in every server the bot is in. |
 | `AUTO_DETECT_GAMES` | `true` | Read games from members' Discord status. |
 | `DEFAULT_PLAYING_HOURS` | `3` | How long a `/playing` entry lasts by default. |
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
@@ -147,6 +147,11 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
    without the `bot` scope: open the invite link (Setup, step 1.3) again and add it to the server.
 2. Make sure the bot's role can **View Channel**, **Send Messages**, **Embed Links** and **Read Message History**
    in the board channel (channel settings → Permissions). Private channels need the role added explicitly.
+
+**"This command is outdated, please try again in a few minutes"**
+Discord still has the old version of a command cached. Since 0.1.3 the bot updates its commands in every server
+at startup, so restart the bot after an update and reload Discord (Ctrl+R). On 0.1.2 and older it can take up to
+an hour.
 
 **Red `NativeCommandError` around `docker logs` in PowerShell**
 Not an error. Windows PowerShell shows everything a program writes to stderr in red, and Python logs to stderr.
