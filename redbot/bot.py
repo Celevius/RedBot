@@ -52,6 +52,7 @@ class RedBot(commands.Bot):
         await self.load_extension("redbot.cogs.playing")
         await self.load_extension("redbot.cogs.sessions")
         await self.load_extension("redbot.cogs.stats")
+        await self.load_extension("redbot.cogs.admin")
         # Buttons and menus keep working after restarts.
         self.add_dynamic_items(BoardButton, CalendarButton, PickSession, SessionButton)
         self.board.start()
@@ -81,9 +82,17 @@ class RedBot(commands.Bot):
 
     def _command_names(self) -> list[str]:
         names = []
-        for cmd in self.tree.get_commands():
+
+        def walk(cmd, prefix: str) -> None:
             subs = getattr(cmd, "commands", None)
-            names += [f"/{cmd.name} {s.name}" for s in subs] if subs else [f"/{cmd.name}"]
+            if subs:
+                for sub in subs:
+                    walk(sub, f"{prefix}{cmd.name} ")
+            else:
+                names.append(f"/{prefix}{cmd.name}")
+
+        for cmd in self.tree.get_commands():
+            walk(cmd, "")
         return names
 
     async def on_guild_join(self, guild: discord.Guild) -> None:

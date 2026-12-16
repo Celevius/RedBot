@@ -85,7 +85,7 @@ class Stats(commands.Cog):
         await self.bot.db.set_setting(gid, "stats_last_week", week_id(datetime.now(timezone.utc), self.tz))
         await interaction.followup.send(
             f"Every Monday at {WEEKLY_POST_HOUR}:00 I'll post last week's stats in {target.mention}. "
-            "Turn it off with `/setup weekly-stats` without a channel.", ephemeral=True)
+            "Turn it off with `/redbot stats weekly` without a channel.", ephemeral=True)
 
     async def post_weekly(self, guild_id: int, channel_id: int, now: datetime) -> bool:
         channel = await get_text_channel(self.bot, channel_id)

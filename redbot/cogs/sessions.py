@@ -1,4 +1,4 @@
-"""Planned sessions (/session), the session calendar, reminders and Discord events. Settings under /setup."""
+"""Planned sessions (/session), the session calendar, reminders and Discord events. Settings: /redbot sessions."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from ..board import get_text_channel
 from ..db import PlannedSession
 from ..planner import render_calendar, render_session_card, view_hash
 from ..timeparse import TimeParseError, parse_when
-from .playing import NOT_IN_SERVER, TextChannelOption
+from .playing import NOT_IN_SERVER
 
 log = logging.getLogger(__name__)
 
@@ -87,7 +87,7 @@ class Sessions(commands.Cog):
         channel_id = await self.bot.db.get_setting(gid, "sessions_channel_id")
         if not channel_id:
             await interaction.response.send_message(
-                "There is no sessions channel yet. An admin can pick one with `/setup sessions-channel`.",
+                "There is no sessions channel yet. An admin can pick one with `/redbot sessions channel`.",
                 ephemeral=True)
             return
         try:
@@ -348,16 +348,8 @@ class Sessions(commands.Cog):
                     pass
             await self.bot.db.update_planned(s.id, reminder_message_id=None)
 
-    # ------------------------------------------------------------------ /setup
-    setup_group = app_commands.Group(
-        name="setup", description="Bot settings for this server",
-        default_permissions=discord.Permissions(manage_guild=True), guild_only=True,
-    )
-
-    @setup_group.command(name="sessions-channel", description="Pick the channel for the session calendar")
-    @app_commands.describe(channel="A text channel, ideally one where only the bot can post")
-    async def sessions_channel(self, interaction: discord.Interaction,
-                               channel: app_commands.Transform[Any, TextChannelOption]) -> None:
+    # ------------------------------------------------------------------ settings (/redbot sessions …)
+    async def configure_channel(self, interaction: discord.Interaction, channel: Any) -> None:
         await interaction.response.defer(ephemeral=True)
         gid = interaction.guild_id
         target, error = await check_channel(self.bot, self.bot.get_guild(gid), channel.id)
@@ -381,12 +373,6 @@ class Sessions(commands.Cog):
             f"The session calendar now lives in {target.mention}. Members plan sessions with `/session` or the "
             "**Plan a session** button there. Tip: let only the bot post in that channel so the calendar stays "
             "on screen.", ephemeral=True)
-
-    @setup_group.command(name="weekly-stats", description="Post a weekly stats summary every Monday (leave empty to turn off)")
-    @app_commands.describe(channel="Where to post it. Leave empty to turn the weekly post off.")
-    async def weekly_stats(self, interaction: discord.Interaction,
-                           channel: app_commands.Transform[Any, TextChannelOption] | None = None) -> None:
-        await self.bot.get_cog("Stats").configure_weekly(interaction, channel)
 
 
 async def setup(bot) -> None:

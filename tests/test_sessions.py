@@ -96,7 +96,7 @@ async def test_plan_needs_a_sessions_channel_and_a_valid_time(setup):
     bot, db, cog = setup
     i = interaction()
     await cog.plan(i, "WoW", "Friday 20:00", None, None, None)
-    assert "/setup sessions-channel" in i.response.send_message.await_args.args[0]
+    assert "/redbot sessions channel" in i.response.send_message.await_args.args[0]
     await db.set_setting(1, "sessions_channel_id", 55)
     i = interaction()
     await cog.plan(i, "WoW", "someday", None, None, None)
