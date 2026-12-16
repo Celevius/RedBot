@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-16
+
 ### Changed
 - Game server status checks use **exactly the address and port entered** (Dominik): no automatic try of port + 1
   any more. For Valheim, enter the query port (game port + 1, e.g. `host:2457` or `myserver.net:2457`) in the
