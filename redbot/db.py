@@ -7,15 +7,10 @@ from dataclasses import dataclass
 
 import aiosqlite
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS guild_settings (
-    guild_id          INTEGER PRIMARY KEY,
-    board_channel_id  INTEGER
-);
-
--- One row per member: what they are playing right now.
--- source = 'manual' (via /playing) or 'auto' (read from their Discord activity).
--- A manual entry always wins over an automatic one.
+SESSIONS_TABLE = """
+-- What members are playing right now: one row per member and game, so a member can be on several cards.
+-- source = 'manual' (via /playing) or 'auto' (read from their Discord activity, at most one per member).
+-- A manual entry for a game replaces an automatic one for the same game.
 CREATE TABLE IF NOT EXISTS sessions (
     guild_id    INTEGER NOT NULL,
     user_id     INTEGER NOT NULL,
@@ -26,7 +21,14 @@ CREATE TABLE IF NOT EXISTS sessions (
     source      TEXT    NOT NULL,
     started_at  REAL    NOT NULL,
     expires_at  REAL,
-    PRIMARY KEY (guild_id, user_id)
+    PRIMARY KEY (guild_id, user_id, game_key)
+);
+"""
+
+SCHEMA = SESSIONS_TABLE + """
+CREATE TABLE IF NOT EXISTS guild_settings (
+    guild_id          INTEGER PRIMARY KEY,
+    board_channel_id  INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS games (
@@ -101,6 +103,15 @@ CREATE TABLE IF NOT EXISTS play_log (
 );
 CREATE INDEX IF NOT EXISTS play_log_guild_time ON play_log (guild_id, ended_at);
 
+-- "Leave" on a card: hide the member's earlier plays of that game from the board (until they play it again).
+CREATE TABLE IF NOT EXISTS board_hidden (
+    guild_id  INTEGER NOT NULL,
+    user_id   INTEGER NOT NULL,
+    game_key  TEXT    NOT NULL,
+    hidden_at REAL    NOT NULL,
+    PRIMARY KEY (guild_id, user_id, game_key)
+);
+
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -123,7 +134,12 @@ GUILD_SETTING_COLUMNS = {
     "calendar_hash": "TEXT",
     "stats_channel_id": "INTEGER",
     "stats_last_week": "TEXT",
+    "board_retention_days": "INTEGER",
 }
+
+# How long a game stays on the board after a member last played it (per server: /redbot board retention).
+DEFAULT_RETENTION_DAYS = 7
+MAX_RETENTION_DAYS = 30
 
 # Play time: entries shorter than this are noise (game restarts), longer ones are capped (game left open overnight).
 MIN_PLAY_SECONDS = 60
@@ -156,6 +172,14 @@ class PlayEntry:
     game_name: str
     started_at: float
     ended_at: float
+
+
+@dataclass
+class RecentPlay:
+    user_id: int
+    game_key: str
+    game_name: str
+    last_played: float
 
 
 @dataclass
@@ -195,6 +219,14 @@ class Database:
         await self.conn.commit()
 
     async def _migrate(self) -> None:
+        async with self.conn.execute("PRAGMA table_info(sessions)") as cur:
+            key_columns = {r[1] for r in await cur.fetchall() if r[5]}
+        if "game_key" not in key_columns:
+            # Before the 7-day board: one row per member. Now one per member *and game*. SQLite can't change a primary key, so copy the table.
+            await self.conn.executescript(
+                "ALTER TABLE sessions RENAME TO sessions_old;" + SESSIONS_TABLE +
+                "INSERT INTO sessions SELECT guild_id, user_id, game_key, game_name, note, lfg, source, started_at, "
+                "expires_at FROM sessions_old; DROP TABLE sessions_old;")
         async with self.conn.execute("PRAGMA table_info(games)") as cur:
             columns = {r[1] for r in await cur.fetchall()}
         if "banner_url" not in columns:
@@ -234,36 +266,56 @@ class Database:
             return [(r[0], r[1]) for r in await cur.fetchall()]
 
     # ---- sessions -------------------------------------------------------
-    async def get_session(self, guild_id: int, user_id: int) -> Session | None:
+    async def get_session(self, guild_id: int, user_id: int, game_key: str) -> Session | None:
         async with self.conn.execute(
-            "SELECT * FROM sessions WHERE guild_id = ? AND user_id = ?", (guild_id, user_id)
+            "SELECT * FROM sessions WHERE guild_id = ? AND user_id = ? AND game_key = ?", (guild_id, user_id, game_key)
         ) as cur:
             row = await cur.fetchone()
         return _session(row) if row else None
 
+    async def user_sessions(self, guild_id: int, user_id: int, source: str | None = None) -> list[Session]:
+        sql, params = "SELECT * FROM sessions WHERE guild_id = ? AND user_id = ?", (guild_id, user_id)
+        if source:
+            sql, params = sql + " AND source = ?", params + (source,)
+        async with self.conn.execute(sql + " ORDER BY started_at", params) as cur:
+            return [_session(r) for r in await cur.fetchall()]
+
     async def upsert_session(self, s: Session) -> None:
-        old = await self.get_session(s.guild_id, s.user_id)
-        if old and (old.game_key != s.game_key or old.started_at != s.started_at):
-            await self._log_play(old, time.time())
+        """Add or update the member's entry for this game. Their other games stay, except that a member has at
+        most one automatic entry (Discord shows one game at a time), so a new detected game ends the old one."""
+        now = time.time()
+        old = await self.get_session(s.guild_id, s.user_id, s.game_key)
+        if old and old.started_at != s.started_at:
+            await self._log_play(old, now)
+        if s.source == "auto":
+            for other in await self.user_sessions(s.guild_id, s.user_id, source="auto"):
+                if other.game_key != s.game_key:
+                    await self._log_play(other, now)
+                    await self.conn.execute(
+                        "DELETE FROM sessions WHERE guild_id = ? AND user_id = ? AND game_key = ?",
+                        (s.guild_id, s.user_id, other.game_key))
         await self.conn.execute(
             "INSERT INTO sessions (guild_id, user_id, game_key, game_name, note, lfg, source, started_at, expires_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
-            "ON CONFLICT(guild_id, user_id) DO UPDATE SET game_key = excluded.game_key, "
+            "ON CONFLICT(guild_id, user_id, game_key) DO UPDATE SET "
             "game_name = excluded.game_name, note = excluded.note, lfg = excluded.lfg, "
             "source = excluded.source, started_at = excluded.started_at, expires_at = excluded.expires_at",
             (s.guild_id, s.user_id, s.game_key, s.game_name, s.note, int(s.lfg), s.source, s.started_at, s.expires_at),
         )
         await self.conn.commit()
 
-    async def delete_session(self, guild_id: int, user_id: int, source: str | None = None) -> bool:
-        old = await self.get_session(guild_id, user_id)
-        if old is None or (source and old.source != source):
-            return False
-        await self._log_play(old, time.time())
-        cur = await self.conn.execute(
-            "DELETE FROM sessions WHERE guild_id = ? AND user_id = ? AND source = ?", (guild_id, user_id, old.source))
+    async def delete_session(self, guild_id: int, user_id: int, source: str | None = None,
+                             game_key: str | None = None) -> bool:
+        """End the member's entries (all of them, or only one source or game). True if something was removed."""
+        removed = [s for s in await self.user_sessions(guild_id, user_id, source)
+                   if game_key is None or s.game_key == game_key]
+        now = time.time()
+        for old in removed:
+            await self._log_play(old, now)
+            await self.conn.execute("DELETE FROM sessions WHERE guild_id = ? AND user_id = ? AND game_key = ?",
+                                    (guild_id, user_id, old.game_key))
         await self.conn.commit()
-        return cur.rowcount > 0
+        return bool(removed)
 
     async def delete_auto_sessions_except(self, guild_id: int, keep_user_ids: set[int],
                                           ended_at: float | None = None) -> int:
@@ -324,6 +376,41 @@ class Database:
             (like, guild_id, like, limit),
         ) as cur:
             return [r[0] for r in await cur.fetchall()]
+
+    # ---- recently played (the board keeps games for a few days) --------
+    async def retention_days(self, guild_id: int) -> int:
+        days = await self.get_setting(guild_id, "board_retention_days")
+        return DEFAULT_RETENTION_DAYS if days is None else int(days)
+
+    async def recent_plays(self, guild_id: int, since: float) -> list[RecentPlay]:
+        """Who played what since `since` (and isn't playing it right now), newest first.
+
+        Comes from the play-time log, so it includes everything from before this feature too. Leaves out games the
+        member removed with "Leave", detected entries of ignored games and of members who turned auto-detect off."""
+        async with self.conn.execute(
+            "SELECT p.user_id, p.game_key, p.game_name, MAX(p.ended_at) AS last FROM play_log p "
+            "WHERE p.guild_id = ? AND p.ended_at > ? "
+            "AND NOT (p.source = 'auto' AND (EXISTS (SELECT 1 FROM ignored_games i WHERE i.guild_id = p.guild_id "
+            "AND i.game_key = p.game_key) OR EXISTS (SELECT 1 FROM auto_opt_out o WHERE o.guild_id = p.guild_id "
+            "AND o.user_id = p.user_id))) "
+            "AND NOT EXISTS (SELECT 1 FROM board_hidden h WHERE h.guild_id = p.guild_id AND h.user_id = p.user_id "
+            "AND h.game_key = p.game_key AND h.hidden_at >= p.ended_at) "
+            "AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.guild_id = p.guild_id AND s.user_id = p.user_id "
+            "AND s.game_key = p.game_key) "
+            "GROUP BY p.user_id, p.game_key ORDER BY last DESC", (guild_id, since)
+        ) as cur:
+            return [RecentPlay(r[0], r[1], r[2], r[3]) for r in await cur.fetchall()]
+
+    async def hide_recent(self, guild_id: int, user_id: int, game_key: str, at: float | None = None) -> None:
+        await self.conn.execute(
+            "INSERT INTO board_hidden (guild_id, user_id, game_key, hidden_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(guild_id, user_id, game_key) DO UPDATE SET hidden_at = excluded.hidden_at",
+            (guild_id, user_id, game_key, at or time.time()))
+        await self.conn.commit()
+
+    async def recent_guilds(self, since: float) -> set[int]:
+        async with self.conn.execute("SELECT DISTINCT guild_id FROM play_log WHERE ended_at > ?", (since,)) as cur:
+            return {r[0] for r in await cur.fetchall()}
 
     # ---- auto-detect opt-out -------------------------------------------
     async def set_auto_opt_out(self, guild_id: int, user_id: int, opted_out: bool) -> None:

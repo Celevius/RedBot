@@ -157,16 +157,24 @@ class Playing(commands.Cog):
             choices.insert(0, app_commands.Choice(name=typed[:100], value=typed[:100]))
         return choices[:25]
 
-    @app_commands.command(name="stop-playing", description="Remove yourself from the now-playing board")
+    @app_commands.command(name="stop-playing", description="Tell the board you stopped playing")
     async def stop_playing(self, interaction: discord.Interaction) -> None:
         if not await self._guild_only(interaction):
             return
-        removed = await self.bot.db.delete_session(interaction.guild.id, interaction.user.id)
-        self.bot.board.mark_dirty(interaction.guild.id)
-        msg = "Removed you from the board." if removed else "You weren't on the board."
-        if removed and self.bot.config.auto_detect:
-            msg += " If Discord still shows you playing a game, it will be picked up again automatically " \
-                   "(turn that off with `/auto-detect enabled:False`)."
+        gid = interaction.guild.id
+        removed = await self.bot.db.delete_session(gid, interaction.user.id)
+        self.bot.board.mark_dirty(gid)
+        if not removed:
+            msg = "You aren't shown as playing anything right now."
+        else:
+            msg = "OK, you're no longer shown as playing right now."
+            days = await self.bot.db.retention_days(gid)
+            if days:
+                msg += (f" The board still lists you under **Last played** for {days} days. "
+                        "Press **Leave** on a card to remove yourself from that game completely.")
+            if self.bot.config.auto_detect:
+                msg += " If Discord still shows you playing a game, it will be picked up again automatically " \
+                       "(turn that off with `/auto-detect enabled:False`)."
         await interaction.response.send_message(msg, ephemeral=True)
 
     @app_commands.command(name="auto-detect", description="Choose whether your Discord game activity is shown automatically")
@@ -276,9 +284,9 @@ class Playing(commands.Cog):
         board_channel = await self.bot.db.get_board_channel(interaction.guild_id)
         lines.insert(1, f"**Board channel:** <#{board_channel}>" if board_channel else
                      "**Board channel:** ❌ not set, so nothing is detected or shown. Use `/redbot board channel`.")
-        session = await self.bot.db.get_session(interaction.guild_id, member.id)
-        lines.append(f"**On the board:** {session.game_name} ({session.source})" if session else
-                     "**On the board:** no")
+        live = await self.bot.db.user_sessions(interaction.guild_id, member.id)
+        lines.append("**Playing now on the board:** " + (", ".join(f"{s.game_name} ({s.source})" for s in live)
+                                                          if live else "nothing"))
         if await self.bot.db.is_auto_opted_out(interaction.guild_id, member.id):
             lines.append("⚠️ This member turned auto-detect off with `/auto-detect`.")
         await interaction.followup.send("\n".join(lines)[:1900], ephemeral=True)
@@ -305,6 +313,15 @@ class Playing(commands.Cog):
         if removed and interaction.guild:
             await self.scan_guild(interaction.guild)
 
+    async def board_retention(self, interaction: discord.Interaction, days: int) -> None:
+        await interaction.response.defer(ephemeral=True)
+        await self.bot.db.set_setting(interaction.guild_id, "board_retention_days", days)
+        await self.bot.board.sync(interaction.guild_id)
+        text = (f"Games now stay on the board for **{days} day{'s' if days != 1 else ''}** after someone last played "
+                "them, with a \"last played\" time." if days else
+                "The board now only shows what people are playing **right now**.")
+        await interaction.followup.send(text, ephemeral=True)
+
     async def ignored_autocomplete(self, interaction: discord.Interaction, current: str):
         names = [n for _, n in await self.bot.db.ignored_games(interaction.guild_id)]
         return [app_commands.Choice(name=n[:100], value=n[:100]) for n in names
@@ -323,8 +340,8 @@ class Playing(commands.Cog):
             await interaction.response.send_message("This game isn't on the board any more.", ephemeral=True)
             return
         gid, uid = interaction.guild_id, interaction.user.id
-        current = await self.bot.db.get_session(gid, uid)
-        on_this = current is not None and current.game_key == game.game_key
+        current = await self.bot.db.get_session(gid, uid, game.game_key)
+        on_this = current is not None
 
         if action == "join":
             if on_this:
@@ -346,20 +363,26 @@ class Playing(commands.Cog):
             else:
                 await interaction.response.send_modal(LfgNoteModal(self, game.game_key))
         elif action == "leave":
-            if not on_this:
+            days = await self.bot.db.retention_days(gid)
+            recent = days and any(
+                r.user_id == uid and r.game_key == game.game_key
+                for r in await self.bot.db.recent_plays(gid, time.time() - days * 86400))
+            if not on_this and not recent:
                 await interaction.response.send_message("You're not on this card.", ephemeral=True)
                 return
-            await self.bot.db.delete_session(gid, uid)
-            if current.source == "auto":
-                await self.bot.db.set_dismissed(gid, uid, game.game_key)
-            await self._refresh_soon(interaction, f"Removed you from **{game.display_name}**.")
+            if on_this:
+                await self.bot.db.delete_session(gid, uid, game_key=game.game_key)
+                if current.source == "auto":
+                    await self.bot.db.set_dismissed(gid, uid, game.game_key)
+            await self.bot.db.hide_recent(gid, uid, game.game_key)
+            await self._refresh_soon(interaction, f"Removed you from **{game.display_name}**. Your other games stay.")
 
     async def set_lfg(self, interaction: discord.Interaction, game_key: str, note: str | None) -> None:
         game = await self.bot.db.get_game(game_key)
         gid, uid = interaction.guild_id, interaction.user.id
-        current = await self.bot.db.get_session(gid, uid)
+        current = await self.bot.db.get_session(gid, uid, game_key)
         now = time.time()
-        if current and current.game_key == game_key:
+        if current:
             current.lfg, current.note = True, note
             if current.source == "manual":
                 current.expires_at = max(current.expires_at or 0, now + self.bot.config.default_hours * 3600)
@@ -382,11 +405,10 @@ class Playing(commands.Cog):
         gid, uid = member.guild.id, member.id
         if not await self.bot.db.get_board_channel(gid):
             return
-        current = await self.bot.db.get_session(gid, uid)
-        if current and current.source == "manual":
-            return  # what people type themselves always wins
         if await self.bot.db.is_auto_opted_out(gid, uid):
             return
+        auto = await self.bot.db.user_sessions(gid, uid, source="auto")  # at most one
+        current = auto[0] if auto else None
         activity = playing_activity(member)
         if activity is None:
             await self.bot.db.set_dismissed(gid, uid, None)
@@ -396,19 +418,22 @@ class Playing(commands.Cog):
             return
         name, icon, application_id = activity
         game = await self.bot.resolver.resolve(name, fallback_icon=icon, application_id=application_id)
-        if await self.bot.db.is_ignored(gid, game.game_key):
-            if current:  # was playing something else before
+        ignored = await self.bot.db.is_ignored(gid, game.game_key)
+        dismissed = await self.bot.db.get_dismissed(gid, uid)
+        same_game = await self.bot.db.get_session(gid, uid, game.game_key)
+        manual = same_game is not None and same_game.source == "manual"
+        if ignored or dismissed == game.game_key or manual:
+            # Ignored game, the member pressed "Leave" on it, or they already added it with /playing (that entry
+            # wins). Whatever game was detected before has ended either way.
+            if current and current.game_key != game.game_key:
                 await self.bot.db.delete_session(gid, uid, source="auto")
                 self.bot.board.mark_dirty(gid)
             return
-        dismissed = await self.bot.db.get_dismissed(gid, uid)
-        if dismissed == game.game_key:
-            return  # the member pressed "Leave" on this game's card
         if dismissed:
             await self.bot.db.set_dismissed(gid, uid, None)  # playing something else now
         if current and current.game_key == game.game_key:
             return
-        await self.bot.db.upsert_session(Session(
+        await self.bot.db.upsert_session(Session(  # also ends the previously detected game
             guild_id=gid, user_id=uid, game_key=game.game_key, game_name=game.display_name, note=None,
             lfg=False, source="auto", started_at=time.time(), expires_at=None,
         ))

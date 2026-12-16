@@ -8,6 +8,20 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- The board now shows what members played **in the last 7 days**, not only right now. Each card lists
+  🟢 **Playing now** and 🕒 **Last played** with a relative time ("3 days ago"). Cards nobody is playing at the
+  moment turn grey. Games being played come first; more than 20 games are folded into one "Also played recently"
+  card.
+- `/redbot board retention days` sets how long games stay (default 7, max 30, `0` = only right now).
+- Members can be on several cards at once: a `/playing` entry no longer replaces the detected game (or another
+  `/playing` entry), it adds to it.
+
+### Changed
+- **Leave** on a card only removes you from that game and also hides you from its "Last played" list.
+- `/stop-playing` ends what you're playing right now; you stay under "Last played".
+- The database's current-games table is converted automatically on the first start (one entry per member and game).
+
 ## [0.5.0] - 2026-12-16
 
 ### Added

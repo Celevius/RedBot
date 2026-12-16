@@ -10,14 +10,17 @@ from collections import OrderedDict
 import aiohttp
 import discord
 
-from .cards import card_hash, render_card, render_empty
-from .db import Database, Game, Session
+from .cards import card_hash, render_card, render_empty, render_more
+from .db import Database, Game, RecentPlay, Session
 from .health import Health
 from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discord_app, lookup_steam
 
 log = logging.getLogger(__name__)
 
 EMPTY_KEY = "__empty__"
+MORE_KEY = "__more__"
+MAX_CARDS = 20                            # more games than this are listed together on one compact card
+FULL_REFRESH_EVERY = 3600                 # re-check all boards hourly, so games older than the window drop off
 RETRY_LOOKUP_AFTER = 24 * 3600            # retry games without an icon once a day
 
 
@@ -28,6 +31,35 @@ def group_sessions(sessions: list[Session]) -> "OrderedDict[str, list[Session]]"
         groups.setdefault(s.game_key, []).append(s)
     ordered = sorted(groups.items(), key=lambda kv: (-len(kv[1]), min(s.started_at for s in kv[1])))
     return OrderedDict(ordered)
+
+
+class BoardGame:
+    """Everything one card shows: who plays the game now and who played it in the last days."""
+
+    def __init__(self, key: str) -> None:
+        self.key = key
+        self.live: list[Session] = []
+        self.recent: list[RecentPlay] = []
+
+    @property
+    def name(self) -> str:
+        return (self.live or self.recent)[0].game_name
+
+    @property
+    def last_activity(self) -> float:
+        return max([time.time()] if self.live else [r.last_played for r in self.recent])
+
+
+def board_games(sessions: list[Session], recent: list[RecentPlay]) -> list[BoardGame]:
+    """Games being played right now first (most players first), then by when they were last played."""
+    games: dict[str, BoardGame] = {}
+    for s in sessions:
+        games.setdefault(s.game_key, BoardGame(s.game_key)).live.append(s)
+    for r in recent:
+        games.setdefault(r.game_key, BoardGame(r.game_key)).recent.append(r)
+    return sorted(games.values(), key=lambda g: (
+        not g.live, -len(g.live), -g.last_activity, -len(g.recent),
+        min((s.started_at for s in g.live), default=0)))
 
 
 async def get_text_channel(client: discord.Client, channel_id: int) -> discord.TextChannel | None:
@@ -112,6 +144,7 @@ class BoardManager:
         self._dirty: set[int] = set()
         self._task: asyncio.Task | None = None
         self._sync_lock = asyncio.Lock()
+        self._last_full_refresh = 0.0
 
     def mark_dirty(self, guild_id: int) -> None:
         self._dirty.add(guild_id)
@@ -135,6 +168,10 @@ class BoardManager:
         try:
             for gid in await self.db.expire_sessions():
                 self.mark_dirty(gid)
+            if time.time() - self._last_full_refresh > FULL_REFRESH_EVERY:
+                self._last_full_refresh = time.time()
+                for gid, _ in await self.db.board_guilds():
+                    self.mark_dirty(gid)  # unchanged cards aren't touched (content hash)
             dirty, self._dirty = self._dirty, set()
             for gid in dirty:
                 try:
@@ -201,13 +238,20 @@ class BoardManager:
             return "channel_missing"
 
         sessions = await self.db.guild_sessions(guild_id)
-        groups = group_sessions(sessions)
-        names = await self._display_names(guild_id, {s.user_id for s in sessions})
+        days = await self.db.retention_days(guild_id)
+        recent = await self.db.recent_plays(guild_id, time.time() - days * 86400) if days else []
+        games = board_games(sessions, recent)
+        shown, more = games[:MAX_CARDS], games[MAX_CARDS:]
+        names = await self._display_names(
+            guild_id, {s.user_id for g in shown for s in g.live} | {r.user_id for g in shown for r in g.recent})
         wanted: "OrderedDict[str, discord.ui.LayoutView]" = OrderedDict()
-        for key, players in groups.items():
-            wanted[key] = render_card(await self.db.get_game(key), players, names)
+        for g in shown:
+            wanted[g.key] = render_card(await self.db.get_game(g.key), g.live, names, g.recent)
+        if more:
+            wanted[MORE_KEY] = render_more([(g.name, len(g.live) + len(g.recent), None if g.live else g.last_activity)
+                                           for g in more])
         if not wanted:
-            wanted[EMPTY_KEY] = render_empty()
+            wanted[EMPTY_KEY] = render_empty(days)
 
         existing = await self.db.board_messages(guild_id)
 

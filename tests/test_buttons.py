@@ -43,6 +43,12 @@ def interaction(user_id=10):
     return i
 
 
+async def one(db, user=10):
+    sessions = await db.user_sessions(1, user)
+    assert len(sessions) <= 1
+    return sessions[0] if sessions else None
+
+
 def said(i):
     return i.response.send_message.await_args.args[0]
 
@@ -51,14 +57,14 @@ async def test_join_and_leave(setup):
     bot, db, cog = setup
     i = interaction()
     await cog.handle_board_button(i, "join", "worldofwarcraftclassic")
-    s = await db.get_session(1, 10)
+    s = await one(db)
     assert s.game_key == "worldofwarcraftclassic" and s.source == "manual" and s.expires_at > time.time()
     i = interaction()
     await cog.handle_board_button(i, "join", "worldofwarcraftclassic")
     assert "already" in said(i)
     i = interaction()
     await cog.handle_board_button(i, "leave", "worldofwarcraftclassic")
-    assert await db.get_session(1, 10) is None
+    assert await one(db) is None
     i = interaction(11)
     await cog.handle_board_button(i, "leave", "worldofwarcraftclassic")
     assert "not on this card" in said(i)
@@ -70,11 +76,11 @@ async def test_lfg_opens_modal_then_toggles_off(setup):
     await cog.handle_board_button(i, "lfg", "worldofwarcraftclassic")
     i.response.send_modal.assert_awaited_once()
     await cog.set_lfg(interaction(), "worldofwarcraftclassic", "need a healer")
-    s = await db.get_session(1, 10)
+    s = await one(db)
     assert s.lfg and s.note == "need a healer"
     i = interaction()
     await cog.handle_board_button(i, "lfg", "worldofwarcraftclassic")
-    s = await db.get_session(1, 10)
+    s = await one(db)
     assert not s.lfg and s.note is None
 
 
@@ -87,15 +93,15 @@ async def test_leave_on_detected_game_stays_hidden_until_game_changes(setup):
 
     wow = discord.Activity(type=discord.ActivityType.playing, name="World of Warcraft Classic")
     await cog.update_from_presence(member(wow))
-    assert (await db.get_session(1, 10)).source == "auto"
+    assert (await one(db)).source == "auto"
 
     await cog.handle_board_button(interaction(), "leave", "worldofwarcraftclassic")
     await cog.update_from_presence(member(wow))  # e.g. the 10-minute rescan
-    assert await db.get_session(1, 10) is None
+    assert await one(db) is None
 
     await cog.update_from_presence(member())  # stopped playing
     await cog.update_from_presence(member(wow))  # started again later
-    assert (await db.get_session(1, 10)).game_key == "worldofwarcraftclassic"
+    assert (await one(db)).game_key == "worldofwarcraftclassic"
 
 
 async def test_unknown_game_button(setup):
@@ -138,22 +144,54 @@ async def test_ignored_games_are_not_detected(setup):
     curse = discord.Activity(type=discord.ActivityType.playing, name="CurseForge")
     m = SimpleNamespace(id=10, display_name="Fury", bot=False, guild=SimpleNamespace(id=1), activities=(curse,))
     await cog.update_from_presence(m)
-    assert (await db.get_session(1, 10)).game_name == "CurseForge"
+    assert (await one(db)).game_name == "CurseForge"
 
     i = MagicMock()
     i.guild_id = 1
     i.response.defer = AsyncMock()
     i.followup.send = AsyncMock()
     await cog.board_ignore(i, "curseforge")
-    assert await db.get_session(1, 10) is None  # removed right away
+    assert await one(db) is None  # removed right away
     assert "Ignored: CurseForge" in i.followup.send.await_args.args[0]
 
     await cog.update_from_presence(m)
-    assert await db.get_session(1, 10) is None  # not picked up again
+    assert await one(db) is None  # not picked up again
 
     i.response.send_message = AsyncMock()
     i.guild = None
     await cog.board_unignore(i, "CurseForge")
     assert "detected automatically again" in i.response.send_message.await_args.args[0]
     await cog.update_from_presence(m)
-    assert (await db.get_session(1, 10)).game_name == "CurseForge"
+    assert (await one(db)).game_name == "CurseForge"
+
+
+def week_ago():
+    return time.time() - 7 * 86400
+
+
+async def test_leave_removes_only_that_game(setup):
+    bot, db, cog = setup
+    t = time.time()
+    await db.save_game(Game("gta", "GTA", None, None, False, t))
+    await db.upsert_session(Session(1, 10, "gta", "GTA", None, False, "auto", t - 600, None))
+    await cog.handle_board_button(interaction(), "join", "worldofwarcraftclassic")
+    assert len(await db.user_sessions(1, 10)) == 2
+
+    await cog.handle_board_button(interaction(), "leave", "worldofwarcraftclassic")
+    assert [s.game_key for s in await db.user_sessions(1, 10)] == ["gta"]
+
+    # Leaving a game you only played earlier hides it from "Last played".
+    await db.delete_session(1, 10)
+    assert [r.game_key for r in await db.recent_plays(1, week_ago())] == ["gta"]
+    await cog.handle_board_button(interaction(), "leave", "gta")
+    assert await db.recent_plays(1, week_ago()) == []
+
+
+async def test_manual_entry_and_detected_game_side_by_side(setup):
+    bot, db, cog = setup
+    gta = discord.Activity(type=discord.ActivityType.playing, name="GTA")
+    member = SimpleNamespace(id=10, display_name="Dom", bot=False, guild=SimpleNamespace(id=1), activities=(gta,))
+    await cog.handle_board_button(interaction(), "join", "worldofwarcraftclassic")
+    await cog.update_from_presence(member)
+    assert {(s.game_key, s.source) for s in await db.user_sessions(1, 10)} == {
+        ("worldofwarcraftclassic", "manual"), ("gta", "auto")}

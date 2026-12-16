@@ -39,6 +39,6 @@ async def test_admin_commands_live_under_redbot():
     top = {c.name: c for c in bot.tree.get_commands()}
     assert list(top) == ["redbot"]
     board = top["redbot"].get_command("board")
-    assert {c.name for c in board.commands} == {"channel", "refresh", "game-icon", "debug", "ignore", "unignore"}
+    assert {c.name for c in board.commands} == {"channel", "refresh", "game-icon", "debug", "ignore", "unignore", "retention"}
     assert top["redbot"].default_permissions.manage_guild
     assert top["redbot"].guild_only
