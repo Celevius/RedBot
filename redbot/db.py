@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     source      TEXT    NOT NULL,
     started_at  REAL    NOT NULL,
     expires_at  REAL,
-    listed_until REAL,   -- detected entry that also has a manual "playing these days" entry until then
+    listed_until REAL,   -- unused since 0.20 (a detected game replaces the manual entry); kept for old databases
     reminded_for REAL,   -- the expires_at we already sent "Are you still playing it?" for
     PRIMARY KEY (guild_id, user_id, game_key)
 );
@@ -759,18 +759,12 @@ class Database:
 
     # ---- play-time log (for /stats) ------------------------------------
     async def _end_auto(self, s: Session, ended_at: float) -> None:
-        """Discord stopped showing a detected game. Log the play time; if the member also added the game by hand,
-        keep it on the board as that manual entry until its end. Doesn't commit."""
+        """Discord stopped showing a detected game: log the play time and end the entry. The member then shows under
+        "Played recently" like any detected player, also if they had added the game by hand before (Dominik: a
+        detected game replaces the manual entry). Doesn't commit."""
         await self._log_play(s, ended_at)
-        if s.listed_until and s.listed_until > time.time():
-            await self.conn.execute(
-                "UPDATE sessions SET source = 'manual', started_at = ?, expires_at = ?, listed_until = NULL, "
-                "reminded_for = NULL "
-                "WHERE guild_id = ? AND user_id = ? AND game_key = ?",
-                (ended_at, s.listed_until, s.guild_id, s.user_id, s.game_key))
-        else:
-            await self.conn.execute("DELETE FROM sessions WHERE guild_id = ? AND user_id = ? AND game_key = ?",
-                                    (s.guild_id, s.user_id, s.game_key))
+        await self.conn.execute("DELETE FROM sessions WHERE guild_id = ? AND user_id = ? AND game_key = ?",
+                                (s.guild_id, s.user_id, s.game_key))
 
     async def _log_play(self, s: Session, ended_at: float) -> None:
         """Record a finished stretch of play. Doesn't commit: the caller's write does.
