@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.14.4] - 2026-12-17
+
 ### Changed
 - The server form's status check field is now called **Query address:port** and says it is **never filled in for
   you** (Dominik). Left empty, the bot checks the join address exactly as typed. **Change details** no longer shows
