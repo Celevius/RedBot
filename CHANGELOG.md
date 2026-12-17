@@ -8,6 +8,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- **Cards stuck on the name-only picture are redrawn** (Dominik: still only the name after 0.20.1). The picture's
+  file name came from the artwork's link, so the board thought a card stuck on the name banner was unchanged and
+  never edited it. The file name now comes from the picture itself: a card is edited exactly when its picture
+  changes. Files that aren't readable pictures count as "not loaded" and are tried again after 30 minutes, and
+  download problems are logged as warnings ("Artwork ..."/"Could not download artwork ...").
+
 ## [0.20.1] - 2026-12-17
 
 ### Fixed

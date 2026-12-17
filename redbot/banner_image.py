@@ -91,8 +91,22 @@ def _name_banner(title: str) -> Image.Image:
     return canvas
 
 
+def file_name(png: bytes) -> str:
+    """Attachment file name, from the picture's content: a card is edited exactly when its picture changed.
+    (0.20.0/0.20.1 named it after the art's link, so a card stuck on the name banner was never redrawn.)"""
+    return f"banner-{hashlib.sha1(png).hexdigest()[:12]}.png"
+
+
+def readable(data: bytes) -> bool:
+    try:
+        Image.open(io.BytesIO(data)).load()
+        return True
+    except Exception:
+        return False
+
+
 def banner_name(source: str | None, title: str) -> str:
-    """Attachment file name. It changes with the picture, so a card whose art changed is edited."""
+    """Cache key for a banner (which art, which title, which drawing version)."""
     digest = hashlib.sha1(f"{VERSION}|{source or ''}|{title}".encode()).hexdigest()[:12]
     return f"banner-{digest}.png"
 
@@ -106,28 +120,34 @@ class Banners:
         self._failed: dict[str, float] = {}  # source -> retry after
 
     async def get(self, source: str | None, title: str) -> tuple[str, bytes]:
-        """(file name, PNG). If the art can't be loaded, the name banner is used for now (under another file name,
-        so the card is edited again once the art loads) and the download is retried after RETRY_AFTER."""
-        name = banner_name(source, title)
-        png = self._cache.get(name)
+        """(file name, PNG). The file name comes from the picture itself, so whenever the picture changes (new art,
+        or the art finally loads after a name banner) the card is edited; an unchanged picture never causes an edit.
+        If the art can't be loaded, the name banner is used for now and the download is tried again after
+        RETRY_AFTER."""
+        key = banner_name(source, title)
+        png = self._cache.get(key)
         if png is not None:
-            self._cache.move_to_end(name)
-            return name, png
-        fallback = banner_name(None, title)
+            self._cache.move_to_end(key)
+            return file_name(png), png
         if source and self._failed.get(source, 0) > time.time():
-            return fallback, self._remember(fallback, lambda: compose(None, title))
+            png = self._remember(banner_name(None, title), lambda: compose(None, title))
+            return file_name(png), png
         art = await self._download(source)
+        if art is not None and not readable(art):
+            log.warning("Artwork %s for %s isn't a picture the bot can read, using the name banner", source, title)
+            art = None
         if source and art is None:
             self._failed[source] = time.time() + RETRY_AFTER
-            return fallback, self._remember(fallback, lambda: compose(None, title))
+            png = self._remember(banner_name(None, title), lambda: compose(None, title))
+            return file_name(png), png
         self._failed.pop(source or "", None)
         png = compose(art, title)
-        return name, self._remember(name, lambda: png)
+        return file_name(png), self._remember(key, lambda: png)
 
-    def _remember(self, name: str, make) -> bytes:
-        png = self._cache.get(name)
+    def _remember(self, key: str, make) -> bytes:
+        png = self._cache.get(key)
         if png is None:
-            png = self._cache[name] = make()
+            png = self._cache[key] = make()
             while len(self._cache) > CACHE_SIZE:
                 self._cache.popitem(last=False)
         return png
@@ -138,7 +158,7 @@ class Banners:
         try:
             async with self.session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 if resp.status != 200:
-                    log.info("Artwork %s answered %s, using the name banner", url, resp.status)
+                    log.warning("Artwork %s answered %s, using the name banner", url, resp.status)
                     return None
                 # content.read(n) returns whatever has arrived so far (often the first few KB), so read to the end.
                 data = bytearray()
@@ -149,5 +169,5 @@ class Banners:
                         return None
                 return bytes(data)
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
-            log.info("Could not download artwork %s: %s", url, exc)
+            log.warning("Could not download artwork %s: %s", url, exc)
             return None
