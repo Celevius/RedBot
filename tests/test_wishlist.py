@@ -11,7 +11,7 @@ from redbot.db import Game
 from redbot.games import SteamRelease, steam_appid
 from redbot.wishdates import (DateError, Milestone, date_fields, date_text, finished_since, next_milestone,
                               parse_date, parse_date_fields, parse_links, parse_platforms)
-from redbot.wishlist import DatesModal, DateValues, InfoModal, InfoValues
+from redbot.wishlist import DetailsModal, DetailValues, MainModal, MainValues
 from redbot.wishlist_image import TimelineRow, render_wishlist_png
 
 from test_integration import bot  # noqa: F401  (the real-bot fixture)
@@ -106,10 +106,9 @@ def test_timeline_png_renders_all_kinds_of_dates():
 
 
 async def test_forms_fit_discord_limits():
-    assert len(InfoModal(MagicMock(), InfoValues(game="X")).children) == 4
-    modal = DatesModal(MagicMock(), 1, "A game with a really long name, longer than a title", DateValues("2027"),
-                       first_time=True)
-    assert len(modal.children) == 3 and len(modal.title) <= 45
+    assert len(MainModal(MagicMock(), MainValues(game="X", release="2027")).children) == 5
+    modal = DetailsModal(MagicMock(), 1, "A game with a really long name, longer than a title", DetailValues())
+    assert len(modal.children) == 2 and len(modal.title) <= 45
 
 
 # ---------------------------------------------------------------- on the real bot
@@ -142,77 +141,77 @@ def wl(bot, monkeypatch):  # noqa: F811
     return cog
 
 
-async def add(wl, game, early="", release="", dlc="", user=10, **info):
-    """Both forms, like a member: game info, then the dates. Returns the game."""
+async def add(wl, game, early="", release="", dlc="", user=10, platforms="", links="", note=""):
+    """Like a member: the main form (game, dates, platforms), then optionally links and a note."""
     i = interaction(user)
-    await wl.save_info(i, InfoValues(game=game, **info), None)
+    await wl.save_main(i, MainValues(game, early, release, dlc, platforms), None)
     w = await wl.bot.db.find_wish(1, game.lower().replace(" ", ""))
-    if w and (early or release or dlc):
-        await wl.save_dates(interaction(user), w.id, DateValues(early, release, dlc))
+    if w and (links or note):
+        await wl.save_details(interaction(user), w.id, DetailValues(links, note))
     return i, (await wl.bot.db.get_wish(w.id) if w else None)
 
 
-async def test_info_form_then_dates_form(bot, wl):  # noqa: F811
+async def test_main_form_then_optional_details(bot, wl):  # noqa: F811
     i = interaction()
-    await wl.save_info(i, InfoValues(game="Hollowfront", platforms="PC"), None)
-    step2 = str(i.followup.send.await_args.kwargs["view"].to_components())
-    assert "Step 1 of 2 done" in step2 and "wi:dates:" in step2 and "Next: dates" in step2
+    await wl.save_main(i, MainValues("Hollowfront", "Feb 2027", "Q3 2027", "Season 1: 2028", "PC"), None)
+    text = i.followup.send.await_args.args[0]
+    card = str(i.followup.send.await_args.kwargs["view"].to_components())
+    assert "Added **Hollowfront**" in text and "Step" not in text
+    assert "wi:details:" in card and "wi:buy:" in card
     w = (await bot.db.guild_wishes(1))[0]
-    assert w.milestones == []
+    assert [m.kind for m in w.milestones] == ["early_access", "release", "dlc"] and w.platforms == ["PC"]
     d = interaction()
-    await wl.handle_button(d, "dates", w.id)
-    assert "Step 2 of 2" in d.response.send_modal.await_args.args[0].title
-    await wl.save_dates(interaction(), w.id, DateValues("Feb 2027", "Q3 2027", "Season 1: 2028"))
+    await wl.handle_button(d, "details", w.id)
+    assert "Links & note" in d.response.send_modal.await_args.args[0].title
+    await wl.save_details(interaction(), w.id, DetailValues("Trailer: https://youtu.be/x", "Deluxe = 3 days early"))
     w = await bot.db.get_wish(w.id)
-    assert [m.kind for m in w.milestones] == ["early_access", "release", "dlc"]
-    # Editing the info keeps the dates.
-    await wl.save_info(interaction(), InfoValues(game="Hollowfront", platforms="PC, PS5"), w.id)
+    assert w.links == [("Trailer", "https://youtu.be/x")] and w.note == "Deluxe = 3 days early"
+    # Editing game & dates keeps links and note; the old "dates" button opens the same form.
+    await wl.save_main(interaction(), MainValues("Hollowfront", release="Q4 2027", platforms="PC, PS5"), w.id)
     w = await bot.db.get_wish(w.id)
-    assert w.platforms == ["PC", "PS5"] and len(w.milestones) == 3
+    assert w.platforms == ["PC", "PS5"] and w.links and w.note and [m.text for m in w.milestones] == ["Q4 2027"]
+    old_card = interaction()
+    await wl.handle_button(old_card, "dates", w.id)
+    assert old_card.response.send_modal.await_args.args[0].title == "Edit game & dates"
 
 
 async def test_add_game_fills_release_date_and_link_from_steam(bot, wl, monkeypatch):  # noqa: F811
     lookup = AsyncMock(return_value=SteamRelease(True, "Q2 2027", ["PC"]))
     monkeypatch.setattr(sys.modules[type(wl).__module__], "lookup_steam_release", lookup)
-    i, w = await add(wl, "Subnautica 2")
-    assert [(m.kind, m.text, m.source) for m in w.milestones] == [("release", "Q2 2027", "steam")]
-    assert w.links == [("Steam", "https://store.steampowered.com/app/123/")] and w.platforms == ["PC"]
-    assert "from Steam" in str(i.followup.send.await_args.kwargs["view"].to_components())
-    # Dates form with only early access: Steam's release stays (filled in again).
-    await wl.save_dates(interaction(), w.id, DateValues(early="Feb 2027"))
-    w = await bot.db.get_wish(w.id)
+    i, w = await add(wl, "Subnautica 2", early="Feb 2027")
     assert [(m.kind, m.text, m.source) for m in w.milestones] == [("early_access", "Feb 2027", "typed"),
                                                                  ("release", "Q2 2027", "steam")]
+    assert w.links == [("Steam", "https://store.steampowered.com/app/123/")] and w.platforms == ["PC"]
+    assert "from Steam" in i.followup.send.await_args.args[0]
     # The edit form doesn't contain Steam's date, so editing never turns it into a typed one.
-    assert DateValues.of(w).release == ""
+    assert MainValues.of(w).release == ""
+    # Links & note without the Steam link: it stays anyway.
+    await wl.save_details(interaction(), w.id, DetailValues("https://example.com", ""))
+    w = await bot.db.get_wish(w.id)
+    assert [name for name, _ in w.links] == ["Steam", "example.com"]
 
     # Adding the same game again is refused.
     i2 = interaction(20)
-    await wl.save_info(i2, InfoValues(game="Subnautica 2"), None)
+    await wl.save_main(i2, MainValues(game="Subnautica 2"), None)
     assert "already on the wishlist" in i2.followup.send.await_args.args[0]
 
 
 async def test_typed_release_wins_over_steam(bot, wl, monkeypatch):  # noqa: F811
     lookup = AsyncMock(return_value=SteamRelease(True, "Q2 2027", []))
     monkeypatch.setattr(sys.modules[type(wl).__module__], "lookup_steam_release", lookup)
-    await bot.db.save_game(Game(game_key="subnautica2", display_name="Subnautica 2", icon_url=None,
-                                store_url="https://store.steampowered.com/app/123/", banner_url=None,
-                                icon_locked=False, looked_up_at=0))
-    w = await bot.db.add_wish(1, "subnautica2", "Subnautica 2", [], ["PC"], [], None, 10)
-    await wl.save_dates(interaction(), w.id, DateValues(release="9 Jan 2027"))
-    w = await bot.db.get_wish(w.id)
+    _, w = await add(wl, "Subnautica 2", release="9 Jan 2027", platforms="PC")
     assert [(m.text, m.source) for m in w.milestones] == [("9 Jan 2027", "typed")]
     lookup.assert_not_awaited()
 
 
-async def test_bad_dates_offer_fix_it(bot, wl):  # noqa: F811
-    _, w = await add(wl, "Hollowfront")
+async def test_bad_input_offers_fix_it(bot, wl):  # noqa: F811
     i = interaction()
-    await wl.save_dates(i, w.id, DateValues(release="someday"))
+    await wl.save_main(i, MainValues("Hollowfront", release="someday"), None)
     assert "Fix it" in i.response.send_message.await_args.args[0]
-    assert (await bot.db.get_wish(w.id)).milestones == []
+    assert await bot.db.guild_wishes(1) == []
+    _, w = await add(wl, "Hollowfront")
     bad_link = interaction()
-    await wl.save_info(bad_link, InfoValues(game="Other", links="not a link"), None)
+    await wl.save_details(bad_link, w.id, DetailValues("not a link", ""))
     assert "Fix it" in bad_link.response.send_message.await_args.args[0]
 
 
@@ -243,11 +242,11 @@ async def test_everyone_can_edit_but_only_adder_and_admins_remove(bot, wl):  # n
     i = interaction(20)
     await wl.show_wish(i, w.id)
     card = str(i.response.send_message.await_args.kwargs["view"].to_components())
-    assert "wi:edit" in card and "wi:dates" in card and "wi:remove" not in card
+    assert "wi:edit" in card and "wi:details" in card and "wi:remove" not in card
     await wl.handle_button(i, "edit", w.id)
     i.response.send_modal.assert_awaited_once()
     # Another member changes the date; the card says who changed it last.
-    await wl.save_dates(interaction(20), w.id, DateValues(release="Q3 2027"))
+    await wl.save_main(interaction(20), MainValues("Hollowfront", release="Q3 2027"), w.id)
     w = await bot.db.get_wish(w.id)
     assert w.milestones[0].text == "Q3 2027" and w.edited_by == 20
     i = interaction(20)
