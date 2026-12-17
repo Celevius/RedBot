@@ -1,6 +1,6 @@
 [project]
 name = "redbot"
-version = "0.15.1"
+version = "0.15.2"
 description = "Discord bot for the Redemption community server"
 requires-python = ">=3.11"
 dependencies = [

@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-17
+
 ### Fixed
 - A game added by hand no longer shows you as **Playing now**. It has its own line, 📌 **Playing these days**,
   for the days you chose. If Discord detects you in that game, you're "Playing now" while you play and back under
