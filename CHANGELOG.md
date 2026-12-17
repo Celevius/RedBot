@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-17
+
 ### Changed
 - **🗓️ My events** now has a menu to reopen each event's card and change your sign-up (Going, Maybe, Can't make
   it). Before, a dismissed card left no way back from that list (Luna).
