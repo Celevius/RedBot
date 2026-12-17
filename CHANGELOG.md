@@ -8,6 +8,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- A session (or board entry) for a game typed as **"Test"** showed up as **"FragPunk"**: Discord's game list has
+  junk aliases, and any alias renamed the game. Aliases are now ignored when they're a generic word (test, launcher,
+  client, demo, beta, ...) or shared by several games, and a game's official name always beats another game's
+  alias. Short names like "LoL" or "CS2" still work. Sessions already saved with the wrong name keep it; cancel
+  and plan them again.
+
 ## [0.10.1] - 2026-12-17
 
 ### Changed

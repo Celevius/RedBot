@@ -111,6 +111,14 @@ async def lookup_discord_app(session: aiohttp.ClientSession, app_id: int | str) 
     return GameInfo(name=clean_name(app["name"]), icon_url=discord_icon_url(app), banner_url=discord_cover_url(app))
 
 
+# Words that are never a game's name on their own, even if Discord lists them as an alias.
+GENERIC_ALIASES = {game_key(w) for w in (
+    "test", "testing", "game", "games", "the game", "launcher", "client", "demo", "beta", "alpha", "playtest",
+    "server", "app", "main", "unity", "unreal", "shipping", "win64", "win32", "x64", "setup", "update", "default",
+    "release", "retail", "live", "steam", "play", "start", "editor", "tool", "tools", "sandbox", "dev", "debug",
+    "prototype", "project", "new game", "untitled")}
+
+
 class DiscordCatalog:
     """Discord's list of detectable games, indexed by normalised name and aliases. Refreshed daily."""
 
@@ -121,14 +129,28 @@ class DiscordCatalog:
 
     def load(self, apps: list[dict]) -> None:
         index: dict[str, dict] = {}
+        # Aliases are only trusted when they are distinctive: Discord's list has junk aliases like "Test" (which
+        # turned a session for the game "Test" into "FragPunk"). An alias is ignored when it's a generic word, or
+        # when several different games share it.
+        alias_owners: dict[str, set[str]] = {}
+        for app in apps:
+            for alias in app.get("aliases") or []:
+                alias_owners.setdefault(game_key(alias), set()).add(game_key(app.get("name") or ""))
         for app in apps:
             name = app.get("name")
             if not name:
                 continue
-            for alias in [name, *(app.get("aliases") or [])]:
+            for i, alias in enumerate([name, *(app.get("aliases") or [])]):
+                official = i == 0
                 key = game_key(alias)
-                # Keep the first entry, but prefer one that has an icon.
-                if key and (key not in index or (not index[key].get("icon") and app.get("icon"))):
+                if not key:
+                    continue
+                if not official and (key in GENERIC_ALIASES or len(alias_owners.get(key, ())) > 1):
+                    continue
+                # Keep the first entry, but prefer one that has an icon. Official names beat aliases.
+                current = index.get(key)
+                if current is None or (not current.get("icon") and app.get("icon")) or (
+                        official and game_key(current["name"]) != key):
                     index[key] = app
         self._by_key = index
         self._loaded_at = time.time()

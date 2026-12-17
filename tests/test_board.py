@@ -223,3 +223,31 @@ async def test_old_database_gets_banner_column(tmp_path):
     game = await db.get_game("x")
     assert game.banner_url is None and game.looked_up_at == 0  # will be looked up again
     await db.close()
+
+
+def test_catalog_ignores_junk_aliases():
+    """Dominik planned a session for "Test" and the calendar showed "FragPunk": Discord's game list had "Test" as
+    an alias. Generic or shared aliases must not rename a game; distinctive ones still work."""
+    catalog = loaded_catalog([
+        {"id": "1", "name": "FragPunk", "aliases": ["Test", "FragPunk Playtest"]},
+        {"id": "2", "name": "League of Legends", "aliases": ["LoL"]},
+        {"id": "3", "name": "Game A", "aliases": ["Shared Name"]},
+        {"id": "4", "name": "Game B", "aliases": ["Shared Name"]},
+        {"id": "5", "name": "Overwatch 2", "aliases": ["Valorant"]},
+        {"id": "6", "name": "Valorant"},
+    ])
+    assert catalog.find("Test") is None
+    assert catalog.find("FragPunk Playtest").name == "FragPunk"
+    assert catalog.find("lol").name == "League of Legends"
+    assert catalog.find("Shared Name") is None
+    assert catalog.find("Valorant").name == "Valorant"  # an official name beats another game's alias
+
+
+async def test_typed_test_game_keeps_its_name(db, monkeypatch):
+    async def no_match(session, name):
+        return None
+
+    monkeypatch.setattr("redbot.board.lookup_steam", no_match)
+    game = await GameResolver(db, http=None, catalog=loaded_catalog(
+        [{"id": "1", "name": "FragPunk", "aliases": ["Test"]}])).resolve("Test")
+    assert game.display_name == "Test"
