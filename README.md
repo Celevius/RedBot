@@ -97,6 +97,21 @@ event card. Members who don't accept DMs from server members simply get none (th
 **Create Events** permission, every event also shows up in the server's **Events** list (with the game's
 artwork); cancelling it there is done by cancelling the event in the calendar.
 
+### Event journal (admins)
+
+`/redbot events journal start:01.12. end:17.12.` (dates like `01.12.`, `1.12.2026`, `2026-12-01` or `today`;
+default the last 30 days, at most a year) shows, just to the admin:
+
+- an **overview**: every event in that range, newest first, with ✅ happened / 🗑️ cancelled / 🗓️ upcoming, the
+  organizer and how many were going, maybe and dropped out,
+- a menu to **open one event's timeline**: who planned it (and whether with 🔔 reminder), every sign-up change
+  (→ Going, → Maybe, → Can't make it) with its time, cancellation, how many reminder DMs went out, and the final
+  list. Times show in the admin's own time zone,
+- **📄 Download CSV**: one row per timeline line for all events in the range (opens in Excel; times in server time).
+
+The full history is recorded since v0.11. For older events only each member's final status and when they set it
+are known; those lines say "from before the journal started".
+
 ### Stats
 
 `/stats` shows the most-played games (hours and number of players) and the most active members of the last
@@ -171,6 +186,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/events` | everyone | Show the event calendar just for you (handy outside the events channel). |
 | `/stats [period] [member]` | everyone | Most played games and most active members (last 7 days, 30 days or all time), or one member's games. |
 | `/redbot events channel channel` | Manage Server | Choose the channel for the event calendar. The old calendar message is removed. |
+| `/redbot events journal [start] [end]` | Manage Server | Event journal for a date range (e.g. `start:01.12. end:17.12.`, default the last 30 days): every event, who signed up, switched or dropped out, and when. Pick an event for its timeline; **📄 Download CSV** for everything. |
 | `/redbot stats weekly [channel]` | Manage Server | Post last week's stats every Monday at 10:00 in this channel. Without a channel: turn it off. |
 | `/redbot board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
 | `/redbot board refresh` | Manage Server | Rebuild the board right now. |

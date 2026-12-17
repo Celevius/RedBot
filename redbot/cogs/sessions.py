@@ -24,6 +24,7 @@ from ..planner import CALENDAR_FILE, render_calendar, render_session_card, view_
 from ..plan_form import (AFTER_MIDNIGHT, FixItView, FormValues, PlanModal, ZonePickView, guess_zone, start_time,
                          zone_question)
 from ..timeparse import TimeParseError, all_zones, check_future, find_zone, parse_when, zone_label
+from ..journal import JournalEvent, JournalView, RangeError, date_range, journal_csv as build_journal_csv
 from .playing import NOT_IN_SERVER
 
 log = logging.getLogger(__name__)
@@ -377,6 +378,7 @@ class Sessions(commands.Cog):
 
     async def cancel(self, s: PlannedSession, by: discord.abc.User) -> None:
         await self.bot.db.update_planned(s.id, status="cancelled")
+        await self.bot.db.log_event(s.id, by.id, "cancelled")
         log.info("%s cancelled event %s (%s)", by, s.id, s.game_name)
         await self._cancel_event(s)
         signups = await self.bot.db.signups(s.id)
@@ -479,12 +481,15 @@ class Sessions(commands.Cog):
                 base += f"\n📝 „{discord.utils.escape_markdown(s.note)}“"
             if channel_id:
                 base += f"\nCalendar: <#{channel_id}>"
-            failed = 0
+            failed = sent = 0
             for status in ("going", "maybe"):
                 for uid in signups.get(status, []):
                     text = base + ("\n-# You said maybe." if status == "maybe" else "")
-                    if not await self._dm(uid, text):
+                    if await self._dm(uid, text):
+                        sent += 1
+                    else:
                         failed += 1
+            await self.bot.db.log_event(s.id, None, "reminded", str(sent))
             if failed:  # DMs closed for this server: nothing we can do, one line per session
                 log.info("Reminder for event %s: %d member(s) don't accept DMs from the bot", s.id, failed)
 
@@ -500,6 +505,25 @@ class Sessions(commands.Cog):
             await self.bot.db.update_planned(s.id, reminder_message_id=None)
 
     # ------------------------------------------------------------------ settings (/redbot sessions …)
+    # ------------------------------------------------------------------ admin journal
+    async def journal(self, interaction: discord.Interaction, start: str | None, end: str | None) -> None:
+        """/redbot events journal: every event in a date range with who signed up, switched, dropped out, and when."""
+        try:
+            lo, hi, first, last = date_range(start, end, datetime.now(timezone.utc).astimezone(self.tz))
+        except RangeError as e:
+            await interaction.response.send_message(str(e), ephemeral=True)
+            return
+        now = time.time()
+        events = [JournalEvent(s, await self.bot.db.event_log(s.id), await self.bot.db.signup_rows(s.id))
+                  for s in await self.bot.db.planned_in_range(interaction.guild_id, lo, hi)]
+        await interaction.response.send_message(view=JournalView(self, interaction.guild_id, events, first, last, now),
+                                                ephemeral=True)
+
+    async def journal_csv(self, guild_id: int, events: list[JournalEvent], now: float) -> bytes:
+        ids = {s for e in events for s in [e.s.organizer_id, *(line[1] for line in e.lines)] if s}
+        names = await display_names(self.bot, guild_id, ids)
+        return build_journal_csv(events, names, self.tz, now)
+
     async def configure_channel(self, interaction: discord.Interaction, channel: Any) -> None:
         await interaction.response.defer(ephemeral=True)
         gid = interaction.guild_id

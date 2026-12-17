@@ -138,6 +138,19 @@ CREATE TABLE IF NOT EXISTS game_servers (
     created_at     REAL    NOT NULL
 );
 
+-- Journal of planned events (admin /redbot events journal): who planned, signed up, switched, dropped out,
+-- cancelled, and when. action: planned | going | maybe | out | cancelled | reminded. user_id NULL = the bot.
+-- detail: e.g. "4" (reminder DMs sent). Started with v0.11; older events only have planned_signups.signed_at.
+CREATE TABLE IF NOT EXISTS event_log (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL,
+    user_id    INTEGER,
+    action     TEXT    NOT NULL,
+    detail     TEXT,
+    at         REAL    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS event_log_session ON event_log (session_id, at);
+
 -- Per-member settings that follow the member across servers (/timezone).
 CREATE TABLE IF NOT EXISTS user_settings (
     user_id  INTEGER PRIMARY KEY,
@@ -700,6 +713,7 @@ class Database:
         await self.conn.execute(
             "INSERT INTO planned_signups (session_id, user_id, status, signed_at) VALUES (?, ?, 'going', ?)",
             (session_id, organizer_id, now))
+        await self._log_event(session_id, organizer_id, "planned", "reminder" if remind else None, now)
         await self.conn.commit()
         return await self.get_planned(session_id)
 
@@ -745,7 +759,13 @@ class Database:
         await self.conn.commit()
 
     async def set_signup(self, session_id: int, user_id: int, status: str | None) -> None:
-        """status: 'going', 'maybe' or None (not coming)."""
+        """status: 'going', 'maybe' or None (not coming). Every real change goes into the event journal."""
+        async with self.conn.execute("SELECT status FROM planned_signups WHERE session_id = ? AND user_id = ?",
+                                     (session_id, user_id)) as cur:
+            row = await cur.fetchone()
+        before = row[0] if row else None
+        if before != status:
+            await self._log_event(session_id, user_id, status or "out")
         if status is None:
             await self.conn.execute("DELETE FROM planned_signups WHERE session_id = ? AND user_id = ?",
                                     (session_id, user_id))
@@ -757,6 +777,38 @@ class Database:
                 "ELSE excluded.signed_at END",
                 (session_id, user_id, status, time.time()))
         await self.conn.commit()
+
+    async def _log_event(self, session_id: int, user_id: int | None, action: str, detail: str | None = None,
+                         at: float | None = None) -> None:
+        """Adds a journal line; the caller commits."""
+        await self.conn.execute("INSERT INTO event_log (session_id, user_id, action, detail, at) VALUES (?, ?, ?, ?, ?)",
+                                (session_id, user_id, action, detail, at or time.time()))
+
+    async def log_event(self, session_id: int, user_id: int | None, action: str, detail: str | None = None) -> None:
+        await self._log_event(session_id, user_id, action, detail)
+        await self.conn.commit()
+
+    async def event_log(self, session_id: int) -> list[tuple[int | None, str, str | None, float]]:
+        """(user_id, action, detail, at), oldest first."""
+        async with self.conn.execute("SELECT user_id, action, detail, at FROM event_log WHERE session_id = ? "
+                                     "ORDER BY at, id", (session_id,)) as cur:
+            return [tuple(r) for r in await cur.fetchall()]
+
+    async def planned_in_range(self, guild_id: int, start: float, end: float) -> list[PlannedSession]:
+        """All events (cancelled ones too) that start in [start, end), newest first."""
+        async with self.conn.execute(
+            "SELECT * FROM planned_sessions WHERE guild_id = ? AND starts_at >= ? AND starts_at < ? "
+            "ORDER BY starts_at DESC, id DESC", (guild_id, start, end)
+        ) as cur:
+            return [_planned(r) for r in await cur.fetchall()]
+
+    async def signup_rows(self, session_id: int) -> list[tuple[int, str, float]]:
+        """Current sign-ups: (user_id, status, signed_at)."""
+        async with self.conn.execute(
+            "SELECT user_id, status, signed_at FROM planned_signups WHERE session_id = ? ORDER BY signed_at",
+            (session_id,)
+        ) as cur:
+            return [tuple(r) for r in await cur.fetchall()]
 
     async def signups(self, session_id: int) -> dict[str, list[int]]:
         result: dict[str, list[int]] = {"going": [], "maybe": []}

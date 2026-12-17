@@ -411,3 +411,88 @@ def test_commands_are_called_events():
     assert {"event", "events", "timezone"} <= names and not names & {"session", "sessions"}
     groups = {g.name for g in Admin.redbot.commands}
     assert "events" in groups and "sessions" not in groups
+
+
+async def test_event_journal_logs_every_change(setup):
+    bot, db, cog = setup
+    s = await planned(db, remind=True)
+    await db.set_signup(s.id, 20, "going")
+    await db.set_signup(s.id, 20, "going")   # no change, no line
+    await db.set_signup(s.id, 20, "maybe")
+    await db.set_signup(s.id, 20, None)
+    await cog.cancel(s, MagicMock(id=10, display_name="Dominik"))
+    log = [(u, a, d) for u, a, d, _ in await db.event_log(s.id)]
+    assert log == [(10, "planned", "reminder"), (20, "going", None), (20, "maybe", None), (20, "out", None),
+                   (10, "cancelled", None)]
+
+
+def test_journal_date_range():
+    from datetime import date, datetime
+    from redbot.journal import RangeError, date_range, parse_day
+    today = date(2026, 12, 17)
+    assert parse_day("01.12.", today) == date(2026, 12, 1)
+    assert parse_day("1.12.2025", today) == date(2025, 12, 1)
+    assert parse_day("2026-11-03", today) == date(2026, 11, 3)
+    assert parse_day("20.12.", date(2027, 1, 5)) == date(2026, 12, 20)  # last December
+    assert parse_day("heute", today) == today
+    now = datetime(2026, 12, 17, 9, 0, tzinfo=TZ)
+    lo, hi, first, last = date_range("01.12.", None, now)
+    assert (first, last) == (date(2026, 12, 1), today)
+    assert datetime.fromtimestamp(lo, TZ).hour == 0 and hi - lo == 17 * 86400
+    with pytest.raises(RangeError):
+        date_range("31.02.", None, now)
+    with pytest.raises(RangeError):
+        date_range("01.01.2020", None, now)
+
+
+async def test_journal_overview_timeline_and_csv(setup):
+    from redbot.journal import JournalView
+    bot, db, cog = setup
+    old = await planned(db, starts_in=-86400 * 3)            # before the journal: only final sign-ups
+    await db.conn.execute("DELETE FROM event_log WHERE session_id = ?", (old.id,))
+    await db.conn.execute("INSERT INTO planned_signups VALUES (?, 30, 'maybe', ?)", (old.id, time.time() - 86400 * 4))
+    await db.conn.commit()
+    new = await planned(db, starts_in=-86400, remind=True)
+    await db.set_signup(new.id, 20, "going")
+    await db.set_signup(new.id, 21, "going")
+    await db.set_signup(new.id, 21, None)
+    gone = await planned(db, starts_in=-3600)
+    await cog.cancel(gone, MagicMock(id=10, display_name="Dominik"))
+    i = interaction(admin=True)
+    await cog.journal(i, None, None)
+    view = i.response.send_message.await_args.kwargs["view"]
+    assert isinstance(view, JournalView) and len(view.events) == 3
+    text = str(view.to_components())
+    assert "3 events" in text and "2 happened · 1 cancelled" in text
+    assert "✖ 1" in text and "Download CSV" in text and "Pick an event" in text
+    # open the newest-but-one event (the one with the journal)
+    pick = interaction(admin=True)
+    await view._open(pick, new.id)
+    timeline = str(pick.response.edit_message.await_args.kwargs["view"].to_components())
+    assert "<@10> planned it (🔔 reminder on)" in timeline
+    assert "<@21> → ✖ Can't make it" in timeline and "Dropped out 1 <@21>" in timeline
+    old_pick = interaction(admin=True)
+    await view._open(old_pick, old.id)
+    assert "before the journal started" in str(old_pick.response.edit_message.await_args.kwargs["view"].to_components())
+    # CSV
+    cog.journal_csv = AsyncMock(wraps=cog.journal_csv)
+    import redbot.cogs.sessions as mod
+    orig = mod.display_names
+    mod.display_names = AsyncMock(return_value={10: "Dominik", 20: "Luna"})
+    try:
+        c = interaction(admin=True)
+        await view._csv(c)
+    finally:
+        mod.display_names = orig
+    f = c.response.send_message.await_args.kwargs["file"]
+    rows = f.fp.read().decode("utf-8-sig").splitlines()
+    assert rows[0].startswith("event_id,start (Europe/Berlin)")
+    assert any(",Luna,20,going," in r for r in rows) and any(",cancelled,," in r for r in rows)
+    assert any(r.endswith(",yes") for r in rows)  # old data marked
+
+
+async def test_journal_rejects_bad_dates(setup):
+    bot, db, cog = setup
+    i = interaction(admin=True)
+    await cog.journal(i, "32.13.", None)
+    assert "isn't a real date" in i.response.send_message.await_args.args[0]
