@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-17
+
 ### Changed
 - The **session menu** ("Pick a session") under the shared calendar no longer shows Berlin clock times (Dominik):
   a menu can't show each member their own time, so it shows day and game only, and the "Who's coming" list right
