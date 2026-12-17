@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-17
+
 ### Fixed
 - A session (or board entry) for a game typed as **"Test"** showed up as **"FragPunk"**: Discord's game list has
   junk aliases, and any alias renamed the game. Aliases are now ignored when they're a generic word (test, launcher,
