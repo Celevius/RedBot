@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.14.3] - 2026-12-17
+
 ### Changed
 - **Adding a wishlist game is one form again, with what matters** (Dominik): **Add a game** asks for the game, its
   dates (🧪 Beta / Early access, 🚀 Release, ➕ DLC / Seasons) and platforms, and the game is saved on Submit. Links
