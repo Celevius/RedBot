@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.20.3] - 2026-12-17
+
 ### Changed
 - **Game cards show every player's name again** (Dominik), not only 5 per line. Times stay in **👥 All players**.
   Only a very full line (about 60 names) ends with "+N more", because a Discord message holds 4000 characters.
