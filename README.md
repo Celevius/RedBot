@@ -16,10 +16,10 @@ A **board channel** shows one big card per game that members of the server have 
   it recently,
 - a wide picture of the game (Steam artwork, or Discord's cover art). Games without one show their icon instead,
 - 🟢 **Playing now**: everyone Discord shows in the game at the moment, and since when,
-- 📌 **Playing these days**: everyone who added the game by hand (**Add a game**, `/playing`, **I'm playing this
-  too**), for as many days as they chose,
-- 🕒 **Last played**: everyone who played it in the last days, each with a "2 hours ago" / "3 days ago" time
-  (shown in every reader's own time zone). Cards nobody is playing right now turn grey,
+- 🕒 **Played recently**: everyone who played it in the last days, each with a "2 hours ago" / "3 days ago" time
+  (shown in every reader's own time zone), and everyone who added the game by hand (**Add a game**, `/playing`,
+  **I'm playing this too**), marked 📌 "added manually" for as many days as they chose. Cards nobody is playing
+  right now turn grey,
 - player names are clickable: click one to open the profile and send a message. Nobody gets pinged by the
   board,
 - who is **looking for players** (🔎, card turns green), with their note, e.g. "ranked, need 2 more",
@@ -27,7 +27,7 @@ A **board channel** shows one big card per game that members of the server have 
   - **🎮 I'm playing this too**: puts you on the card (for 1 day by default),
   - **🔎 Looking for players**: asks for an optional note and marks you as looking for players. Press it again to
     stop looking,
-  - **Leave**: asks first, then takes you off this one card (also your manual entry and "Last played"), your
+  - **Leave**: asks first, then takes you off this one card (also your manual entry and "Played recently"), your
     other games stay. For a game that is
     detected automatically while you're still in it, it stays hidden until you play something else. If you play
     the game again later, you're back on the card.
@@ -39,11 +39,11 @@ Games get on the board in two ways:
 
 1. **Manually** with the **➕ Add a game** button under the board (or `/playing`). A form asks for the game,
    whether you're looking for players, an optional note and how many days to show it (1 day by default, up to
-   14). Works for every game, also console and mobile games. You're listed under "Playing these days" for that
+   14). Works for every game, also console and mobile games. You're listed under "Played recently" (marked 📌) for that
    long. When Discord detects you in the game, you show under "Playing now"; when you quit, you're back under
-   "Playing these days" until your days are up.
+   "Played recently" until your days are up.
 2. **Automatically** from the "Playing ..." status Discord already shows for members. When they stop, they move
-   from "Playing now" to "Last played".
+   from "Playing now" to "Played recently".
 
 A member can be on several cards at once, e.g. playing WoW now and GTA yesterday, or a `/playing` entry for one
 game while Discord detects another. The **most played game is at the bottom**, right above **Add a game**, because Discord
@@ -234,7 +234,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | Command | Who | What it does |
 | --- | --- | --- |
 | `/playing game [looking_for_players] [note] [days]` | everyone | Same as the **Add a game** button: show yourself as playing a game, for `days` (default 1, max 14). Use it once per game; running it again for the same game updates that entry. |
-| `/stop-playing` | everyone | You're no longer shown as playing right now (you stay under "Last played"; use **Leave** on a card to remove yourself from a game). |
+| `/stop-playing` | everyone | You're no longer shown as playing right now (you stay under "Played recently"; use **Leave** on a card to remove yourself from a game). |
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
 | `/event game when [note] [slots] [hours] [reminder]` | everyone | Plan an event. `slots` = max. players, `hours` = about how long (default 2), `reminder:True` = DM everyone signed up 15 min before. You're signed up automatically. |
@@ -605,7 +605,7 @@ contains `Dockerfile.windows` and run `git pull`.
 - The board's 11 messages are always edited in place and re-sorted on every refresh (most played at the bottom). Games older than the retention window drop off (checked every hour). If someone deletes
   one of the messages, the bot posts a replacement silently. Leave the board channel to the bot, otherwise other
   messages end up between the cards.
-- "Last played" comes from the same play-time log as `/stats`, so after updating, the board already shows what
+- "Played recently" comes from the same play-time log as `/stats`, so after updating, the board already shows what
   was played in the days before. Very short stretches (under a minute) aren't counted.
 
 ## App icon

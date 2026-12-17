@@ -259,7 +259,7 @@ async def test_manual_entry_is_not_playing_now_and_survives_playing_it(setup):
     await cog.add_manual(i, "World of Warcraft Classic", False, None, 14)
     s = await one(db)
     until = s.expires_at
-    assert "📌 **Playing these days:** <@10>" in player_text([s]) and "Playing now" not in player_text([s])
+    assert "🕒 **Played recently:** <@10> 📌" in player_text([s]) and "Playing now" not in player_text([s])
 
     wow = discord.Activity(type=discord.ActivityType.playing, name="World of Warcraft Classic")
     m = SimpleNamespace(id=10, display_name="Dom", bot=False, guild=SimpleNamespace(id=1), activities=(wow,))

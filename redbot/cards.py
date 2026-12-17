@@ -73,27 +73,27 @@ def _join_capped(parts: list[str], limit: int) -> str:
 
 
 def player_text(players: list[Session], recent: list[RecentPlay] | None = None) -> str:
-    """Who Discord shows playing right now, who added the game by hand ("playing these days"), who of them looks
-    for players, then who played it in the last days."""
+    """Who Discord shows playing right now (and who looks for players), then who played it recently. Games members
+    added by hand (Add a game, /playing) are listed under "Played recently", marked 📌 (Dominik)."""
     lines = []
     live = [p for p in players if p.source == "auto"]
-    listed = [p for p in players if p.source != "auto"]
+    listed = sorted((p for p in players if p.source != "auto"), key=lambda p: (not p.lfg, -p.started_at))
     if live:
         ordered = sorted(live, key=lambda p: (not p.lfg, p.started_at))
         lines.append("🟢 **Playing now:** " + _join_capped([_name(p) for p in ordered], MAX_PLAYER_TEXT // 3))
-    if listed:
-        ordered = sorted(listed, key=lambda p: (not p.lfg, p.started_at))
-        lines.append("📌 **Playing these days:** " + _join_capped([_name(p) for p in ordered], MAX_PLAYER_TEXT // 3))
     lines += lfg_lines(players)[:10]
     if live:
         lines.append(f"-# playing since <t:{int(min(p.started_at for p in live))}:R>")
-    if recent:
-        ordered_recent = sorted(recent, key=lambda r: -r.last_played)
-        parts = [f"{_name(r)} <t:{int(r.last_played)}:R>" for r in ordered_recent[:MAX_RECENT_SHOWN]]
-        text = _join_capped(parts, MAX_PLAYER_TEXT // 3)
-        if len(ordered_recent) > MAX_RECENT_SHOWN and "… and" not in text:
-            text += f" · … and {len(ordered_recent) - MAX_RECENT_SHOWN} more"
-        lines.append("🕒 **Last played:** " + text)
+    parts = [f"{_name(p)} 📌" for p in listed]
+    parts += [f"{_name(r)} <t:{int(r.last_played)}:R>" for r in sorted(recent or [], key=lambda r: -r.last_played)]
+    if parts:
+        total = len(parts)
+        text = _join_capped(parts[:MAX_RECENT_SHOWN], MAX_PLAYER_TEXT // 2)
+        if total > MAX_RECENT_SHOWN and "… and" not in text:
+            text += f" · … and {total - MAX_RECENT_SHOWN} more"
+        lines.append("🕒 **Played recently:** " + text)
+        if listed:
+            lines.append("-# 📌 added manually")
     return "\n".join(lines)
 
 
@@ -213,10 +213,9 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
     live = sum(1 for p in players if p.source == "auto")
     if live:
         parts.append(f"🟢 {live} PLAYING NOW")
-    if len(players) > live:
-        parts.append(f"📌 {len(players) - live} PLAYING THESE DAYS")
-    if recent:
-        parts.append(f"{len(recent)} PLAYED RECENTLY")
+    played_recently = len(players) - live + len(recent)
+    if played_recently:
+        parts.append(f"{played_recently} PLAYED RECENTLY")
     if lfg_count:
         parts.append(f"🔎 {lfg_count} LOOKING FOR PLAYERS")
     heading = "-# " + " · ".join(parts)
