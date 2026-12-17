@@ -224,6 +224,23 @@ class ServerModal(ui.Modal):
                                       check=self.check.value.strip(), role_id=role.id if role else None)
 
 
+class PickServer(ui.View):
+    """/redbot servers list: pick a server (admins see all), then the same buttons as "Manage"."""
+
+    def __init__(self, cog: Any, servers: list[GameServer]) -> None:
+        super().__init__(timeout=600)
+        self.cog = cog
+        self.select = ui.Select(placeholder="Pick a server to change, check or remove", options=[
+            discord.SelectOption(label=f"#{s.id} {s.game_name}"[:100], value=str(s.id),
+                                 description=f"{s.check_address}:{s.check_port}"[:100])
+            for s in servers[:25]])
+        self.select.callback = self._picked
+        self.add_item(self.select)
+
+    async def _picked(self, interaction: discord.Interaction) -> None:
+        await self.cog.manage(interaction, int(self.select.values[0]))
+
+
 class ManageView(ui.View):
     """Shown only to the host (or an admin) after pressing "Manage"."""
 

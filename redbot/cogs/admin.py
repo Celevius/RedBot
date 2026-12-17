@@ -116,6 +116,19 @@ class Admin(commands.Cog):
     async def servers_host_role(self, interaction: discord.Interaction, role: discord.Role | None = None) -> None:
         await self.bot.get_cog("Servers").configure_host_role(interaction, role)
 
+    @servers.command(name="list", description="Show every saved game server (also dead ones) to change or remove them")
+    async def servers_list(self, interaction: discord.Interaction) -> None:
+        await self.bot.get_cog("Servers").list_servers(interaction)
+
+    @servers.command(name="remove", description="Remove a saved game server, e.g. one that doesn't exist any more")
+    @app_commands.describe(server="The server, as #id game · status check address")
+    async def servers_remove(self, interaction: discord.Interaction, server: int) -> None:
+        await self.bot.get_cog("Servers").remove(interaction, server)
+
+    @servers_remove.autocomplete("server")
+    async def _server_autocomplete(self, interaction: discord.Interaction, current: str):
+        return await self.bot.get_cog("Servers").server_autocomplete(interaction, current)
+
     # ------------------------------------------------------------------ /redbot wishlist ...
     wishlist = app_commands.Group(name="wishlist", description="The game wishlist (upcoming games)", parent=redbot)
 

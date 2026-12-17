@@ -5,7 +5,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.11.1** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.12.1** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -66,7 +66,9 @@ older ones out of sight):
 - a menu to **pick an event**: it opens that event's card just for you, with the game's artwork, everyone who
   is going or maybe coming, and the buttons **✅ Going**, **🤔 Maybe**, **Can't make it** (and **Cancel event** for
   the organizer and admins),
-- **➕ Plan an event** and **🗓️ My events**. The form asks for the game (typed) and has dropdowns for the
+- **🗓️ My events** lists the events you're going to or maybe joining (in your own time) with a menu to reopen
+  any of them and change your sign-up, also after you dismissed its card.
+- **➕ Plan an event**. The form asks for the game (typed) and has dropdowns for the
   **day** (today and the next 24 days), the **time** (10:00 to 01:00; 00:00 to 01:00 count as the night after the
   chosen day), the **duration** (1 to 12 hours, 2 by default) and a **🔔 Reminder** checkbox. Nothing can be
   mistyped. A form holds at most 5 fields, so the optional **note** is added with the **📝 Add a note** button
@@ -237,6 +239,8 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot servers channel channel` | Manage Server | Choose the channel for the game server list. The old list messages are removed. |
 | `/redbot wishlist channel channel` | Manage Server | Choose the channel for the game wishlist (release timeline). The old wishlist message is removed. |
 | `/redbot servers host-role [role]` | Manage Server | Members with this role can add their own game servers. Without a role: only admins. |
+| `/redbot servers list` | Manage Server | Show every saved game server (also dead ones) with status, status check address and host, and pick one to change, check or remove. |
+| `/redbot servers remove server` | Manage Server | Remove a saved game server, e.g. one that doesn't exist any more. Pick it from the list Discord suggests. |
 | `/redbot board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
 All server management commands start with `/redbot`. Discord shows them only to people with the **Manage Server**

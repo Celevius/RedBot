@@ -18,7 +18,7 @@ from discord.ext import commands, tasks
 from ..board import NO_PING, get_text_channel
 from ..db import GameServer
 from ..gameserver import DEFAULT_TIMEOUT, HOST_ALIAS, PRIVATE_NOT_ALLOWED, ServerStatus, describe, explain, is_public, probe, resolve_address
-from ..server_cards import (ManageView, ServerModal, render_server_card, render_servers_header,
+from ..server_cards import (ManageView, PickServer, ServerModal, render_server_card, render_servers_header,
                             view_hash)
 from ..vault import Vault, load_key
 from .playing import NOT_IN_SERVER
@@ -416,6 +416,47 @@ class Servers(commands.Cog):
         log.info("%s removed game server %s (%s)", interaction.user, server.id, server.game_name)
         await interaction.followup.send(f"Removed **{discord.utils.escape_markdown(server.game_name)}**.",
                                         ephemeral=True)
+
+    # ------------------------------------------------------------------ admin overview (/redbot servers list|remove)
+    def _status_word(self, server: GameServer) -> str:
+        state = self.states.get(server.id)
+        status = state.status if state else None
+        if status is None:
+            return "⚪ not checked yet"
+        if status.online:
+            return "🟢 online"
+        since = f" since <t:{int(state.since)}:R>" if state.since else " since the bot started"
+        return "🔴 offline" + since
+
+    async def list_servers(self, interaction: discord.Interaction) -> None:
+        """Every server saved for this Discord server, also dead ones, with a menu to manage/remove them."""
+        servers = await self.bot.db.guild_servers(interaction.guild_id)
+        if not servers:
+            await interaction.response.send_message("No game servers are saved.", ephemeral=True)
+            return
+        guild = self.bot.get_guild(interaction.guild_id)
+        lines = []
+        for s in servers:
+            owner = f"<@{s.owner_id}>"
+            if guild is not None and guild.get_member(s.owner_id) is None:
+                owner += " (left the server?)"
+            lines.append(f"**#{s.id} {discord.utils.escape_markdown(s.game_name)}** · {self._status_word(s)} · "
+                         f"check `{s.check_address}:{s.check_port}` · host {owner}")
+        text = f"### 🖥️ {len(servers)} game server{'s' if len(servers) != 1 else ''}\n" + "\n".join(lines)
+        if len(text) > 1800:
+            text = text[:1800].rsplit("\n", 1)[0] + "\n… use `/redbot servers remove` for the rest"
+        text += "\n-# Pick one below to change, check or remove it."
+        await interaction.response.send_message(text, view=PickServer(self, servers), ephemeral=True,
+                                                allowed_mentions=NO_PING)
+
+    async def server_autocomplete(self, interaction: discord.Interaction, current: str):
+        current = current.lower()
+        choices = []
+        for s in await self.bot.db.guild_servers(interaction.guild_id):
+            label = f"#{s.id} {s.game_name} · {s.check_address}:{s.check_port}"
+            if current in label.lower():
+                choices.append(discord.app_commands.Choice(name=label[:100], value=s.id))
+        return choices[:25]
 
     # ------------------------------------------------------------------ settings (/redbot servers …)
     async def configure_channel(self, interaction: discord.Interaction, channel: Any) -> None:
