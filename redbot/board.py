@@ -68,7 +68,8 @@ def board_games(sessions: list[Session], recent: list[RecentPlay]) -> list[Board
     for r in recent:
         games.setdefault(r.game_key, BoardGame(r.game_key)).recent.append(r)
     return sorted(games.values(), key=lambda g: (
-        -(len(g.live) + len(g.recent)), -len(g.live), -g.last_activity,
+        -(len(g.live) + len(g.recent)), -sum(1 for s in g.live if s.source == "auto"), -len(g.live),
+        -g.last_activity,
         min((s.started_at for s in g.live), default=0)))
 
 
@@ -314,9 +315,10 @@ class BoardManager:
         # The board is a fixed set of BOARD_SLOTS messages (top 10 cards + a last one with "Also played" and
         # "Add a game"), oldest message at the top. Each refresh edits them in place; unused ones show a tiny "·". New messages are only posted (silently)
         # when the board is first set up or someone deleted one, so a game starting never notifies anyone.
-        # Most played game on the top message; spare messages go between the cards and "Add a game" at the bottom.
-        cards = list(wanted.values())
-        cards = cards + [render_spare()] * (BOARD_SLOTS - len(cards) - 1) + [footer]
+        # Discord opens a channel at the bottom, so the most played game sits at the bottom, right above
+        # "Add a game"; less played games go up, spare messages on top.
+        cards = list(wanted.values())[::-1]
+        cards = [render_spare()] * (BOARD_SLOTS - len(cards) - 1) + cards + [footer]
         existing = await self.db.board_messages(guild_id)
         slots = sorted((message_id, digest, key) for key, (message_id, digest) in existing.items())
         for message_id, _, key in slots[BOARD_SLOTS:]:  # e.g. one card per game from before 0.7

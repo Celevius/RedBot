@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     source      TEXT    NOT NULL,
     started_at  REAL    NOT NULL,
     expires_at  REAL,
+    listed_until REAL,   -- detected entry that also has a manual "playing these days" entry until then
     PRIMARY KEY (guild_id, user_id, game_key)
 );
 """
@@ -273,6 +274,9 @@ class Session:
     source: str
     started_at: float
     expires_at: float | None
+    # On a detected ('auto') entry: the member also added the game by hand until then. When Discord stops showing
+    # the game, the entry turns back into that manual one instead of disappearing.
+    listed_until: float | None = None
 
 
 @dataclass
@@ -357,7 +361,10 @@ class Database:
             await self.conn.executescript(
                 "ALTER TABLE sessions RENAME TO sessions_old;" + SESSIONS_TABLE +
                 "INSERT INTO sessions SELECT guild_id, user_id, game_key, game_name, note, lfg, source, started_at, "
-                "expires_at FROM sessions_old; DROP TABLE sessions_old;")
+                "expires_at, NULL FROM sessions_old; DROP TABLE sessions_old;")
+        async with self.conn.execute("PRAGMA table_info(sessions)") as cur:
+            if "listed_until" not in {r[1] for r in await cur.fetchall()}:
+                await self.conn.execute("ALTER TABLE sessions ADD COLUMN listed_until REAL")
         async with self.conn.execute("PRAGMA table_info(games)") as cur:
             columns = {r[1] for r in await cur.fetchall()}
         if "banner_url" not in columns:
@@ -442,27 +449,32 @@ class Database:
         if s.source == "auto":
             for other in await self.user_sessions(s.guild_id, s.user_id, source="auto"):
                 if other.game_key != s.game_key:
-                    await self._log_play(other, now)
-                    await self.conn.execute(
-                        "DELETE FROM sessions WHERE guild_id = ? AND user_id = ? AND game_key = ?",
-                        (s.guild_id, s.user_id, other.game_key))
+                    await self._end_auto(other, now)
         await self.conn.execute(
-            "INSERT INTO sessions (guild_id, user_id, game_key, game_name, note, lfg, source, started_at, expires_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "INSERT INTO sessions (guild_id, user_id, game_key, game_name, note, lfg, source, started_at, expires_at, "
+            "listed_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(guild_id, user_id, game_key) DO UPDATE SET "
             "game_name = excluded.game_name, note = excluded.note, lfg = excluded.lfg, "
-            "source = excluded.source, started_at = excluded.started_at, expires_at = excluded.expires_at",
-            (s.guild_id, s.user_id, s.game_key, s.game_name, s.note, int(s.lfg), s.source, s.started_at, s.expires_at),
+            "source = excluded.source, started_at = excluded.started_at, expires_at = excluded.expires_at, "
+            "listed_until = excluded.listed_until",
+            (s.guild_id, s.user_id, s.game_key, s.game_name, s.note, int(s.lfg), s.source, s.started_at, s.expires_at,
+             s.listed_until),
         )
         await self.conn.commit()
 
     async def delete_session(self, guild_id: int, user_id: int, source: str | None = None,
                              game_key: str | None = None) -> bool:
-        """End the member's entries (all of them, or only one source or game). True if something was removed."""
+        """End the member's entries (all of them, or only one source or game). True if something was removed.
+
+        source="auto" means Discord no longer shows the game: a game the member also added by hand then stays on the
+        board as that manual entry. Without a source the entries are removed completely."""
         removed = [s for s in await self.user_sessions(guild_id, user_id, source)
                    if game_key is None or s.game_key == game_key]
         now = time.time()
         for old in removed:
+            if source == "auto":
+                await self._end_auto(old, now)
+                continue
             await self._log_play(old, now)
             await self.conn.execute("DELETE FROM sessions WHERE guild_id = ? AND user_id = ? AND game_key = ?",
                                     (guild_id, user_id, old.game_key))
@@ -482,11 +494,7 @@ class Database:
         stale = [s.user_id for s in stale_rows]
         end = ended_at or time.time()
         for s in stale_rows:
-            await self._log_play(s, max(end, s.started_at))
-        for uid in stale:
-            await self.conn.execute(
-                "DELETE FROM sessions WHERE guild_id = ? AND user_id = ? AND source = 'auto'", (guild_id, uid)
-            )
+            await self._end_auto(s, max(end, s.started_at))
         await self.conn.commit()
         return len(stale)
 
@@ -686,6 +694,19 @@ class Database:
         await self.conn.commit()
 
     # ---- play-time log (for /stats) ------------------------------------
+    async def _end_auto(self, s: Session, ended_at: float) -> None:
+        """Discord stopped showing a detected game. Log the play time; if the member also added the game by hand,
+        keep it on the board as that manual entry until its end. Doesn't commit."""
+        await self._log_play(s, ended_at)
+        if s.listed_until and s.listed_until > time.time():
+            await self.conn.execute(
+                "UPDATE sessions SET source = 'manual', started_at = ?, expires_at = ?, listed_until = NULL "
+                "WHERE guild_id = ? AND user_id = ? AND game_key = ?",
+                (ended_at, s.listed_until, s.guild_id, s.user_id, s.game_key))
+        else:
+            await self.conn.execute("DELETE FROM sessions WHERE guild_id = ? AND user_id = ? AND game_key = ?",
+                                    (s.guild_id, s.user_id, s.game_key))
+
     async def _log_play(self, s: Session, ended_at: float) -> None:
         """Record a finished stretch of play. Doesn't commit: the caller's write does.
 
@@ -1056,5 +1077,5 @@ def _session(row) -> Session:
     return Session(
         guild_id=row["guild_id"], user_id=row["user_id"], game_key=row["game_key"], game_name=row["game_name"],
         note=row["note"], lfg=bool(row["lfg"]), source=row["source"], started_at=row["started_at"],
-        expires_at=row["expires_at"],
+        expires_at=row["expires_at"], listed_until=row["listed_until"],
     )

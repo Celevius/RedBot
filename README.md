@@ -15,7 +15,9 @@ A **board channel** shows one big card per game that members of the server have 
 - the game's name (linked to its store page if it has one), how many people play it right now and how many played
   it recently,
 - a wide picture of the game (Steam artwork, or Discord's cover art). Games without one show their icon instead,
-- 🟢 **Playing now**: everyone in the game at the moment, and since when,
+- 🟢 **Playing now**: everyone Discord shows in the game at the moment, and since when,
+- 📌 **Playing these days**: everyone who added the game by hand (**Add a game**, `/playing`, **I'm playing this
+  too**), for as many days as they chose,
 - 🕒 **Last played**: everyone who played it in the last days, each with a "2 hours ago" / "3 days ago" time
   (shown in every reader's own time zone). Cards nobody is playing right now turn grey,
 - player names are clickable: click one to open the profile and send a message. Nobody gets pinged by the
@@ -25,7 +27,8 @@ A **board channel** shows one big card per game that members of the server have 
   - **🎮 I'm playing this too**: puts you on the card (for 1 day by default),
   - **🔎 Looking for players**: asks for an optional note and marks you as looking for players. Press it again to
     stop looking,
-  - **Leave**: takes you off this one card (also from "Last played"), your other games stay. For a game that is
+  - **Leave**: asks first, then takes you off this one card (also your manual entry and "Last played"), your
+    other games stay. For a game that is
     detected automatically while you're still in it, it stays hidden until you play something else. If you play
     the game again later, you're back on the card.
 
@@ -36,18 +39,21 @@ Games get on the board in two ways:
 
 1. **Manually** with the **➕ Add a game** button under the board (or `/playing`). A form asks for the game,
    whether you're looking for players, an optional note and how many days to show it (1 day by default, up to
-   14). Works for every game, also console and mobile games.
+   14). Works for every game, also console and mobile games. You're listed under "Playing these days" for that
+   long. When Discord detects you in the game, you show under "Playing now"; when you quit, you're back under
+   "Playing these days" until your days are up.
 2. **Automatically** from the "Playing ..." status Discord already shows for members. When they stop, they move
    from "Playing now" to "Last played".
 
 A member can be on several cards at once, e.g. playing WoW now and GTA yesterday, or a `/playing` entry for one
-game while Discord detects another. The **most played games are at the top**: most players in the last days (playing
-now and last played together), then most players right now, then the most recent activity.
+game while Discord detects another. The **most played game is at the bottom**, right above **Add a game**, because Discord
+opens a channel at the bottom; less played games go further up. "Most played" = most players in the last days
+(all three lists together), then most players right now, then the most recent activity.
 
 The board is a **fixed set of 11 messages**: the top 10 games as big cards and, at the bottom, one compact card
 with **"Also played"** (the games that don't fit) and the **➕ Add a game** button. The bot posts them once (silently) when the board channel is set and from then on only edits
 them, so a game starting never creates a new post, notification or unread badge. Unused messages show a small "·"
-above the "Add a game" message.
+at the top of the board.
 
 Button presses show up right away. Everything else is refreshed every 60 seconds (configurable). It is deliberately not live, to stay well within
 Discord's rate limits.
@@ -594,7 +600,7 @@ contains `Dockerfile.windows` and run `git pull`.
   store's own data, because newer games no longer have the classic `.../steam/apps/<id>/header.jpg` link.
 - **Automatic detection** only sees what members share publicly in their Discord status. If someone hides their
   activity in Discord, or uses `/auto-detect enabled:False`, they're not added automatically.
-- The board's 11 messages are always edited in place and re-sorted on every refresh (most played first). Games older than the retention window drop off (checked every hour). If someone deletes
+- The board's 11 messages are always edited in place and re-sorted on every refresh (most played at the bottom). Games older than the retention window drop off (checked every hour). If someone deletes
   one of the messages, the bot posts a replacement silently. Leave the board channel to the bot, otherwise other
   messages end up between the cards.
 - "Last played" comes from the same play-time log as `/stats`, so after updating, the board already shows what

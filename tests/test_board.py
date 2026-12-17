@@ -24,7 +24,7 @@ def _texts(view):
 
 def test_render_card_shows_icon_lfg_players_and_buttons():
     game = Game("cs2", "Counter-Strike 2", "https://img/x.jpg", "https://store/730", False, None)
-    players = [make(1), make(2, lfg=True, note="need 2 more", source="auto")]
+    players = [make(1, source="auto"), make(2, lfg=True, note="need 2 more", source="auto")]
     view = render_card(game, players)
     text = _texts(view)
     assert "2 PLAYING NOW" in text and "1 LOOKING FOR PLAYERS" in text
@@ -164,7 +164,7 @@ async def test_board_sync_posts_edits_and_deletes(db):
     await board.sync(1)  # a game starts: the card above "Add a game" is edited, nothing new is posted
     assert channel.send.await_count == BOARD_SLOTS and partial.delete.await_count == 0
     assert partial.edit.await_count == 1
-    assert channel.get_partial_message.call_args.args[0] == 100  # most played game on the top message
+    assert channel.get_partial_message.call_args.args[0] == 100 + BOARD_SLOTS - 2  # right above "Add a game"
     assert partial.edit.await_args.kwargs["allowed_mentions"].users is True  # clickable names, no ping on edits
 
     await board.sync(1)  # nothing changed -> no API calls
@@ -172,10 +172,10 @@ async def test_board_sync_posts_edits_and_deletes(db):
 
     await db.upsert_session(make(11, "valheim", "Valheim"))
     await db.upsert_session(make(12, "valheim", "Valheim"))
-    await board.sync(1)  # Valheim has more players: it takes the top message, CS2 moves to the second
+    await board.sync(1)  # Valheim has more players: it goes right above "Add a game", CS2 one message up
     assert channel.send.await_count == BOARD_SLOTS and partial.edit.await_count == 3
     edited = [c.args[0] for c in channel.get_partial_message.call_args_list[-2:]]
-    assert edited == [100, 101]
+    assert edited == [100 + BOARD_SLOTS - 3, 100 + BOARD_SLOTS - 2]
 
     await db.delete_session(1, 11)
     await db.delete_session(1, 12)
@@ -205,7 +205,7 @@ def test_big_card_uses_banner_and_lists_lfg():
     assert [c["type"] for c in comps] == [10, 12, 10, 14, 1]  # header, gallery, players, separator, buttons
     assert comps[1]["items"][0]["media"]["url"] == "https://banner.jpg"
     text = comps[2]["content"]
-    assert text.splitlines()[0] == "🟢 **Playing now:** <@2> · <@1>"
+    assert text.splitlines()[0] == "📌 **Playing these days:** <@2> · <@1>"
     assert "🔎 <@2> is **looking for players**: „Raid tonight“" in text
 
 
