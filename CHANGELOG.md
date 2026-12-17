@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-17
+
 ### Fixed
 - **Game pictures on the board are back** (Dominik: cards showed only the game's name). The new same-size pictures
   read only the first few kilobytes of each artwork, so every card fell back to the name banner. The whole picture
