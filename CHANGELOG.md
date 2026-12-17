@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-17
+
 ### Added
 - **"Also played" is its own card at the top of the board** (Dominik), and every game on it has a **🎮 Join** button
   (from the 11th game on, a "Join another game…" menu), so joining a game outside the top 10 is as easy as on the
