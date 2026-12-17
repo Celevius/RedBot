@@ -33,7 +33,7 @@ def test_render_card_shows_icon_lfg_players_and_buttons():
     assert "„need 2 more“" in text
     assert text.index("<@2>") < text.index("<@1>")  # looking-for-players first, names are clickable mentions
     ids = [c["custom_id"] for c in view.to_components()[0]["components"][-1]["components"]]
-    assert ids == ["board:join:cs2", "board:lfg:cs2", "board:leave:cs2"]
+    assert ids == ["board:join:cs2", "board:lfg:cs2", "board:all:cs2", "board:leave:cs2"]
     assert card_hash(view) == card_hash(render_card(game, players))
     assert card_hash(view).startswith("v2:")
 
@@ -166,6 +166,8 @@ async def test_board_sync_posts_edits_and_deletes(db):
     assert partial.edit.await_count == 1
     assert channel.get_partial_message.call_args.args[0] == 100 + BOARD_SLOTS - 2  # right above "Add a game"
     assert partial.edit.await_args.kwargs["allowed_mentions"].users is True  # clickable names, no ping on edits
+    picture = partial.edit.await_args.kwargs["attachments"]  # same-size picture attached to the card (design B)
+    assert len(picture) == 1 and picture[0].filename.startswith("banner-")
 
     await board.sync(1)  # nothing changed -> no API calls
     assert partial.edit.await_count == 1

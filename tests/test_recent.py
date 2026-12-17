@@ -94,7 +94,7 @@ def test_card_shows_playing_now_and_last_played():
     text = str(view.to_components())
     assert "1 PLAYING NOW · 1 PLAYED RECENTLY" in text
     assert "🟢 **Playing now:** <@1>" in text
-    assert f"🕒 **Played recently:** <@2> <t:{t - 7200}:R>" in text
+    assert "🕒 **Played recently:** <@2>" in text and "All players (2)" in text  # times are in "All players"
 
     only_recent = render_card(game, [], [RecentPlay(2, "gta", "GTA", t)])
     assert "PLAYING NOW" not in str(only_recent.to_components())

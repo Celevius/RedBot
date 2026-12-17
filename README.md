@@ -14,26 +14,30 @@ A **board channel** shows one big card per game that members of the server have 
 
 - the game's name (linked to its store page if it has one), how many people play it right now and how many played
   it recently,
-- a wide picture of the game (Steam artwork, or Discord's cover art). Games without one show their icon instead,
-- 🟢 **Playing now**: everyone Discord shows in the game at the moment, and since when,
-- 🕒 **Played recently**: everyone who played it in the last days, each with a "2 hours ago" / "3 days ago" time
-  (shown in every reader's own time zone), and everyone who added the game by hand (**Add a game**, `/playing`,
-  **I'm playing this too**), marked 📌 "added manually" for as many days as they chose. Cards nobody is playing
-  right now turn grey,
+- a picture of the game, **the same size on every card** so all cards are equally wide. The bot draws it from the
+  game's artwork (Steam's header art is cropped to fit; Discord's square or tall cover art sits in the middle on a
+  blurred copy of itself; a game without artwork gets a banner with its name) and attaches it to the card. This
+  needs the **Attach Files** permission in the board channel; without it the cards fall back to the plain artwork,
+- 🟢 **Playing now**: who Discord shows in the game at the moment, at most 5 names, then "+N more",
+- 🕒 **Played recently**: who played it in the last days, newest first, and who added the game by hand (**Add a
+  game**, `/playing`, **Join**), marked 📌 "added manually". Also at most 5 names, then "+N more". Cards nobody is
+  playing right now turn grey,
 - player names are clickable: click one to open the profile and send a message. Nobody gets pinged by the
   board,
-- who is **looking for players** (🔎, card turns green), with their note, e.g. "ranked, need 2 more",
-- three buttons:
-  - **🎮 I'm playing this too**: puts you on the card (for 1 day by default),
-  - **🔎 Looking for players**: asks for an optional note and marks you as looking for players. Press it again to
-    stop looking,
+- who is **looking for players** (🔎, card turns green), with their note, e.g. "ranked, need 2 more" (2 lines, then
+  "+N more looking for players"),
+- four buttons:
+  - **🎮 Join**: puts you on the card (for 1 day by default),
+  - **🔎 LFG**: asks for an optional note and marks you as looking for players. Press it again to stop looking,
+  - **👥 All players (N)**: shows you privately everyone on the card, with since when they play or when they last
+    played, who is looking for players and until when manual entries last,
   - **Leave**: asks first, then takes you off this one card (also your manual entry and "Played recently"), your
     other games stay. For a game that is
     detected automatically while you're still in it, it stays hidden until you play something else. If you play
     the game again later, you're back on the card.
 
-The cards use Discord's newer message layout ("Components V2"), which current Discord apps show. A card holds up
-to about 40 players before it says "… and N more".
+The cards use Discord's newer message layout ("Components V2"), which current Discord apps show. Because each card
+lists at most 5 names per line, busy games (e.g. WoW with 16 players) stay as short as quiet ones.
 
 Games get on the board in two ways:
 
@@ -476,7 +480,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `DISCORD_TOKEN` | – | Bot token (required). |
 | `DEV_GUILD_ID` | empty | Only register the commands in this one server (for a test bot). By default they're registered in every server the bot is in. |
 | `AUTO_DETECT_GAMES` | `true` | Read games from members' Discord status. |
-| `DEFAULT_PLAYING_DAYS` | `1` | How many days a manual entry (`/playing`, **Add a game**, **I'm playing this too**) lasts by default. |
+| `DEFAULT_PLAYING_DAYS` | `1` | How many days a manual entry (`/playing`, **Add a game**, **Join**) lasts by default. |
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
 | `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored without Docker. With Docker it is always the data volume (`C:\data` / `/data`), whatever `.env` says. |
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |

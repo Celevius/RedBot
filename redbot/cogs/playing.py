@@ -11,7 +11,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from ..board import get_text_channel
-from ..cards import AddLinkView, LeaveConfirm, LfgNoteModal, still_playing_view
+from ..cards import AddLinkView, LeaveConfirm, LfgNoteModal, all_players_text, still_playing_view
 from ..db import Session
 from ..games import clean_name, game_key
 
@@ -518,6 +518,9 @@ class Playing(commands.Cog):
             await interaction.response.send_message("This game isn't on the board any more.", ephemeral=True)
             return
         gid, uid = interaction.guild_id, interaction.user.id
+        if action == "all":
+            await self.show_all_players(interaction, game)
+            return
         current = await self.bot.db.get_session(gid, uid, game.game_key)
         on_this = current is not None
 
@@ -553,6 +556,20 @@ class Playing(commands.Cog):
             await interaction.response.send_message(
                 f"Remove yourself from **{game.display_name}**? {what}Your other games stay.",
                 view=LeaveConfirm(self, game.game_key), ephemeral=True)
+
+    async def show_all_players(self, interaction: discord.Interaction, game: Any) -> None:
+        """"👥 All players" on a card: everyone on it, with times, only for the member who pressed it."""
+        gid = interaction.guild_id
+        players = [s for s in await self.bot.db.guild_sessions(gid) if s.game_key == game.game_key]
+        days = await self.bot.db.retention_days(gid)
+        recent = [r for r in await self.bot.db.recent_plays(gid, time.time() - days * 86400)
+                  if r.game_key == game.game_key] if days else []
+        if not players and not recent:
+            await interaction.response.send_message(f"Nobody is on **{game.display_name}** right now.",
+                                                    ephemeral=True)
+            return
+        await interaction.response.send_message(all_players_text(game.display_name, players, recent),
+                                                ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
     async def leave_game(self, interaction: discord.Interaction, game_key: str) -> None:
         """"Remove me" in the Leave confirmation."""

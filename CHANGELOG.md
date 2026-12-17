@@ -8,6 +8,15 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Tidier, uniform game cards** (Dominik picked design B). Every card's picture is now drawn by the bot at one
+  fixed size and attached to the card, so all cards are equally wide (wide Steam art is cropped, square or tall
+  art sits on a blurred background, games without art get a name banner). Needs Attach Files in the board channel
+  (already part of the invite link); without it cards show the plain artwork as before.
+- Player lines are short: at most 5 names for "Playing now" and "Played recently", then "+N more", no time after
+  every name, at most 2 "looking for players" lines. The new **👥 All players (N)** button shows everyone privately,
+  with times. Buttons are shorter: **🎮 Join**, **🔎 LFG**, **👥 All players**, **Leave**.
+
 ## [0.19.1] - 2026-12-17
 
 ### Changed
