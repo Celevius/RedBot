@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-17
+
 ### Changed
 - Offline hints and README: Valheim started with `-public 0` (hidden from the server list) doesn't answer status
   queries, start it with `-public 1`. Found on Redemption's server.
