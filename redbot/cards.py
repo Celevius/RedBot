@@ -73,17 +73,24 @@ def _join_capped(parts: list[str], limit: int) -> str:
 
 
 def player_text(players: list[Session], recent: list[RecentPlay] | None = None) -> str:
-    """Who is playing right now (and who of them looks for players), then who played it in the last days."""
+    """Who Discord shows playing right now, who added the game by hand ("playing these days"), who of them looks
+    for players, then who played it in the last days."""
     lines = []
-    if players:
-        ordered = sorted(players, key=lambda p: (not p.lfg, p.started_at))
-        lines.append("🟢 **Playing now:** " + _join_capped([_name(p) for p in ordered], MAX_PLAYER_TEXT // 2))
-        lines += lfg_lines(players)[:10]
-        lines.append(f"-# playing since <t:{int(min(p.started_at for p in players))}:R>")
+    live = [p for p in players if p.source == "auto"]
+    listed = [p for p in players if p.source != "auto"]
+    if live:
+        ordered = sorted(live, key=lambda p: (not p.lfg, p.started_at))
+        lines.append("🟢 **Playing now:** " + _join_capped([_name(p) for p in ordered], MAX_PLAYER_TEXT // 3))
+    if listed:
+        ordered = sorted(listed, key=lambda p: (not p.lfg, p.started_at))
+        lines.append("📌 **Playing these days:** " + _join_capped([_name(p) for p in ordered], MAX_PLAYER_TEXT // 3))
+    lines += lfg_lines(players)[:10]
+    if live:
+        lines.append(f"-# playing since <t:{int(min(p.started_at for p in live))}:R>")
     if recent:
         ordered_recent = sorted(recent, key=lambda r: -r.last_played)
         parts = [f"{_name(r)} <t:{int(r.last_played)}:R>" for r in ordered_recent[:MAX_RECENT_SHOWN]]
-        text = _join_capped(parts, MAX_PLAYER_TEXT // 2)
+        text = _join_capped(parts, MAX_PLAYER_TEXT // 3)
         if len(ordered_recent) > MAX_RECENT_SHOWN and "… and" not in text:
             text += f" · … and {len(ordered_recent) - MAX_RECENT_SHOWN} more"
         lines.append("🕒 **Last played:** " + text)
@@ -113,6 +120,23 @@ class BoardButton(ui.DynamicItem[ui.Button], template=r"board:(?P<action>join|lf
     async def callback(self, interaction: discord.Interaction) -> None:
         cog = interaction.client.get_cog("Playing")
         await cog.handle_board_button(interaction, self.action, self.key)
+
+
+class LeaveConfirm(ui.View):
+    """Asked after "Leave", so a misclick doesn't throw away an entry someone set for days."""
+
+    def __init__(self, cog: Any, game_key: str) -> None:
+        super().__init__(timeout=180)
+        self.cog = cog
+        self.game_key = game_key
+
+    @ui.button(label="Remove me", style=discord.ButtonStyle.danger)
+    async def remove(self, interaction: discord.Interaction, button: ui.Button) -> None:
+        await self.cog.leave_game(interaction, self.game_key)
+
+    @ui.button(label="Keep it", style=discord.ButtonStyle.secondary)
+    async def keep(self, interaction: discord.Interaction, button: ui.Button) -> None:
+        await interaction.response.edit_message(content="OK, nothing changed.", view=None)
 
 
 class LfgNoteModal(ui.Modal, title="Looking for players"):
@@ -186,8 +210,11 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
     lfg_count = sum(1 for p in players if p.lfg)
 
     parts = []
-    if players:
-        parts.append(f"🟢 {len(players)} PLAYING NOW")
+    live = sum(1 for p in players if p.source == "auto")
+    if live:
+        parts.append(f"🟢 {live} PLAYING NOW")
+    if len(players) > live:
+        parts.append(f"📌 {len(players) - live} PLAYING THESE DAYS")
     if recent:
         parts.append(f"{len(recent)} PLAYED RECENTLY")
     if lfg_count:

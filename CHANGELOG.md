@@ -8,6 +8,16 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- A game added by hand no longer shows you as **Playing now**. It has its own line, 📌 **Playing these days**,
+  for the days you chose. If Discord detects you in that game, you're "Playing now" while you play and back under
+  "Playing these days" when you quit; quitting no longer ends the manual entry.
+- **Leave** asks before removing you, so a misclick doesn't throw away an entry set for 14 days.
+
+### Changed
+- The board is turned around: the most played game is at the bottom, right above **Add a game**, because Discord
+  opens a channel at the bottom. Unused "·" messages moved to the top.
+
 ## [0.15.0] - 2026-12-17
 
 ### Added

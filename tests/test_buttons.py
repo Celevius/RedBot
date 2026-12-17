@@ -40,7 +40,20 @@ def interaction(user_id=10):
     i.user.id = user_id
     i.response.send_message = AsyncMock()
     i.response.send_modal = AsyncMock()
+    i.response.edit_message = AsyncMock()
     return i
+
+
+async def leave(cog, key, user_id=10):
+    """Press Leave on a card, then "Remove me" in the confirmation."""
+    i = interaction(user_id)
+    await cog.handle_board_button(i, "leave", key)
+    if "view" not in i.response.send_message.await_args.kwargs:
+        return i  # e.g. "You're not on this card."
+    assert "Remove yourself" in said(i)
+    confirm = interaction(user_id)
+    await cog.leave_game(confirm, key)
+    return confirm
 
 
 async def one(db, user=10):
@@ -62,11 +75,9 @@ async def test_join_and_leave(setup):
     i = interaction()
     await cog.handle_board_button(i, "join", "worldofwarcraftclassic")
     assert "already" in said(i)
-    i = interaction()
-    await cog.handle_board_button(i, "leave", "worldofwarcraftclassic")
+    i = await leave(cog, "worldofwarcraftclassic")
     assert await one(db) is None
-    i = interaction(11)
-    await cog.handle_board_button(i, "leave", "worldofwarcraftclassic")
+    i = await leave(cog, "worldofwarcraftclassic", 11)
     assert "not on this card" in said(i)
 
 
@@ -95,7 +106,7 @@ async def test_leave_on_detected_game_stays_hidden_until_game_changes(setup):
     await cog.update_from_presence(member(wow))
     assert (await one(db)).source == "auto"
 
-    await cog.handle_board_button(interaction(), "leave", "worldofwarcraftclassic")
+    await leave(cog, "worldofwarcraftclassic")
     await cog.update_from_presence(member(wow))  # e.g. the 10-minute rescan
     assert await one(db) is None
 
@@ -178,13 +189,13 @@ async def test_leave_removes_only_that_game(setup):
     await cog.handle_board_button(interaction(), "join", "worldofwarcraftclassic")
     assert len(await db.user_sessions(1, 10)) == 2
 
-    await cog.handle_board_button(interaction(), "leave", "worldofwarcraftclassic")
+    await leave(cog, "worldofwarcraftclassic")
     assert [s.game_key for s in await db.user_sessions(1, 10)] == ["gta"]
 
     # Leaving a game you only played earlier hides it from "Last played".
     await db.delete_session(1, 10)
     assert [r.game_key for r in await db.recent_plays(1, week_ago())] == ["gta"]
-    await cog.handle_board_button(interaction(), "leave", "gta")
+    await leave(cog, "gta")
     assert await db.recent_plays(1, week_ago()) == []
 
 
@@ -233,3 +244,63 @@ async def test_manual_entries_are_not_play_time(setup):
     assert await db.play_entries(1, t - 7 * 86400, t + 1) == []
     recent = await db.recent_plays(1, t - 7 * 86400)
     assert [(r.user_id, round(r.last_played)) for r in recent] == [(10, round(t - 60))]  # real end, not capped
+
+
+async def test_manual_entry_is_not_playing_now_and_survives_playing_it(setup):
+    """Dominik: a game added by hand showed him as "playing now", and quitting the game removed it."""
+    from redbot.cards import player_text
+
+    bot, db, cog = setup
+    cog._guild_only = AsyncMock(return_value=True)
+    i = interaction()
+    i.guild.id = 1
+    i.response.defer = AsyncMock()
+    i.followup.send = AsyncMock()
+    await cog.add_manual(i, "World of Warcraft Classic", False, None, 14)
+    s = await one(db)
+    until = s.expires_at
+    assert "📌 **Playing these days:** <@10>" in player_text([s]) and "Playing now" not in player_text([s])
+
+    wow = discord.Activity(type=discord.ActivityType.playing, name="World of Warcraft Classic")
+    m = SimpleNamespace(id=10, display_name="Dom", bot=False, guild=SimpleNamespace(id=1), activities=(wow,))
+    await cog.update_from_presence(m)  # starts the game: playing now
+    s = await one(db)
+    assert s.source == "auto" and s.listed_until == until
+    assert "🟢 **Playing now:** <@10>" in player_text([s])
+
+    m.activities = ()
+    await cog.update_from_presence(m)  # quits: back to the 14-day entry, not gone
+    s = await one(db)
+    assert s.source == "manual" and s.expires_at == until
+
+
+async def test_adding_a_game_you_are_playing_keeps_you_live(setup):
+    bot, db, cog = setup
+    cog._guild_only = AsyncMock(return_value=True)
+    wow = discord.Activity(type=discord.ActivityType.playing, name="World of Warcraft Classic")
+    m = SimpleNamespace(id=10, display_name="Dom", bot=False, guild=SimpleNamespace(id=1), activities=(wow,))
+    await cog.update_from_presence(m)
+    i = interaction()
+    i.guild.id = 1
+    i.response.defer = AsyncMock()
+    i.followup.send = AsyncMock()
+    await cog.add_manual(i, "World of Warcraft Classic", True, "raid", 7)
+    s = await one(db)
+    assert s.source == "auto" and s.lfg and s.listed_until - time.time() > 6.9 * 86400
+    await db.delete_auto_sessions_except(1, set())  # e.g. after a restart, they stopped meanwhile
+    assert (await one(db)).source == "manual"
+
+
+async def test_leave_asks_first(setup):
+    bot, db, cog = setup
+    await cog.handle_board_button(interaction(), "join", "worldofwarcraftclassic")
+    i = interaction()
+    await cog.handle_board_button(i, "leave", "worldofwarcraftclassic")
+    assert "Remove yourself" in said(i) and await one(db) is not None  # nothing removed yet
+    from redbot.cards import LeaveConfirm
+
+    view = i.response.send_message.await_args.kwargs["view"]
+    assert isinstance(view, LeaveConfirm)
+    keep = interaction()
+    await view.keep.callback(keep)
+    assert await one(db) is not None
