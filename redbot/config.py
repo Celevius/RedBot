@@ -101,6 +101,9 @@ class Config:
     server_check_seconds: int = 60
     # Key that encrypts game server passwords in the database. Empty: a key file next to the database is used.
     server_secret_key: str | None = None
+    # Private bot replies ("Only you can see this") are deleted after this many minutes (0 = never, max 14).
+    # Admins can change it per server with /redbot private-replies.
+    private_reply_minutes: int = 5
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -124,4 +127,5 @@ class Config:
             health_file=os.environ.get("HEALTH_FILE", "").strip() or None,
             server_check_seconds=max(30, int(os.environ.get("SERVER_CHECK_SECONDS", "") or "60")),
             server_secret_key=os.environ.get("SERVER_SECRET_KEY", "").strip() or None,
+            private_reply_minutes=max(0, min(14, int(os.environ.get("PRIVATE_REPLY_DELETE_MINUTES", "") or "5"))),
         )

@@ -17,6 +17,7 @@ from . import __version__
 from .config import Config
 from .db import Database
 from .health import Health, default_health_file
+from .private_replies import PrivateReplyCleanup, install as install_private_reply_cleanup
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +47,8 @@ class RedBot(commands.Bot):
             heartbeat_url=config.heartbeat_url,
         )
         self.board = BoardManager(self, self.db, config.refresh_seconds, self.health)
+        # Deletes private ("Only you can see this") replies after a few minutes so they don't cover the cards.
+        self.private_replies = PrivateReplyCleanup(config.private_reply_minutes, self.db.get_meta)
         self._scanned = False
         self.started_at = time.time()
         # When the bot was last seen running before this start (for play-time stats), if it was down for a while.
@@ -53,6 +56,7 @@ class RedBot(commands.Bot):
 
     async def setup_hook(self) -> None:
         await self.db.connect()
+        install_private_reply_cleanup(self.private_replies)
         heartbeat = await self.db.get_meta("heartbeat")
         if heartbeat and time.time() - float(heartbeat) > 300:
             self.offline_since = float(heartbeat)
@@ -156,6 +160,7 @@ class RedBot(commands.Bot):
 
     async def close(self) -> None:
         await self.board.stop()
+        self.private_replies.stop()
         if self.http_session:
             await self.http_session.close()
         await self.db.close()

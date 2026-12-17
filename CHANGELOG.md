@@ -8,6 +8,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Private bot replies disappear after 5 minutes** (Dominik): the "Only you can see this" answers to commands,
+  buttons and forms are deleted automatically, so members don't have to click **Dismiss message** to see the
+  board, calendar or wishlist cards again. While someone is still using a reply (buttons, menus, forms on it), the
+  timer starts over. Admins can change the delay per server with `/redbot private-replies minutes` (`0` = off,
+  max 14, Discord's limit); the default for new servers is `PRIVATE_REPLY_DELETE_MINUTES` in `.env`.
+
 ## [0.14.4] - 2026-12-17
 
 ### Changed
