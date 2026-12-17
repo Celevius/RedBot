@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-17
+
 ### Added
 - **Tidier, uniform game cards** (Dominik picked design B). Every card's picture is now drawn by the bot at one
   fixed size and attached to the card, so all cards are equally wide (wide Steam art is cropped, square or tall
