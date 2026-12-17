@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import discord
 from discord.ext import commands, tasks
 
-from ..board import NO_PING, RESOLVE_MENTIONS, get_text_channel
+from ..board import NO_PING, RESOLVE_MENTIONS, get_text_channel, card_game
 from ..db import Game, WishGame
 from ..games import lookup_steam_release, steam_appid
 from ..members import display_names
@@ -267,7 +267,7 @@ class Wishlist(commands.Cog):
         people = await self.bot.db.wish_interest(w.id)
         ids = {w.added_by, *(p.user_id for p in people)} | ({w.edited_by} if w.edited_by else set())
         names = await display_names(self.bot, w.guild_id, ids)
-        game = await self.bot.db.get_game(w.game_key)
+        game = await card_game(self.bot, w.game_key)
         return render_wish_card(w, game, people, names, self.today(), self._can_remove(interaction, w))
 
     async def _get(self, interaction: discord.Interaction, wish_id: int) -> WishGame | None:

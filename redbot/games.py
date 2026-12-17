@@ -76,12 +76,30 @@ async def lookup_steam(session: aiohttp.ClientSession, name: str) -> GameInfo | 
     if not match:
         return None
     appid = match["id"]
+    header = await steam_header_image(session, appid) or STEAM_HEADER_URL.format(appid=appid)
     return GameInfo(
         name=clean_name(match.get("name", name)),
-        icon_url=STEAM_HEADER_URL.format(appid=appid),
-        banner_url=STEAM_HEADER_URL.format(appid=appid),
+        icon_url=header,
+        banner_url=header,
         store_url=STEAM_STORE_URL.format(appid=appid),
     )
+
+
+async def steam_header_image(session: aiohttp.ClientSession, appid: int) -> str | None:
+    """The store's real header picture link. Newer games keep their artwork under a changing path, so the classic
+    .../steam/apps/<id>/header.jpg link shows nothing for them."""
+    params = {"appids": str(appid), "filters": "basic", "l": "english", "cc": "US"}
+    try:
+        async with session.get(STEAM_DETAILS_URL, params=params, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+            if resp.status != 200:
+                return None
+            data = await resp.json(content_type=None)
+    except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+        log.warning("Steam artwork lookup for %s failed: %s", appid, exc)
+        return None
+    entry = (data or {}).get(str(appid)) or {}
+    url = (entry.get("data") or {}).get("header_image") if entry.get("success") else None
+    return url if isinstance(url, str) and url.startswith("https://") else None
 
 
 def steam_appid(store_url: str | None) -> int | None:

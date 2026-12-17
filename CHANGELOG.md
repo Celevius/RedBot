@@ -8,6 +8,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- **No more big empty "image not found" boxes on cards** (Dominik, seen on the Windrose server card). Newer Steam
+  games no longer have the classic header picture link the bot built, so Discord showed an empty box. The bot now
+  takes the link from the Steam store's own data, and checks every picture before a card uses it (board, servers,
+  events, wishlist). A broken one is replaced by the next source that works, or the card simply has no picture.
+  Games already saved with a broken link are repaired the next time their card is drawn.
+
 ## [0.14.0] - 2026-12-17
 
 ### Added
