@@ -497,7 +497,8 @@ contains `Dockerfile.windows` and run `git pull`.
 - **Icons** are looked up in this order, none of them needs an API key:
   1. an icon an admin set with `/redbot board game-icon`,
   2. Discord's own list of games it can detect (covers Riot, Battle.net, Epic, EA, Ubisoft, Xbox PC and Steam games;
-     it also maps short names like "LoL" or "CS2" to the official name so everyone lands on the same card),
+     it also maps short names like "LoL" or "CS2" to the official name so everyone lands on the same card;
+     generic aliases like "Test" or "Launcher", and aliases several games share, are ignored),
   3. the Steam store (also adds a link to the store page),
   4. the artwork shown in the member's Discord activity.
 
