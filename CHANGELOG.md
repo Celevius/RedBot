@@ -8,6 +8,16 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- **`/redbot board game-icon` changes the card picture** (Dominik: changing the image link did nothing). The card's
+  picture was always drawn from the automatic wide artwork; a picture an admin set now wins. The reply explains
+  that the link must point directly to an image.
+
+### Changed
+- New wording for the **Add a game** message (Dominik): "Playing something else? Games detected on Discord will add
+  automatically so you just need to start the game for them to appear. Alternatively you can manually add one to the board
+  by clicking below."
+
 ## [0.20.3] - 2026-12-17
 
 ### Changed

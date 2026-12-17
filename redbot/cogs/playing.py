@@ -353,7 +353,10 @@ class Playing(commands.Cog):
         resolved.icon_locked = True
         await self.bot.db.save_game(resolved)
         await self.bot.board.sync(interaction.guild.id)
-        await interaction.followup.send(f"Icon for **{resolved.display_name}** updated.", ephemeral=True)
+        await interaction.followup.send(
+            f"Picture for **{resolved.display_name}** updated. The card shows it within a minute. If it shows the "
+            "game's name instead, the link isn't a direct picture (it should end in .png, .jpg or .webp; right-click "
+            "the image → Copy image address).", ephemeral=True)
 
     async def member_game_link(self, interaction: discord.Interaction, game_key: str, url: str) -> None:
         """"Add store link" after adding a game. Members may only fill in a missing link; changing one is for admins."""
