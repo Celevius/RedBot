@@ -191,19 +191,48 @@ async def test_buy_interest_and_wishlist_message(bot, wl):  # noqa: F811
     assert "will buy (Beta)" in i.response.send_message.await_args.args[0]
 
 
-async def test_only_adder_and_admins_can_edit_or_remove(bot, wl):  # noqa: F811
+async def test_everyone_can_edit_but_only_adder_and_admins_remove(bot, wl):  # noqa: F811
     await wl.save_wish(interaction(10), WishValues(game="Hollowfront", dates="Release: 2027"), None)
     w = (await bot.db.guild_wishes(1))[0]
     i = interaction(20)
     await wl.show_wish(i, w.id)
-    assert "wi:edit" not in str(i.response.send_message.await_args.kwargs["view"].to_components())
+    card = str(i.response.send_message.await_args.kwargs["view"].to_components())
+    assert "wi:edit" in card and "wi:remove" not in card
+    await wl.handle_button(i, "edit", w.id)
+    i.response.send_modal.assert_awaited_once()
+    # Another member changes the date; the card says who changed it last.
+    await wl.save_wish(interaction(20), WishValues(game="Hollowfront", dates="Release: Q3 2027"), w.id)
+    w = await bot.db.get_wish(w.id)
+    assert w.milestones[0].text == "Q3 2027" and w.edited_by == 20
+    i = interaction(20)
+    await wl.show_wish(i, w.id)
+    assert "last edited by" in str(i.response.send_message.await_args.kwargs["view"].to_components())
     await wl.handle_button(i, "remove", w.id)
     assert "Only whoever added" in i.response.send_message.await_args.args[0]
-    admin = interaction(20, admin=True)
+    admin = interaction(30, admin=True)
     await wl.show_wish(admin, w.id)
-    assert "wi:edit" in str(admin.response.send_message.await_args.kwargs["view"].to_components())
+    assert "wi:remove" in str(admin.response.send_message.await_args.kwargs["view"].to_components())
     await wl.remove_wish(admin, w.id)
     assert await bot.db.guild_wishes(1) == []
+
+
+async def test_old_wishlist_table_gets_edited_by_column(tmp_path):
+    import aiosqlite
+    from redbot.db import Database
+    path = str(tmp_path / "old.sqlite3")
+    async with aiosqlite.connect(path) as conn:
+        await conn.execute("CREATE TABLE wishlist (id INTEGER PRIMARY KEY AUTOINCREMENT, guild_id INTEGER NOT NULL, "
+                           "game_key TEXT NOT NULL, game_name TEXT NOT NULL, milestones TEXT NOT NULL DEFAULT '[]', "
+                           "platforms TEXT NOT NULL DEFAULT '[]', links TEXT NOT NULL DEFAULT '[]', note TEXT, "
+                           "added_by INTEGER NOT NULL, created_at REAL NOT NULL, steam_checked_at REAL, "
+                           "UNIQUE (guild_id, game_key))")
+        await conn.execute("INSERT INTO wishlist (guild_id, game_key, game_name, added_by, created_at) "
+                           "VALUES (1, 'x', 'X', 10, 0)")
+        await conn.commit()
+    db = Database(path)
+    await db.connect()
+    assert (await db.guild_wishes(1))[0].edited_by is None
+    await db.close()
 
 
 async def test_released_games_leave_after_30_days(bot, wl):  # noqa: F811
