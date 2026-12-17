@@ -407,6 +407,42 @@ class Playing(commands.Cog):
                 "The board now only shows what people are playing **right now**.")
         await interaction.followup.send(text, ephemeral=True)
 
+    async def _board_games(self, guild_id: int) -> dict[str, str]:
+        """Games on the board right now: key -> name."""
+        days = await self.bot.db.retention_days(guild_id)
+        games = {r.game_key: r.game_name for r in await self.bot.db.recent_plays(guild_id, time.time() - days * 86400)}
+        games.update({s.game_key: s.game_name for s in await self.bot.db.guild_sessions(guild_id)})
+        return games
+
+    async def board_card_autocomplete(self, interaction: discord.Interaction, current: str):
+        games = await self._board_games(interaction.guild_id)
+        return [app_commands.Choice(name=name[:100], value=key[:100]) for key, name in sorted(
+            games.items(), key=lambda kv: kv[1].lower()) if current.lower() in name.lower()][:25]
+
+    async def board_remove(self, interaction: discord.Interaction, game: str, ignore: bool) -> None:
+        """/redbot board remove: take a card off the board even though people are on it."""
+        await interaction.response.defer(ephemeral=True)
+        gid = interaction.guild_id
+        games = await self._board_games(gid)
+        key = game if game in games else next((k for k, n in games.items() if n.lower() == game.lower()), None)
+        if key is None:
+            key = (await self.bot.resolver.resolve(game)).game_key
+        name = games.get(key)
+        if name is None:
+            await interaction.followup.send(f"**{game}** isn't on the board.", ephemeral=True)
+            return
+        players = await self.bot.db.remove_from_board(gid, key)
+        text = f"Removed **{name}** from the board ({len(players)} member{'s' if len(players) != 1 else ''})."
+        if ignore:
+            await self.bot.db.set_ignored(gid, key, name, True)
+            text += (" It's on the ignore list now, so playing it won't bring it back. Members can still add it by "
+                     "hand. Undo with `/redbot board unignore`.")
+        else:
+            text += (" It comes back when someone starts playing it again or adds it by hand. To keep it off for "
+                     "good, use `ignore:True` (or `/redbot board ignore`).")
+        await interaction.followup.send(text, ephemeral=True)
+        await self.bot.board.sync(gid)
+
     async def ignored_autocomplete(self, interaction: discord.Interaction, current: str):
         names = [n for _, n in await self.bot.db.ignored_games(interaction.guild_id)]
         return [app_commands.Choice(name=n[:100], value=n[:100]) for n in names

@@ -315,3 +315,40 @@ async def test_join_menu_on_also_played_joins_the_game(setup):
     i.client.get_cog.return_value = cog
     await JoinPick().callback(i)
     assert (await one(db)).game_key == "worldofwarcraftclassic"
+
+
+async def test_admin_removes_a_card_with_people_on_it(setup):
+    """Dominik: admins can take a card off the board without it being empty."""
+    bot, db, cog = setup
+    t = time.time()
+    await db.upsert_session(Session(1, 10, "gta", "GTA", None, False, "manual", t - 60, t + 86400))
+    await db.upsert_session(Session(1, 11, "gta", "GTA", None, False, "auto", t - 600, None))
+    await db.upsert_session(Session(1, 12, "worldofwarcraftclassic", "WoW", None, False, "auto", t - 7200, None))
+    await db.upsert_session(Session(1, 12, "gta", "GTA", None, False, "auto", t - 3600, None))  # ends WoW -> recent
+    await db.upsert_session(Session(1, 12, "worldofwarcraftclassic", "WoW", None, False, "auto", t - 60, None))
+    i = interaction()
+    i.response.defer = AsyncMock()
+    i.followup.send = AsyncMock()
+    choices = await cog.board_card_autocomplete(i, "gt")
+    assert [(c.name, c.value) for c in choices] == [("GTA", "gta")]
+    await cog.board_remove(i, "gta", ignore=False)
+    assert "Removed **GTA**" in i.followup.send.await_args.args[0] and "3 members" in i.followup.send.await_args.args[0]
+    assert {s.game_key for s in await db.guild_sessions(1)} == {"worldofwarcraftclassic"}
+    assert all(r.game_key != "gta" for r in await db.recent_plays(1, t - 86400))
+    assert await db.get_dismissed(1, 11) == "gta"  # still in the game: doesn't come straight back
+    assert not await db.is_ignored(1, "gta")
+    bot.board.sync.assert_awaited_with(1)
+
+
+async def test_admin_remove_can_also_ignore(setup):
+    bot, db, cog = setup
+    t = time.time()
+    await db.upsert_session(Session(1, 10, "gta", "GTA", None, False, "manual", t - 60, t + 86400))
+    i = interaction()
+    i.response.defer = AsyncMock()
+    i.followup.send = AsyncMock()
+    await cog.board_remove(i, "GTA", ignore=True)
+    assert await db.is_ignored(1, "gta") and await db.guild_sessions(1) == []
+    i.followup.send.reset_mock()
+    await cog.board_remove(i, "GTA", ignore=False)
+    assert "isn't on the board" in i.followup.send.await_args.args[0]

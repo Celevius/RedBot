@@ -63,6 +63,17 @@ class Admin(commands.Cog):
     async def board_unignore(self, interaction: discord.Interaction, game: str) -> None:
         await self._playing().board_unignore(interaction, game)
 
+    @board.command(name="remove", description="Take a game's card off the board, even if people are on it")
+    @app_commands.describe(game="A game on the board",
+                           ignore="Also stop picking it up automatically (adds it to the ignore list)")
+    async def board_remove(self, interaction: discord.Interaction, game: app_commands.Range[str, 1, 100],
+                           ignore: bool = False) -> None:
+        await self._playing().board_remove(interaction, game, ignore)
+
+    @board_remove.autocomplete("game")
+    async def _board_card_autocomplete(self, interaction: discord.Interaction, current: str):
+        return await self._playing().board_card_autocomplete(interaction, current)
+
     @board.command(name="retention", description="How many days a game stays on the board after someone played it")
     @app_commands.describe(days=f"0 = only show what people play right now (default {DEFAULT_RETENTION_DAYS})")
     async def board_retention(self, interaction: discord.Interaction,
