@@ -52,50 +52,65 @@ above the "Add a game" message.
 Button presses show up right away. Everything else is refreshed every 60 seconds (configurable). It is deliberately not live, to stay well within
 Discord's rate limits.
 
-### Planned sessions
+### Planned events
 
-Members plan sessions ahead, e.g. `/session game:World of Warcraft when:Friday 20:00`. A **sessions channel**
-holds one **calendar message** that the bot keeps up to date (it is edited in place, so new sessions never push
+Members plan events ahead, e.g. `/event game:World of Warcraft when:Friday 20:00`. An **events channel**
+holds one **calendar message** that the bot keeps up to date (it is edited in place, so new events never push
 older ones out of sight):
 
-- a **calendar picture** of this week and next: one tile per day, each session as a coloured chip with its time,
+- a **calendar picture** of this week and next: one tile per day, each event as a coloured chip with its time,
   game and how many are going (`4/5 going`, `FULL 5/5`). Today is outlined in red, past days are dimmed, a running
-  session shows **NOW**, and more than 3 sessions on a day show as "+N more". Every game keeps its own colour,
-- **Who's coming** for the next 7 days: per session the time, game, count, organizer and note, and everyone going (✅)
+  event shows **NOW**, and more than 3 events on a day show as "+N more". Every game keeps its own colour,
+- **Who's coming** for the next 7 days: per event the time, game, count, organizer and note, and everyone going (✅)
   or maybe (🤔) as clickable names. Nobody gets pinged by this list,
-- a menu to **pick a session**: it opens that session's card just for you, with the game's artwork, everyone who
-  is going or maybe coming, and the buttons **✅ Going**, **🤔 Maybe**, **Can't make it** (and **Cancel session** for
+- a menu to **pick an event**: it opens that event's card just for you, with the game's artwork, everyone who
+  is going or maybe coming, and the buttons **✅ Going**, **🤔 Maybe**, **Can't make it** (and **Cancel event** for
   the organizer and admins),
-- **➕ Plan a session** and **🗓️ My sessions**. The form asks for the game (typed) and has dropdowns for the
+- **➕ Plan an event** and **🗓️ My events**. The form asks for the game (typed) and has dropdowns for the
   **day** (today and the next 24 days), the **time** (10:00 to 01:00; 00:00 to 01:00 count as the night after the
   chosen day), an optional note and a **🔔 Reminder** checkbox. Nothing can be mistyped. (A form holds at most
-  5 fields, so a player limit is set with `/session ... slots:5`.) If the chosen time has already
+  5 fields, so a player limit is set with `/event ... slots:5`.) If the chosen time has already
   passed, the bot says so with a **Fix it** button that opens the form again, filled in as before.
 
-**Every member sees session times in their own time zone.** The "Who's coming" list, session cards, reminder DMs
-and confirmations use Discord timestamps, so a session planned for 20:00 Berlin time shows as 19:00 for a member in
+**Every member sees event times in their own time zone.** The "Who's coming" list, event cards, reminder DMs
+and confirmations use Discord timestamps, so an event planned for 20:00 Berlin time shows as 19:00 for a member in
 Scotland. The calendar picture can't (one picture for everyone), so it is labelled e.g. "Berlin time (CET)". The
-session menu under the shared calendar is plain text, so it shows only day and game ("Thu 17.12. · Valheim") and
-no clock time; in your private `/sessions` view the menu shows the time in your own time zone.
+event menu under the shared calendar is plain text, so it shows only day and game ("Thu 17.12. · Valheim") and
+no clock time; in your private `/events` view the menu shows the time in your own time zone.
 
 **Planning in your own time:** Discord doesn't tell bots anyone's time zone, so the first time a member presses
-**➕ Plan a session**, the bot asks once: "Is it London (UK, Ireland, Portugal) · now 23:48?" with a **Yes** button
+**➕ Plan an event**, the bot asks once: "Is it London (UK, Ireland, Portugal) · now 23:48?" with a **Yes** button
 and a list of common zones. The guess comes from their Discord language (English UK → London, German → Berlin;
 US English says nothing, so it suggests server time). The pick is remembered; `/timezone` changes it (e.g.
 `/timezone zone:Scotland`, `Europe/London`, `reset` = server time). Then the times they pick in the form
-or type in `/session` are their own (Luna picks 19:00 → the session is at 20:00 Berlin), and their private
-`/sessions` calendar, picture included, is drawn in their time zone. The form says which zone it uses.
+or type in `/event` are their own (Luna picks 19:00 → the event is at 20:00 Berlin), and their private
+`/events` calendar, picture included, is drawn in their time zone. The form says which zone it uses.
 
 Without `/timezone`, times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
 `tomorrow 19:30`, `morgen 19.30`, `24.12. 18:00`, `20:00` (today, or tomorrow if that's passed), `in 2h`. If the bot
 can't read the time, its answer has a **Fix it** button that opens the form with the dropdowns.
 
-**Reminders are opt-in:** only when the organizer ticks **🔔 Reminder** (or uses `/session ... reminder:True`),
+**Reminders are opt-in:** only when the organizer ticks **🔔 Reminder** (or uses `/event ... reminder:True`),
 everyone who is going or maybe gets a **DM 15 minutes before** the start. There is no ping in the channel, so
-nobody else gets a notification. Such sessions show a 🔔 in the calendar list, the session menu and on the
-session card. Members who don't accept DMs from server members simply get none (the bot logs it once). When a session is cancelled, everyone signed up gets a DM. If the bot has the
-**Create Events** permission, every session also shows up in the server's **Events** list (with the game's
-artwork); cancelling it there is done by cancelling the session.
+nobody else gets a notification. Such events show a 🔔 in the calendar list, the event menu and on the
+event card. Members who don't accept DMs from server members simply get none (the bot logs it once). When an event is cancelled, everyone signed up gets a DM. If the bot has the
+**Create Events** permission, every event also shows up in the server's **Events** list (with the game's
+artwork); cancelling it there is done by cancelling the event in the calendar.
+
+### Event journal (admins)
+
+`/redbot events journal start:01.12. end:17.12.` (dates like `01.12.`, `1.12.2026`, `2026-12-01` or `today`;
+default the last 30 days, at most a year) shows, just to the admin:
+
+- an **overview**: every event in that range, newest first, with ✅ happened / 🗑️ cancelled / 🗓️ upcoming, the
+  organizer and how many were going, maybe and dropped out,
+- a menu to **open one event's timeline**: who planned it (and whether with 🔔 reminder), every sign-up change
+  (→ Going, → Maybe, → Can't make it) with its time, cancellation, how many reminder DMs went out, and the final
+  list. Times show in the admin's own time zone,
+- **📄 Download CSV**: one row per timeline line for all events in the range (opens in Excel; times in server time).
+
+The full history is recorded since v0.11. For older events only each member's final status and when they set it
+are known; those lines say "from before the journal started".
 
 ### Stats
 
@@ -124,8 +139,8 @@ server, edited in place like the board:
 - **➕ Add a server** on the top message: a form with the game, the join address, an optional password, **who may
   see the login** (a role) and an optional status check address.
 
-The status also shows up elsewhere: on the **session card** ("🟢 Server online · 3/10 players right now"), in the
-**session calendar** for sessions in the next 24 hours (just online/offline, so the calendar isn't edited every
+The status also shows up elsewhere: on the **event card** ("🟢 Server online · 3/10 players right now"), in the
+**event calendar** for events in the next 24 hours (just online/offline, so the calendar isn't edited every
 time someone joins), and on the game's **board card**.
 
 How the status is checked: not with a ping. A ping only shows that the *machine* is up, and the bot runs on the
@@ -166,11 +181,12 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/stop-playing` | everyone | You're no longer shown as playing right now (you stay under "Last played"; use **Leave** on a card to remove yourself from a game). |
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
-| `/session game when [note] [slots] [hours] [reminder]` | everyone | Plan a session. `slots` = max. players, `hours` = about how long (default 2), `reminder:True` = DM everyone signed up 15 min before. You're signed up automatically. |
-| `/timezone [zone]` | everyone | Your time zone for planning (`Europe/London`, `London`, `Scotland`, ...). Empty = show it, `reset` = server time. Usually not needed: **Plan a session** asks once. |
-| `/sessions` | everyone | Show the session calendar just for you (handy outside the sessions channel). |
+| `/event game when [note] [slots] [hours] [reminder]` | everyone | Plan an event. `slots` = max. players, `hours` = about how long (default 2), `reminder:True` = DM everyone signed up 15 min before. You're signed up automatically. |
+| `/timezone [zone]` | everyone | Your time zone for planning (`Europe/London`, `London`, `Scotland`, ...). Empty = show it, `reset` = server time. Usually not needed: **Plan an event** asks once. |
+| `/events` | everyone | Show the event calendar just for you (handy outside the events channel). |
 | `/stats [period] [member]` | everyone | Most played games and most active members (last 7 days, 30 days or all time), or one member's games. |
-| `/redbot sessions channel channel` | Manage Server | Choose the channel for the session calendar. The old calendar message is removed. |
+| `/redbot events channel channel` | Manage Server | Choose the channel for the event calendar. The old calendar message is removed. |
+| `/redbot events journal [start] [end]` | Manage Server | Event journal for a date range (e.g. `start:01.12. end:17.12.`, default the last 30 days): every event, who signed up, switched or dropped out, and when. Pick an event for its timeline; **📄 Download CSV** for everything. |
 | `/redbot stats weekly [channel]` | Manage Server | Post last week's stats every Monday at 10:00 in this channel. Without a channel: turn it off. |
 | `/redbot board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
 | `/redbot board refresh` | Manage Server | Rebuild the board right now. |
@@ -196,8 +212,8 @@ have entries for several games; Discord itself only shows one detected game at a
 2. **Bot** tab: reset/copy the token. Enable **Presence Intent** and **Server Members Intent**
    (only needed for automatic detection; set `AUTO_DETECT_GAMES=false` otherwise).
 3. **OAuth2 → URL Generator**: scopes `bot` and `applications.commands`; bot permissions
-   *View Channels*, *Send Messages*, *Embed Links*, *Attach Files* (for the session calendar picture),
-   *Read Message History*, and optionally *Create Events* (so planned sessions also show up in the server's Events
+   *View Channels*, *Send Messages*, *Embed Links*, *Attach Files* (for the event calendar picture),
+   *Read Message History*, and optionally *Create Events* (so planned events also show up in the server's Events
    list). That is `permissions=117760` in the invite link, plus 17592186044416 for Create Events. Open the URL and
    add the bot to the server. Already added? Just give the bot's role **Attach Files** (and **Create Events**) in
    Server Settings → Roles, no new invite needed.
@@ -290,10 +306,10 @@ Steam and the Discord CDN), and no database server.
 In Discord, create a channel such as `#now-playing`, ideally where only the bot can post, then run
 `/redbot board channel #now-playing`.
 
-### 4. Optional: sessions and weekly stats
+### 4. Optional: events and weekly stats
 
-- Create a channel such as `#sessions` (again best if only the bot can post there) and run
-  `/redbot sessions channel #sessions`. The calendar appears there right away. The bot needs **Attach Files**
+- Create a channel such as `#events` (again best if only the bot can post there) and run
+  `/redbot events channel #events`. The calendar appears there right away. The bot needs **Attach Files**
   there for the calendar picture; without it the calendar is shown as text and the log says so once.
 - For a weekly summary run `/redbot stats weekly #general` (or any channel).
 
@@ -383,8 +399,8 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
 | `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored without Docker. With Docker it is always the data volume (`C:\data` / `/data`), whatever `.env` says. |
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |
-| `TIMEZONE` | `Europe/Berlin` | Server time zone: the channel's calendar picture, the session menu, the weekly stats, and what members enter when planning unless they set `/timezone`. Everything else shows each member's own time. |
-| `SESSION_REMINDER_MINUTES` | `15` | How many minutes before a planned session the reminder DM goes out (only for sessions with 🔔 Reminder). |
+| `TIMEZONE` | `Europe/Berlin` | Server time zone: the channel's calendar picture, the event menu, the weekly stats, and what members enter when planning unless they set `/timezone`. Everything else shows each member's own time. |
+| `SESSION_REMINDER_MINUTES` | `15` | How many minutes before a planned event the reminder DM goes out (only for events with 🔔 Reminder). |
 | `ALERT_WEBHOOK_URL` | empty | Discord webhook for health alerts (bot, watchdog and auto-updater). |
 | `ALERT_MENTION` | empty | Who to ping in alerts, e.g. `<@user id>` or `<@&role id>`. |
 | `HEARTBEAT_URL` | empty | Called every minute while the bot is healthy (e.g. healthchecks.io), to notice when the whole server is down. |
@@ -542,7 +558,7 @@ pytest
 Code layout: `redbot/cogs/playing.py` (member commands and activity detection),
 `redbot/cogs/admin.py` (the `/redbot` server management commands), `redbot/board.py` (board rendering
 and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (SQLite),
-`redbot/cogs/sessions.py` + `redbot/planner.py` + `redbot/timeparse.py` (planned sessions and the calendar),
+`redbot/cogs/sessions.py` + `redbot/planner.py` + `redbot/timeparse.py` (planned events and the calendar),
 `redbot/calendar_image.py` (the calendar picture, drawn with Pillow and the bundled Inter font in
 `redbot/assets/fonts`, SIL Open Font License), `redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/members.py` (member name lookup).
 `tests/test_integration.py` runs the features together on a real bot; features must only use each other's public

@@ -24,6 +24,7 @@ from ..planner import CALENDAR_FILE, render_calendar, render_session_card, view_
 from ..plan_form import (AFTER_MIDNIGHT, FixItView, FormValues, PlanModal, ZonePickView, guess_zone, start_time,
                          zone_question)
 from ..timeparse import TimeParseError, all_zones, check_future, find_zone, parse_when, zone_label
+from ..journal import JournalEvent, JournalView, RangeError, date_range, journal_csv as build_journal_csv
 from .playing import NOT_IN_SERVER
 
 log = logging.getLogger(__name__)
@@ -88,7 +89,7 @@ class Sessions(commands.Cog):
         await interaction.response.send_modal(PlanModal(self, tz=await self.user_tz(interaction.user.id)))
 
     # ------------------------------------------------------------------ /timezone
-    @app_commands.command(name="timezone", description="Set your time zone for planning sessions")
+    @app_commands.command(name="timezone", description="Set your time zone for planning events")
     @app_commands.describe(zone="e.g. Europe/London, London, Scotland. Leave empty to see yours, 'reset' for server time")
     async def timezone_command(self, interaction: discord.Interaction,
                                zone: app_commands.Range[str, 1, 60] | None = None) -> None:
@@ -112,8 +113,8 @@ class Sessions(commands.Cog):
         await interaction.response.send_message(
             (f"Your time zone: **{zone_label(tz, now)}** (`{tz.key}`), it's {now:%H:%M} there.\n"
              if own else f"You use server time: **{zone_label(tz, now)}**, it's {now:%H:%M}.\n")
-            + "Times you type in `/session` or pick in **Plan a session**, and your `/sessions` calendar, use it. "
-            "Everyone always *sees* session times in their own time zone anyway (Discord shows them that way)."
+            + "Times you type in `/event` or pick in **Plan an event**, and your `/events` calendar, use it. "
+            "Everyone always *sees* event times in their own time zone anyway (Discord shows them that way)."
             + ("" if own else "\n-# Somewhere else? `/timezone zone:Europe/London`"), ephemeral=True)
 
     @timezone_command.autocomplete("zone")
@@ -131,7 +132,7 @@ class Sessions(commands.Cog):
         self.loop.cancel()
 
     # ------------------------------------------------------------------ /session
-    @app_commands.command(name="session", description="Plan a gaming session, others can sign up")
+    @app_commands.command(name="event", description="Plan a gaming event, others can sign up")
     @app_commands.describe(
         game="What do you want to play?",
         when="When? e.g. 'Friday 20:00', 'tomorrow 19:30', '24.12. 18:00', '20:00' (server time)",
@@ -161,7 +162,7 @@ class Sessions(commands.Cog):
         channel_id = await self.bot.db.get_setting(gid, "sessions_channel_id")
         if not channel_id:
             await interaction.response.send_message(
-                "There is no sessions channel yet. An admin can pick one with `/redbot sessions channel`.",
+                "There is no events channel yet. An admin can pick one with `/redbot events channel`.",
                 ephemeral=True)
             return
         tz = await self.user_tz(interaction.user.id)
@@ -187,7 +188,7 @@ class Sessions(commands.Cog):
         planned = await self.bot.db.create_planned(gid, interaction.user.id, resolved.game_key,
                                                    resolved.display_name, note, starts_at, ends_at, slots,
                                                    remind=remind)
-        log.info("%s planned %s for %s (session %s)", interaction.user, resolved.display_name,
+        log.info("%s planned %s for %s (event %s)", interaction.user, resolved.display_name,
                  start.isoformat(), planned.id)
         event_note = await self._create_event(planned, channel_id)
         await self.sync_calendar(gid)
@@ -215,7 +216,7 @@ class Sessions(commands.Cog):
         day = when.date() - timedelta(days=1) if clock in AFTER_MIDNIGHT else when.date()
         return day.isoformat(), clock
 
-    @app_commands.command(name="sessions", description="Show the upcoming planned sessions (just for you)")
+    @app_commands.command(name="events", description="Show the upcoming planned events (just for you)")
     async def sessions(self, interaction: discord.Interaction) -> None:
         if interaction.guild_id is None:
             await interaction.response.send_message("This only works inside a server.", ephemeral=True)
@@ -253,8 +254,8 @@ class Sessions(commands.Cog):
             await self._sync_calendar(guild_id)
         except discord.HTTPException as e:
             self._warn_once(guild_id, f"http:{e.status}:{getattr(e, 'code', 0)}",
-                            "Could not update the session calendar in server %s: %s. Check my permissions in the "
-                            "sessions channel (View Channel, Send Messages, Embed Links, Attach Files, Read Message "
+                            "Could not update the event calendar in server %s: %s. Check my permissions in the "
+                            "events channel (View Channel, Send Messages, Embed Links, Attach Files, Read Message "
                             "History).", guild_id, e)
             return False
         # Working again: warn again if it breaks later.
@@ -275,7 +276,7 @@ class Sessions(commands.Cog):
                 return
             channel = await get_text_channel(self.bot, channel_id)
             if channel is None:
-                self._warn_once(guild_id, "channel", "Sessions channel %s in server %s is gone or hidden from me",
+                self._warn_once(guild_id, "channel", "Events channel %s in server %s is gone or hidden from me",
                                 channel_id, guild_id)
                 return
             me = getattr(channel.guild, "me", None)
@@ -284,7 +285,7 @@ class Sessions(commands.Cog):
                 self._warned.get(guild_id, set()).discard("attach")
             else:
                 self._warn_once(guild_id, "attach", "No Attach Files permission in #%s (server %s): showing the "
-                                "session calendar as text. Give my role Attach Files there for the calendar picture.",
+                                "event calendar as text. Give my role Attach Files there for the calendar picture.",
                                 channel, guild_id)
             view, png = await self.calendar(guild_id, with_image=can_attach)
             digest = ("img:" + view_hash(view) + hashlib.sha1(png).hexdigest()[:16]) if png else "txt:" + view_hash(view)
@@ -325,14 +326,14 @@ class Sessions(commands.Cog):
     async def show_session(self, interaction: discord.Interaction, session_id: int) -> None:
         s = await self.bot.db.get_planned(session_id)
         if s is None or s.guild_id != interaction.guild_id:
-            await interaction.response.send_message("That session doesn't exist any more.", ephemeral=True)
+            await interaction.response.send_message("That event doesn't exist any more.", ephemeral=True)
             return
         await interaction.response.send_message(view=await self._card(interaction, s), ephemeral=True)
 
     async def show_my_sessions(self, interaction: discord.Interaction) -> None:
         mine = await self.bot.db.planned_for_user(interaction.guild_id, interaction.user.id)
         if not mine:
-            text = "You're not signed up for anything. Pick a session from the calendar to join one."
+            text = "You're not signed up for anything. Pick an event from the calendar to join one."
         else:
             signups = {s.id: await self.bot.db.signups(s.id) for s in mine}
             lines = []
@@ -340,13 +341,13 @@ class Sessions(commands.Cog):
                 status = "going" if interaction.user.id in signups[s.id].get("going", []) else "maybe"
                 lines.append(f"• <t:{int(s.starts_at)}:f> **{discord.utils.escape_markdown(s.game_name)}** "
                              f"({status})")
-            text = "**Your sessions**\n" + "\n".join(lines)
+            text = "**Your events**\n" + "\n".join(lines)
         await interaction.response.send_message(text, ephemeral=True)
 
     async def handle_session_button(self, interaction: discord.Interaction, action: str, session_id: int) -> None:
         s = await self.bot.db.get_planned(session_id)
         if s is None or s.guild_id != interaction.guild_id:
-            await interaction.response.send_message("That session doesn't exist any more.", ephemeral=True)
+            await interaction.response.send_message("That event doesn't exist any more.", ephemeral=True)
             return
         if s.status != "planned" or s.ends_at <= time.time():
             await interaction.response.edit_message(view=await self._card(interaction, s))
@@ -377,7 +378,8 @@ class Sessions(commands.Cog):
 
     async def cancel(self, s: PlannedSession, by: discord.abc.User) -> None:
         await self.bot.db.update_planned(s.id, status="cancelled")
-        log.info("%s cancelled session %s (%s)", by, s.id, s.game_name)
+        await self.bot.db.log_event(s.id, by.id, "cancelled")
+        log.info("%s cancelled event %s (%s)", by, s.id, s.game_name)
         await self._cancel_event(s)
         signups = await self.bot.db.signups(s.id)
         for uid in {*signups.get("going", []), *signups.get("maybe", [])} - {by.id}:
@@ -401,12 +403,12 @@ class Sessions(commands.Cog):
             return ""
         perms = guild.me.guild_permissions
         if not (getattr(perms, "create_events", False) or perms.manage_events):
-            return ("\n-# Tip for admins: give my role the **Create Events** permission and sessions also show up "
+            return ("\n-# Tip for admins: give my role the **Create Events** permission and events also show up "
                     "in the server's Events list.")
         channel = guild.get_channel(channel_id)
         location = f"Sign up in #{channel.name}" if channel else "Discord"
-        description = (s.note + "\n\n" if s.note else "") + ("Sign up in the session calendar to get a DM reminder before it starts." if s.remind
-                    else "Sign up in the session calendar.")
+        description = (s.note + "\n\n" if s.note else "") + ("Sign up in the event calendar to get a DM reminder before it starts." if s.remind
+                    else "Sign up in the event calendar.")
         kwargs: dict[str, Any] = {}
         game = await self.bot.db.get_game(s.game_key)
         image = await self._fetch_image(game.banner_url if game else None)
@@ -417,9 +419,9 @@ class Sessions(commands.Cog):
                 name=s.game_name[:100], start_time=datetime.fromtimestamp(s.starts_at, timezone.utc),
                 end_time=datetime.fromtimestamp(s.ends_at, timezone.utc), entity_type=discord.EntityType.external,
                 privacy_level=discord.PrivacyLevel.guild_only, location=location[:100],
-                description=description[:1000], reason=f"Planned session {s.id}", **kwargs)
+                description=description[:1000], reason=f"Planned event {s.id}", **kwargs)
         except discord.HTTPException:
-            log.exception("Could not create a Discord event for session %s", s.id)
+            log.exception("Could not create a Discord event for planned event %s", s.id)
             return "\n-# (I couldn't add it to the server's Events list, the reason is in the bot's log.)"
         await self.bot.db.update_planned(s.id, event_id=event.id)
         return " It's in the server's **Events** list too."
@@ -442,7 +444,7 @@ class Sessions(commands.Cog):
             return
         try:
             event = guild.get_scheduled_event(s.event_id) or await guild.fetch_scheduled_event(s.event_id)
-            await event.cancel(reason="Session cancelled")
+            await event.cancel(reason="Event cancelled")
         except discord.HTTPException:
             log.info("Could not cancel Discord event %s (already gone?)", s.event_id)
 
@@ -455,7 +457,7 @@ class Sessions(commands.Cog):
             for gid, _ in await self.bot.db.guilds_with("sessions_channel_id"):
                 await self.sync_calendar(gid)  # cheap: only edits when something changed (e.g. a day passed)
         except Exception:
-            log.exception("Session loop failed")
+            log.exception("Event calendar loop failed")
 
     @loop.before_loop
     async def _before_loop(self) -> None:
@@ -479,14 +481,17 @@ class Sessions(commands.Cog):
                 base += f"\n📝 „{discord.utils.escape_markdown(s.note)}“"
             if channel_id:
                 base += f"\nCalendar: <#{channel_id}>"
-            failed = 0
+            failed = sent = 0
             for status in ("going", "maybe"):
                 for uid in signups.get(status, []):
                     text = base + ("\n-# You said maybe." if status == "maybe" else "")
-                    if not await self._dm(uid, text):
+                    if await self._dm(uid, text):
+                        sent += 1
+                    else:
                         failed += 1
+            await self.bot.db.log_event(s.id, None, "reminded", str(sent))
             if failed:  # DMs closed for this server: nothing we can do, one line per session
-                log.info("Reminder for session %s: %d member(s) don't accept DMs from the bot", s.id, failed)
+                log.info("Reminder for event %s: %d member(s) don't accept DMs from the bot", s.id, failed)
 
     async def _tidy_reminders(self) -> None:
         """Reminder pings are deleted once the session is over, so the channel stays just the calendar."""
@@ -500,6 +505,25 @@ class Sessions(commands.Cog):
             await self.bot.db.update_planned(s.id, reminder_message_id=None)
 
     # ------------------------------------------------------------------ settings (/redbot sessions …)
+    # ------------------------------------------------------------------ admin journal
+    async def journal(self, interaction: discord.Interaction, start: str | None, end: str | None) -> None:
+        """/redbot events journal: every event in a date range with who signed up, switched, dropped out, and when."""
+        try:
+            lo, hi, first, last = date_range(start, end, datetime.now(timezone.utc).astimezone(self.tz))
+        except RangeError as e:
+            await interaction.response.send_message(str(e), ephemeral=True)
+            return
+        now = time.time()
+        events = [JournalEvent(s, await self.bot.db.event_log(s.id), await self.bot.db.signup_rows(s.id))
+                  for s in await self.bot.db.planned_in_range(interaction.guild_id, lo, hi)]
+        await interaction.response.send_message(view=JournalView(self, interaction.guild_id, events, first, last, now),
+                                                ephemeral=True)
+
+    async def journal_csv(self, guild_id: int, events: list[JournalEvent], now: float) -> bytes:
+        ids = {s for e in events for s in [e.s.organizer_id, *(line[1] for line in e.lines)] if s}
+        names = await display_names(self.bot, guild_id, ids)
+        return build_journal_csv(events, names, self.tz, now)
+
     async def configure_channel(self, interaction: discord.Interaction, channel: Any) -> None:
         await interaction.response.defer(ephemeral=True)
         gid = interaction.guild_id
@@ -521,8 +545,8 @@ class Sessions(commands.Cog):
         await self.bot.db.set_setting(gid, "calendar_hash", None)
         await self.sync_calendar(gid)
         await interaction.followup.send(
-            f"The session calendar now lives in {target.mention}. Members plan sessions with `/session` or the "
-            "**Plan a session** button there. Tip: let only the bot post in that channel so the calendar stays "
+            f"The event calendar now lives in {target.mention}. Members plan events with `/event` or the "
+            "**Plan an event** button there. Tip: let only the bot post in that channel so the calendar stays "
             "on screen.", ephemeral=True)
 
 

@@ -65,7 +65,7 @@ def start_time(day_iso: str, clock: str, tz: ZoneInfo) -> datetime:
     return datetime.combine(day, time(hour, minute), tz)
 
 
-class PlanModal(ui.Modal, title="Plan a session"):
+class PlanModal(ui.Modal, title="Plan an event"):
     def __init__(self, cog: Any, values: FormValues | None = None, today: date | None = None,
                  tz: ZoneInfo | None = None) -> None:
         """tz: the member's own time zone (/timezone), else the server's."""
@@ -193,5 +193,5 @@ class ZonePickView(ui.View):
 
 def zone_question(guess: str) -> str:
     return (f"🌍 **Which time zone do you plan in?** Is it **{zone_title(guess)}**?\n"
-            "-# I only ask once. Everyone else sees your session in their own time. Change it later with "
+            "-# I only ask once. Everyone else sees your event in their own time. Change it later with "
             "`/timezone`.")

@@ -8,6 +8,21 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Event journal for admins** (Dominik's pick, design B + CSV): `/redbot events journal start:01.12. end:17.12.`
+  lists every event in the range with how many were going, maybe and dropped out; pick one to see its full
+  timeline (who planned it, every sign-up change with its time, cancellation, reminder DMs, final list), and
+  **📄 Download CSV** exports it all for Excel. Every sign-up change is now recorded (new `event_log` table);
+  older events only show each member's final status and when they set it.
+
+### Changed
+- **"Sessions" are now called "events"** (Dominik), everywhere members see it: the commands are now **`/event`**
+  (plan one), **`/events`** (the calendar just for you) and **`/redbot events channel`**; the calendar ("📅 Event
+  calendar"), the **➕ Plan an event** button and form, **🗓️ My events**, the event cards (**Cancel event**), DMs
+  and the Discord Events description. The old `/session`, `/sessions` and `/redbot sessions channel` commands are
+  gone; the channel, planned events and sign-ups stay as they are (nothing to set up again). The setting
+  `SESSION_REMINDER_MINUTES` in `.env` keeps its name.
+
 ## [0.10.3] - 2026-12-17
 
 ### Changed
