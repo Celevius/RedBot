@@ -7,6 +7,7 @@ import json
 import logging
 import time
 from collections import OrderedDict
+from dataclasses import replace
 
 import aiohttp
 import discord
@@ -15,6 +16,7 @@ from .server_cards import server_status_line
 from .cards import card_hash, render_card, render_empty, render_footer, render_spare
 from .db import Database, Game, RecentPlay, Session
 from .health import Health
+from .images import ImageCheck
 from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discord_app, lookup_steam
 
 log = logging.getLogger(__name__)
@@ -91,6 +93,7 @@ class GameResolver:
         self.db = db
         self.http = http
         self.catalog = catalog or DiscordCatalog()
+        self.images = ImageCheck(http)
         self._locks: dict[str, asyncio.Lock] = {}
 
     async def _lookup(self, name: str, application_id: int | None) -> tuple[GameInfo | None, GameInfo | None]:
@@ -122,23 +125,65 @@ class GameResolver:
                 # Only adopt a canonical spelling that still means the same game.
                 canonical = next((i.name for i in (discord_info, steam_info) if i and game_key(i.name) == key), None)
                 locked = bool(game and game.icon_locked)
+                first_ok = self.images.first_ok
                 game = Game(
                     game_key=key,
                     display_name=canonical or (game.display_name if game else name),
                     icon_url=(game.icon_url if locked else None)
-                             or (discord_info and discord_info.icon_url) or (steam_info and steam_info.icon_url)
-                             or (game.icon_url if game else None),
+                             or await first_ok(discord_info and discord_info.icon_url,
+                                               steam_info and steam_info.icon_url, game.icon_url if game else None),
                     store_url=(steam_info and steam_info.store_url) or (game.store_url if game else None),
                     icon_locked=locked,
                     looked_up_at=now,
                     # Steam's header art is the best wide picture; Discord's cover art is the fallback.
-                    banner_url=(steam_info and steam_info.banner_url) or (discord_info and discord_info.banner_url)
-                               or (game.banner_url if game else None),
+                    # Only links that really load: a broken one shows as a big empty box on the card.
+                    banner_url=await first_ok(steam_info and steam_info.banner_url,
+                                              discord_info and discord_info.banner_url,
+                                              game.banner_url if game else None),
                 )
             if not game.icon_url and fallback_icon:
                 game.icon_url = fallback_icon
             await self.db.save_game(game)
             return game
+
+    async def card_game(self, game_key: str) -> Game | None:
+        """The saved game for a card, with pictures that really load. Use this, not db.get_game, for anything shown.
+
+        A picture that stopped loading (or never did, like Steam's old header link for newer games) is replaced by
+        the next source that works, or left out, so a card never shows a big empty image box. The repair is saved.
+        """
+        game = await self.db.get_game(game_key)
+        if game is None:
+            return None
+        banner_ok = not game.banner_url or await self.images.ok(game.banner_url)
+        icon_ok = not game.icon_url or await self.images.ok(game.icon_url)
+        if banner_ok and icon_ok:
+            return game
+        async with self._locks.setdefault(game_key, asyncio.Lock()):
+            discord_info, steam_info = await self._lookup(game.display_name, None)
+            fixed = replace(game, looked_up_at=time.time())
+            if not banner_ok:
+                fixed.banner_url = await self.images.first_ok(steam_info and steam_info.banner_url,
+                                                              discord_info and discord_info.banner_url)
+            if not icon_ok:
+                fixed.icon_url = await self.images.first_ok(discord_info and discord_info.icon_url,
+                                                            steam_info and steam_info.icon_url)
+            if fixed.icon_locked and not icon_ok:
+                # An admin's own icon is kept in the database (they may fix the link); only this card skips it.
+                await self.db.save_game(replace(fixed, icon_url=game.icon_url))
+            else:
+                await self.db.save_game(fixed)
+            log.info("Game %s: replaced pictures that don't load (banner %s, icon %s)", game_key,
+                     fixed.banner_url if not banner_ok else "ok", fixed.icon_url if not icon_ok else "ok")
+            return fixed
+
+
+async def card_game(bot, game_key: str) -> Game | None:
+    """Public helper for every card (board, servers, events, wishlist): the game with pictures that really load."""
+    resolver = getattr(bot, "resolver", None)
+    if isinstance(resolver, GameResolver):
+        return await resolver.card_game(game_key)
+    return await bot.db.get_game(game_key)
 
 
 class BoardManager:
@@ -156,6 +201,12 @@ class BoardManager:
 
     def mark_dirty(self, guild_id: int) -> None:
         self._dirty.add(guild_id)
+
+    async def _card_game(self, key: str) -> Game | None:
+        resolver = getattr(self.client, "resolver", None)
+        if isinstance(resolver, GameResolver):
+            return await resolver.card_game(key)
+        return await self.db.get_game(key)
 
     def start(self) -> None:
         if not self._task:
@@ -253,7 +304,7 @@ class BoardManager:
         shown, more = games[:MAX_CARDS], games[MAX_CARDS:]
         wanted: "OrderedDict[str, discord.ui.LayoutView]" = OrderedDict()
         for g in shown:
-            wanted[g.key] = render_card(await self.db.get_game(g.key), g.live, g.recent,
+            wanted[g.key] = render_card(await self._card_game(g.key), g.live, g.recent,
                                         server_line=server_status_line(self.client, guild_id, g.key))
         if not wanted:
             wanted[EMPTY_KEY] = render_empty(days)

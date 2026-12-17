@@ -15,7 +15,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands, tasks
 
-from ..board import NO_PING, RESOLVE_MENTIONS, get_text_channel
+from ..board import NO_PING, RESOLVE_MENTIONS, get_text_channel, card_game
 from ..calendar_image import CalendarEntry, render_calendar_png
 from ..members import display_names
 from ..db import PlannedSession
@@ -336,7 +336,7 @@ class Sessions(commands.Cog):
         signups = await self.bot.db.signups(s.id)
         ids = {s.organizer_id, *signups.get("going", []), *signups.get("maybe", [])}
         names = await display_names(self.bot, s.guild_id, ids)
-        game = await self.bot.db.get_game(s.game_key)
+        game = await card_game(self.bot, s.game_key)
         return render_session_card(s, game, signups, names, time.time(), self._can_cancel(interaction, s),
                                    server_line=server_status_line(self.bot, s.guild_id, s.game_key))
 

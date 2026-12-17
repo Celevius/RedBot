@@ -15,7 +15,7 @@ from typing import Any
 import discord
 from discord.ext import commands, tasks
 
-from ..board import NO_PING, get_text_channel
+from ..board import NO_PING, get_text_channel, card_game
 from ..db import GameServer
 from ..gameserver import DEFAULT_TIMEOUT, HOST_ALIAS, PRIVATE_NOT_ALLOWED, ServerStatus, describe, explain, is_public, probe, resolve_address
 from ..server_cards import (ManageView, PickServer, ServerModal, render_server_card, render_servers_header,
@@ -214,7 +214,7 @@ class Servers(commands.Cog):
             await db.set_setting(guild_id, "servers_message_id", new_id)
         for server in servers:
             state = self.states.get(server.id)
-            view = render_server_card(server, await db.get_game(server.game_key),
+            view = render_server_card(server, await card_game(self.bot, server.game_key),
                                       state.status if state else None, state.since if state else None)
             digest = view_hash(view)
             if server.message_id and digest == server.content_hash:

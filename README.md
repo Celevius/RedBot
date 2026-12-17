@@ -577,6 +577,11 @@ contains `Dockerfile.windows` and run `git pull`.
   Console and mobile games are often in none of these; an admin can set their icon once with `/redbot board game-icon`.
   Discord's game list is not an officially documented API. If Discord changes it, the bot keeps working and just
   falls back to Steam.
+- **Pictures that don't load are left out.** Before a card (board, servers, events, wishlist) shows a game's artwork
+  or icon, the bot checks that the link really loads (once a day per link, broken ones every 6 hours). A broken
+  link is replaced by the next source that works (Steam's real header picture, then Discord's cover art), or the
+  card shows no picture, instead of Discord's big empty "image not found" box. Steam artwork links come from the
+  store's own data, because newer games no longer have the classic `.../steam/apps/<id>/header.jpg` link.
 - **Automatic detection** only sees what members share publicly in their Discord status. If someone hides their
   activity in Discord, or uses `/auto-detect enabled:False`, they're not added automatically.
 - The board's 11 messages are always edited in place and re-sorted on every refresh (most played first). Games older than the retention window drop off (checked every hour). If someone deletes
