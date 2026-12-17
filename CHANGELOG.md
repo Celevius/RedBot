@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.15.3] - 2026-12-17
+
 ### Changed
 - **Server list sorted by last played** (Dominik): servers nobody has played on yet at the top, then by when players
   were last on them, and servers with players right now at the bottom. Reordered by editing the existing messages,
