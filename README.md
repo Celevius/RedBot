@@ -259,6 +259,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
 | `/redbot board refresh` | Manage Server | Rebuild the board right now. |
 | `/redbot board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. |
+| `/redbot board game-link game [url]` | Manage Server | Set the store link behind a game's name on the cards, e.g. Battle.net for WoW (`https://` only). Kept when the game is looked up again. Leave `url` empty to go back to the automatic (Steam) link. |
 | `/redbot board remove game [ignore]` | Manage Server | Take a game's card off the board right away, even with people on it (pick it from the list). Everyone is removed from it; members still in the game aren't put back until they play something else. The card returns when someone plays it again or adds it by hand. `ignore:True` also puts it on the ignore list, so playing it never brings it back (adding it by hand still works). |
 | `/redbot board ignore game` | Manage Server | Never pick up this game automatically (e.g. launchers like CurseForge). `/playing` still works for it. |
 | `/redbot board unignore game` | Manage Server | Detect an ignored game automatically again. |
@@ -606,6 +607,15 @@ contains `Dockerfile.windows` and run `git pull`.
   4. the artwork shown in the member's Discord activity.
 
   Console and mobile games are often in none of these; an admin can set their icon once with `/redbot board game-icon`.
+- **Store links** (the game's name on a card links to it) come from Steam. Games that aren't on Steam (e.g. World
+  of Warcraft on Battle.net) get none, so:
+  - when a member adds such a game (**Add a game** or `/playing`), the reply says the bot couldn't find it on Steam
+    and offers an **🔗 Add store link** button. Members can only fill in a *missing* link, not change one,
+  - admins can set or change it any time with `/redbot board game-link game url`, and go back to the automatic
+    link by leaving `url` empty.
+
+  A link set by a member or admin is kept when the bot looks the game up again. It's an `https://` link and shows
+  on every card for that game (board, events, servers, wishlist).
   Discord's game list is not an officially documented API. If Discord changes it, the bot keeps working and just
   falls back to Steam.
 - **Pictures that don't load are left out.** Before a card (board, servers, events, wishlist) shows a game's artwork

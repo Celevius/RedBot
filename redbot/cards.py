@@ -180,6 +180,32 @@ class LfgNoteModal(ui.Modal, title="Looking for players"):
         await self.cog.set_lfg(interaction, self.game_key, self.note.value.strip() or None)
 
 
+class StoreLinkModal(ui.Modal, title="Add a store link"):
+    url = ui.TextInput(label="Link to the game's store page", max_length=500,
+                       placeholder="https://shop.battle.net/... or https://store.epicgames.com/...")
+
+    def __init__(self, cog: Any, game_key: str) -> None:
+        super().__init__()
+        self.cog = cog
+        self.game_key = game_key
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await self.cog.member_game_link(interaction, self.game_key, self.url.value)
+
+
+class AddLinkView(ui.View):
+    """Under "Got it" when the game has no store link (e.g. not on Steam): lets the member add one."""
+
+    def __init__(self, cog: Any, game_key: str) -> None:
+        super().__init__(timeout=900)
+        self.cog = cog
+        self.game_key = game_key
+
+    @ui.button(label="Add store link", emoji="🔗", style=discord.ButtonStyle.secondary)
+    async def add(self, interaction: discord.Interaction, button: ui.Button) -> None:
+        await interaction.response.send_modal(StoreLinkModal(self.cog, self.game_key))
+
+
 DAY_CHOICES = (1, 2, 3, 5, 7, 14)
 
 

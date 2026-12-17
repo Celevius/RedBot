@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS games (
     icon_url     TEXT,
     store_url    TEXT,
     icon_locked  INTEGER NOT NULL DEFAULT 0,  -- set by an admin, never overwritten by lookups
-    looked_up_at REAL
+    looked_up_at REAL,
+    link_locked  INTEGER NOT NULL DEFAULT 0   -- store_url set by an admin, never overwritten by lookups
 );
 
 -- Members who don't want their Discord activity shown automatically.
@@ -318,6 +319,7 @@ class Game:
     icon_locked: bool
     looked_up_at: float | None
     banner_url: str | None = None
+    link_locked: bool = False  # store_url was set by an admin (/redbot board game-link)
 
 
 @dataclass
@@ -376,6 +378,8 @@ class Database:
             # 0.2.0: wide banner artwork. Mark every game for a fresh lookup so they get one.
             await self.conn.execute("ALTER TABLE games ADD COLUMN banner_url TEXT")
             await self.conn.execute("UPDATE games SET looked_up_at = 0")
+        if "link_locked" not in columns:  # 0.19: admins can set the store link
+            await self.conn.execute("ALTER TABLE games ADD COLUMN link_locked INTEGER NOT NULL DEFAULT 0")
         async with self.conn.execute("PRAGMA table_info(guild_settings)") as cur:
             settings_columns = {r[1] for r in await cur.fetchall()}
         async with self.conn.execute("PRAGMA table_info(game_servers)") as cur:
@@ -703,7 +707,7 @@ class Database:
         return Game(
             game_key=row["game_key"], display_name=row["display_name"], icon_url=row["icon_url"],
             store_url=row["store_url"], icon_locked=bool(row["icon_locked"]), looked_up_at=row["looked_up_at"],
-            banner_url=row["banner_url"],
+            banner_url=row["banner_url"], link_locked=bool(row["link_locked"]),
         )
 
     async def get_game_by_key_prefix(self, key: str) -> Game | None:
@@ -719,11 +723,13 @@ class Database:
 
     async def save_game(self, g: Game) -> None:
         await self.conn.execute(
-            "INSERT INTO games (game_key, display_name, icon_url, store_url, icon_locked, looked_up_at, banner_url) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(game_key) DO UPDATE SET display_name = excluded.display_name, "
-            "icon_url = excluded.icon_url, store_url = excluded.store_url, icon_locked = excluded.icon_locked, "
-            "looked_up_at = excluded.looked_up_at, banner_url = excluded.banner_url",
-            (g.game_key, g.display_name, g.icon_url, g.store_url, int(g.icon_locked), g.looked_up_at, g.banner_url),
+            "INSERT INTO games (game_key, display_name, icon_url, store_url, icon_locked, looked_up_at, banner_url, "
+            "link_locked) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(game_key) DO UPDATE SET "
+            "display_name = excluded.display_name, icon_url = excluded.icon_url, store_url = excluded.store_url, "
+            "icon_locked = excluded.icon_locked, looked_up_at = excluded.looked_up_at, banner_url = excluded.banner_url, "
+            "link_locked = excluded.link_locked",
+            (g.game_key, g.display_name, g.icon_url, g.store_url, int(g.icon_locked), g.looked_up_at, g.banner_url,
+             int(g.link_locked)),
         )
         await self.conn.commit()
 

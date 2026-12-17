@@ -251,3 +251,53 @@ async def test_typed_test_game_keeps_its_name(db, monkeypatch):
     game = await GameResolver(db, http=None, catalog=loaded_catalog(
         [{"id": "1", "name": "FragPunk", "aliases": ["Test"]}])).resolve("Test")
     assert game.display_name == "Test"
+
+
+async def test_admin_store_link_survives_lookups_and_can_be_reset(db, monkeypatch):
+    """Dominik: WoW isn't on Steam, so admins set the Battle.net link by hand."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    from redbot.cogs.playing import Playing
+
+    steam_hits = []
+
+    async def steam(session, name):
+        steam_hits.append(name)
+        return GameInfo("World of Warcraft", None, "https://store.steampowered.com/app/1/WrongMatch")
+
+    monkeypatch.setattr("redbot.board.lookup_steam", steam)
+    bot = MagicMock()
+    bot.db = db
+    bot.resolver = GameResolver(db, http=None, catalog=loaded_catalog([]))
+    bot.board.sync = AsyncMock(return_value="ok")
+    cog = Playing(bot)
+
+    def interaction():
+        i = MagicMock()
+        i.guild.id = i.guild_id = 1
+        i.response.send_message = AsyncMock()
+        i.response.defer = AsyncMock()
+        i.followup.send = AsyncMock()
+        return i
+
+    i = interaction()
+    await cog.game_link(i, "wow", "http://battle.net")
+    assert "https://" in i.response.send_message.await_args.args[0]
+    i = interaction()
+    link = "https://shop.battle.net/en-us/product/world-of-warcraft"
+    await cog.game_link(i, "World of Warcraft", link)
+    assert link in i.followup.send.await_args.args[0]
+    game = await db.get_game("worldofwarcraft")
+    assert game.store_url == link and game.link_locked
+    # A fresh lookup (e.g. the daily artwork retry) keeps the admin's link.
+    game = await bot.resolver.resolve("World of Warcraft", refresh=True)
+    assert game.store_url == link
+    card = render_card(game, [Session(1, 10, "worldofwarcraft", "World of Warcraft", None, False, "auto",
+                                      time.time(), None)])
+    assert f"]({link})" in _texts(card)
+    # Empty link: back to the automatic one.
+    i = interaction()
+    await cog.game_link(i, "World of Warcraft", None)
+    game = await db.get_game("worldofwarcraft")
+    assert not game.link_locked and game.store_url == "https://store.steampowered.com/app/1/WrongMatch"
+    bot.board.sync.assert_awaited_with(1)

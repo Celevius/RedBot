@@ -8,6 +8,12 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Store links for games that aren't on Steam** (Dominik, e.g. WoW on Battle.net). When a member adds a game the bot
+  couldn't find on Steam, the reply offers an **🔗 Add store link** button. Members can only fill in a missing
+  link. Admins can set or change it with `/redbot board game-link game url` (empty `url` = back to automatic).
+  Links set by hand are kept when the game is looked up again.
+
 ## [0.18.0] - 2026-12-17
 
 ### Added
