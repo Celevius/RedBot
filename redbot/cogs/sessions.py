@@ -21,7 +21,8 @@ from ..members import display_names
 from ..db import PlannedSession
 from ..server_cards import server_status_line
 from ..planner import CALENDAR_FILE, render_calendar, render_session_card, view_hash
-from ..plan_form import AFTER_MIDNIGHT, FixItView, FormValues, PlanModal, start_time
+from ..plan_form import (AFTER_MIDNIGHT, FixItView, FormValues, PlanModal, ZonePickView, guess_zone, start_time,
+                         zone_question)
 from ..timeparse import TimeParseError, all_zones, check_future, find_zone, parse_when, zone_label
 from .playing import NOT_IN_SERVER
 
@@ -78,6 +79,12 @@ class Sessions(commands.Cog):
         return self.tz
 
     async def open_plan_form(self, interaction: discord.Interaction) -> None:
+        """The "Plan a session" form. The very first time, the member is asked for their time zone first."""
+        if await self.bot.db.get_user_timezone(interaction.user.id) is None:
+            guess = guess_zone(interaction.locale, self.tz.key)
+            await interaction.response.send_message(zone_question(guess), view=ZonePickView(self, guess),
+                                                    ephemeral=True)
+            return
         await interaction.response.send_modal(PlanModal(self, tz=await self.user_tz(interaction.user.id)))
 
     # ------------------------------------------------------------------ /timezone
@@ -87,7 +94,7 @@ class Sessions(commands.Cog):
                                zone: app_commands.Range[str, 1, 60] | None = None) -> None:
         uid = interaction.user.id
         if zone and zone.strip().lower() in ("reset", "server", "default"):
-            await self.bot.db.set_user_timezone(uid, None)
+            await self.bot.db.set_user_timezone(uid, self.tz.key)  # saved, so the form doesn't ask again
             await interaction.response.send_message(
                 f"Back to server time ({zone_label(self.tz)}) for planning.", ephemeral=True)
             return
@@ -184,6 +191,8 @@ class Sessions(commands.Cog):
                  start.isoformat(), planned.id)
         event_note = await self._create_event(planned, channel_id)
         await self.sync_calendar(gid)
+        if not isinstance(when, datetime) and await self.bot.db.get_user_timezone(interaction.user.id) is None:
+            event_note += f"\n-# I read the time as {zone_label(tz)}. Somewhere else? Set it with `/timezone`."
         reminder_note = (f" 🔔 Everyone who signs up gets a DM {self.bot.config.session_reminder_minutes} "
                          "minutes before it starts." if remind else "")
         await interaction.followup.send(

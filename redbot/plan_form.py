@@ -112,3 +112,86 @@ class FixItView(ui.View):
     async def fix(self, interaction: discord.Interaction, button: ui.Button) -> None:
         await interaction.response.send_modal(PlanModal(self.cog, self.form_values,
                                                         tz=await self.cog.user_tz(interaction.user.id)))
+
+
+# ---------------------------------------------------------------- time zone, asked once
+# Discord doesn't tell bots a member's time zone. The first time someone plans a session the bot asks once
+# (prefilled from their Discord language) and remembers it; /timezone changes it later. Seeing times needs no
+# setup: Discord timestamps already show everyone their own time.
+COMMON_ZONES = [
+    ("Europe/London", "UK, Ireland, Portugal"),
+    ("Europe/Berlin", "Germany, most of Europe"),
+    ("Europe/Helsinki", "Finland, Greece, Romania, Ukraine"),
+    ("Europe/Istanbul", "Turkey"),
+    ("Europe/Moscow", "Moscow"),
+    ("Asia/Dubai", "Dubai"),
+    ("Asia/Kolkata", "India"),
+    ("Asia/Bangkok", "Thailand, Vietnam, Jakarta"),
+    ("Asia/Shanghai", "China, Singapore, Perth"),
+    ("Asia/Tokyo", "Japan, Korea"),
+    ("Australia/Sydney", "Sydney, Melbourne"),
+    ("Pacific/Auckland", "New Zealand"),
+    ("America/Sao_Paulo", "Brazil"),
+    ("America/New_York", "US & Canada East"),
+    ("America/Chicago", "US & Canada Central"),
+    ("America/Denver", "US & Canada Mountain"),
+    ("America/Los_Angeles", "US & Canada West"),
+    ("UTC", "UTC"),
+]
+# Discord language -> likely time zone. en-US is left out on purpose: many Europeans use it.
+LOCALE_ZONES = {
+    "en-GB": "Europe/London", "de": "Europe/Berlin", "fr": "Europe/Berlin", "nl": "Europe/Berlin",
+    "it": "Europe/Berlin", "es-ES": "Europe/Berlin", "pl": "Europe/Berlin", "cs": "Europe/Berlin",
+    "da": "Europe/Berlin", "no": "Europe/Berlin", "sv-SE": "Europe/Berlin", "hu": "Europe/Berlin",
+    "hr": "Europe/Berlin", "fi": "Europe/Helsinki", "el": "Europe/Helsinki", "bg": "Europe/Helsinki",
+    "ro": "Europe/Helsinki", "lt": "Europe/Helsinki", "uk": "Europe/Helsinki", "tr": "Europe/Istanbul",
+    "ru": "Europe/Moscow", "hi": "Asia/Kolkata", "th": "Asia/Bangkok", "vi": "Asia/Bangkok", "id": "Asia/Bangkok",
+    "zh-CN": "Asia/Shanghai", "zh-TW": "Asia/Shanghai", "ja": "Asia/Tokyo", "ko": "Asia/Tokyo",
+    "pt-BR": "America/Sao_Paulo",
+}
+
+
+def guess_zone(locale: Any, server_zone: str) -> str:
+    """The zone to suggest, from the member's Discord language; the server's zone if the language says nothing."""
+    return LOCALE_ZONES.get(str(getattr(locale, "value", locale) or ""), server_zone)
+
+
+def zone_title(zone: str, now: datetime | None = None) -> str:
+    """'London (UK, Ireland, Portugal) · now 23:48'."""
+    tz = ZoneInfo(zone)
+    where = dict(COMMON_ZONES).get(zone)
+    city = zone.split("/")[-1].replace("_", " ")
+    clock = (now or datetime.now(tz)).astimezone(tz)
+    return f"{city}" + (f" ({where})" if where and where != city else "") + f" · now {clock:%H:%M}"
+
+
+class ZonePickView(ui.View):
+    """Shown once, before the first "Plan a session" form: confirm the guessed time zone or pick another."""
+
+    def __init__(self, cog: Any, guess: str) -> None:
+        super().__init__(timeout=600)
+        self.cog = cog
+        self.guess = guess
+        self.confirm.label = f"Yes, {zone_title(guess)}"[:80]
+        zones = [z for z, _ in COMMON_ZONES]
+        if guess not in zones:
+            zones.insert(0, guess)
+        self.other.options = [discord.SelectOption(label=zone_title(z)[:100], value=z) for z in zones[:25]]
+
+    async def _pick(self, interaction: discord.Interaction, zone: str) -> None:
+        await self.cog.bot.db.set_user_timezone(interaction.user.id, zone)
+        await interaction.response.send_modal(PlanModal(self.cog, tz=ZoneInfo(zone)))
+
+    @ui.button(label="Yes", emoji="✅", style=discord.ButtonStyle.success)
+    async def confirm(self, interaction: discord.Interaction, button: ui.Button) -> None:
+        await self._pick(interaction, self.guess)
+
+    @ui.select(placeholder="Somewhere else? Pick your time zone")
+    async def other(self, interaction: discord.Interaction, select: ui.Select) -> None:
+        await self._pick(interaction, select.values[0])
+
+
+def zone_question(guess: str) -> str:
+    return (f"🌍 **Which time zone do you plan in?** Is it **{zone_title(guess)}**?\n"
+            "-# I only ask once. Everyone else sees your session in their own time. Change it later with "
+            "`/timezone`.")

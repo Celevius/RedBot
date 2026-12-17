@@ -9,8 +9,10 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 ## [Unreleased]
 
 ### Added
-- **`/timezone`** (Dominik, for Luna in Scotland): each member can set their own time zone (`Europe/London`,
-  `London`, `Scotland`, ...; `reset` = server time). Times they pick in **Plan a session** or type in `/session`
+- **Plan in your own time zone** (Dominik, for Luna in Scotland): the first time a member presses
+  **Plan a session**, the bot asks once for their time zone, prefilled from their Discord language (English UK →
+  London), and remembers it. No setup for everyone else, and the form keeps all its fields. **`/timezone`**
+  changes it later (`Europe/London`, `London`, `Scotland`, ...; `reset` = server time). Times they pick in **Plan a session** or type in `/session`
   are then read in their zone (19:00 London = 20:00 Berlin), and their private `/sessions` calendar, picture
   included, is drawn in it. The form shows which zone it uses.
 

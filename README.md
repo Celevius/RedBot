@@ -76,8 +76,11 @@ older ones out of sight):
 and confirmations use Discord timestamps, so a session planned for 20:00 Berlin time shows as 19:00 for a member in
 Scotland. Two places can't do that and name the server's zone instead: the calendar picture (one picture for
 everyone, labelled e.g. "Berlin time (CET)") and the plain-text session menu ("Thu 17.12. 20:00 (Berlin)").
-**Planning in your own time:** members who don't live in the server's time zone run `/timezone` once (e.g.
-`/timezone zone:Scotland` or `Europe/London`; `reset` goes back to server time). Then the times they pick in the form
+**Planning in your own time:** Discord doesn't tell bots anyone's time zone, so the first time a member presses
+**➕ Plan a session**, the bot asks once: "Is it London (UK, Ireland, Portugal) · now 23:48?" with a **Yes** button
+and a list of common zones. The guess comes from their Discord language (English UK → London, German → Berlin;
+US English says nothing, so it suggests server time). The pick is remembered; `/timezone` changes it (e.g.
+`/timezone zone:Scotland`, `Europe/London`, `reset` = server time). Then the times they pick in the form
 or type in `/session` are their own (Luna picks 19:00 → the session is at 20:00 Berlin), and their private
 `/sessions` calendar, picture included, is drawn in their time zone. The form says which zone it uses.
 
@@ -162,7 +165,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
 | `/session game when [note] [slots] [hours] [reminder]` | everyone | Plan a session. `slots` = max. players, `hours` = about how long (default 2), `reminder:True` = DM everyone signed up 15 min before. You're signed up automatically. |
-| `/timezone [zone]` | everyone | Your time zone for planning (`Europe/London`, `London`, `Scotland`, ...). Empty = show it, `reset` = server time. |
+| `/timezone [zone]` | everyone | Your time zone for planning (`Europe/London`, `London`, `Scotland`, ...). Empty = show it, `reset` = server time. Usually not needed: **Plan a session** asks once. |
 | `/sessions` | everyone | Show the session calendar just for you (handy outside the sessions channel). |
 | `/stats [period] [member]` | everyone | Most played games and most active members (last 7 days, 30 days or all time), or one member's games. |
 | `/redbot sessions channel channel` | Manage Server | Choose the channel for the session calendar. The old calendar message is removed. |
