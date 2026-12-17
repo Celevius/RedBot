@@ -5,7 +5,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.14.3** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.14.4** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -181,7 +181,10 @@ server, edited in place like the board:
 - **✏️ Manage** (host and admins): change the details, **check now** (shows exactly what answered or why not) or
   remove the server,
 - **➕ Add a server** on the top message: a form with the game, the join address, an optional password, **who may
-  see the login** (a role) and an optional status check address.
+  see the login** (a role) and an optional **query address:port** (the status check address). That field starts
+  empty and is never filled in for you, not even with port + 1: type the query port yourself (Valheim: 2457), or
+  leave it empty to check the join address exactly as typed. **Change details** shows it empty again unless you
+  typed one.
 
 The status also shows up elsewhere: on the **event card** ("🟢 Server online · 3/10 players right now"), in the
 **event calendar** for events in the next 24 hours (just online/offline, so the calendar isn't edited every

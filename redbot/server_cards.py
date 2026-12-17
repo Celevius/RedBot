@@ -27,7 +27,7 @@ import discord
 from discord import ui
 
 from .db import Game, GameServer
-from .gameserver import ServerStatus
+from .gameserver import ServerStatus, parse_address
 
 COLOR_ONLINE = 0x3DDC84
 COLOR_OFFLINE = 0xFF4B55
@@ -203,6 +203,16 @@ class AddServerButton(ui.DynamicItem[ui.Button], template=r"srv:add"):
         await _cog(interaction).open_form(interaction, None)
 
 
+def own_check_address(server: GameServer | None) -> str | None:
+    """What the form's query field shows: only an address the host typed there themselves. A server that is checked
+    at its join address (field left empty) shows an empty field, so nothing looks filled in automatically."""
+    if server is None:
+        return None
+    if server.join_address and parse_address(server.join_address) == (server.check_address, server.check_port):
+        return None
+    return f"{server.check_address}:{server.check_port}"
+
+
 class ServerModal(ui.Modal):
     """Add or change a server. Only the game and the join address are needed; the rest is optional."""
 
@@ -216,9 +226,8 @@ class ServerModal(ui.Modal):
                                  default=server.join_address if server else None)
         self.password = ui.TextInput(required=False, max_length=200, placeholder="Leave empty if there is none",
                                      default=password)
-        default_check = f"{server.check_address}:{server.check_port}" if server else None
-        self.check = ui.TextInput(required=False, max_length=200, default=default_check,
-                                  placeholder="Empty: join address and port, e.g. host:2457")
+        self.check = ui.TextInput(required=False, max_length=200, default=own_check_address(server),
+                                  placeholder="e.g. myserver.net:2457 (admins: host:2457)")
         defaults = [discord.Object(id=server.access_role_id)] if server and server.access_role_id else []
         self.role = ui.RoleSelect(required=False, placeholder="Nobody but you and the admins",
                                   default_values=defaults)
@@ -228,8 +237,8 @@ class ServerModal(ui.Modal):
         self.add_item(ui.Label(text="Password (optional)", description="Stored encrypted, shown only with the login",
                                component=self.password))
         self.add_item(ui.Label(text="Who may see the login?", component=self.role))
-        self.add_item(ui.Label(text="Status check address (optional)",
-                               description="Query port if different, e.g. Valheim 2457. Admins: host = bot's machine",
+        self.add_item(ui.Label(text="Query address:port (optional)",
+                               description="Never filled in for you. Empty = check the join address. Valheim: 2457",
                                component=self.check))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:

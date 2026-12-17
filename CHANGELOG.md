@@ -15,6 +15,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
   timer starts over. Admins can change the delay per server with `/redbot private-replies minutes` (`0` = off,
   max 14, Discord's limit); the default for new servers is `PRIVATE_REPLY_DELETE_MINUTES` in `.env`.
 
+## [0.14.4] - 2026-12-17
+
+### Changed
+- The server form's status check field is now called **Query address:port** and says it is **never filled in for
+  you** (Dominik). Left empty, the bot checks the join address exactly as typed. **Change details** no longer shows
+  the join address copied into that field; it stays empty unless the host typed a query address.
+
 ## [0.14.3] - 2026-12-17
 
 ### Changed

@@ -15,7 +15,7 @@ from redbot.bot import RedBot
 from redbot.cards import render_card
 from redbot.cogs.servers import OFFLINE_AFTER_FAILURES, ServerState, parse_address
 from redbot.config import Config
-from redbot.db import Session
+from redbot.db import GameServer, Session
 from redbot.gameserver import ServerStatus, parse_info, probe
 from redbot.planner import render_session_card
 from redbot.server_cards import ServerModal, render_server_card, server_status_line, status_line
@@ -452,3 +452,15 @@ async def test_last_players_is_remembered_and_shown(bot):
     tcp_only.players_seen_at = None
     assert "players" not in str(render_server_card(tcp_only, None, ServerStatus(True, 3000), 1).to_components()
                                 ).lower().replace("hosted", "")
+
+
+def test_form_query_field_is_never_filled_in_for_you():
+    from dataclasses import replace
+
+    from redbot.server_cards import own_check_address
+    base = GameServer(1, 1, 1, "valheim", "Valheim", "93.184.215.14", 2456, "auto", "93.184.215.14:2456", None,
+                      None, False, None, None, 0.0)
+    assert own_check_address(None) is None                      # new server: empty
+    assert own_check_address(base) is None                      # checked at the join address: stays empty
+    typed = replace(base, check_address="host", check_port=2457)
+    assert own_check_address(typed) == "host:2457"              # what the host typed is shown again
