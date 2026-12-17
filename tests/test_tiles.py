@@ -58,17 +58,20 @@ def s(uid, source="auto", lfg=False, note=None, started=None):
                    if source == "auto" else time.time() + 86400)
 
 
-def test_card_shows_at_most_five_names_per_line():
+def test_card_shows_every_name():
+    """Dominik: every name on the card, not only 5 (only a safety limit for Discord's 4000 characters)."""
     live = [s(i) for i in range(1, 8)]
     recent = [RecentPlay(100 + i, "wow", "WoW", time.time() - 3600 * i) for i in range(1, 10)]
     text = player_text(live + [s(50, "manual")], recent)
     now_line, recent_line = [line for line in text.split("\n") if "**" in line]
-    assert now_line.count("<@") == 5 and now_line.endswith("+2 more")
-    assert recent_line.count("<@") == 5 and recent_line.endswith("+5 more")
+    assert now_line.count("<@") == 7 and "more" not in now_line
+    assert recent_line.count("<@") == 10 and "more" not in recent_line
     assert "<t:" not in text  # times are in "All players"
     card = str(render_card(Game("wow", "WoW", None, None, False, None), live + [s(50, "manual")], recent,
                            banner="banner-x.png").to_components())
     assert "attachment://banner-x.png" in card and "All players (17)" in card
+    huge = player_text([s(10**17 + i) for i in range(200)])
+    assert len(huge) < 2000 and huge.endswith("more")
 
 
 def test_lfg_lines_are_capped():
