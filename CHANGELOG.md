@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-17
+
 ### Fixed
 - **No more big empty "image not found" boxes on cards** (Dominik, seen on the Windrose server card). Newer Steam
   games no longer have the classic header picture link the bot built, so Discord showed an empty box. The bot now
