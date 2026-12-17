@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from PIL import Image
 
-from redbot.banner_image import HEIGHT, WIDTH, Banners, banner_name, compose
+from redbot.banner_image import HEIGHT, WIDTH, Banners, banner_name, compose, file_name
 from redbot.cards import all_players_text, player_text, render_card
 from redbot.db import Game, RecentPlay, Session
 
@@ -29,9 +29,20 @@ def test_every_banner_has_the_same_size():
     assert size(compose(b"not a picture", "Broken")) == (WIDTH, HEIGHT)
 
 
-def test_banner_name_changes_with_the_picture():
+def test_file_name_changes_exactly_when_the_picture_does():
+    """Dominik: after 0.20.1 cards kept the name banner, because the file name (= what the board compares) didn't
+    change when the art finally loaded."""
+    art = compose(png(460, 215), "WoW")
+    assert file_name(art) == file_name(compose(png(460, 215), "WoW"))
+    assert file_name(art) != file_name(compose(None, "WoW"))
     assert banner_name("https://a/1.jpg", "WoW") != banner_name("https://a/2.jpg", "WoW")
-    assert banner_name("https://a/1.jpg", "WoW") == banner_name("https://a/1.jpg", "WoW")
+
+
+async def test_unreadable_art_is_retried_later():
+    b = Banners(None)
+    b._download = AsyncMock(return_value=b"<html>not a picture</html>")
+    name, picture = await b.get("https://a/1.jpg", "WoW")
+    assert picture == compose(None, "WoW") and b._failed
 
 
 async def test_banners_are_cached():
@@ -127,11 +138,11 @@ async def test_artwork_is_downloaded_completely_even_when_it_arrives_in_pieces()
             banners = Banners(session)
             assert await banners._download(f"http://127.0.0.1:{port}/art.png") == data
             name, picture = await banners.get(f"http://127.0.0.1:{port}/art.png", "Deep Rock Galactic")
-            assert name == banner_name(f"http://127.0.0.1:{port}/art.png", "Deep Rock Galactic")
-            assert picture != compose(None, "Deep Rock Galactic")
-            # Art that doesn't load: name banner for now, under its own file name, retried later.
+            assert name == file_name(picture) and picture != compose(None, "Deep Rock Galactic")
+            # Art that doesn't load: name banner for now (another file name, so the card is redrawn once the art
+            # loads), retried later.
             name, picture = await banners.get(f"http://127.0.0.1:{port}/gone.png", "Valheim")
-            assert name == banner_name(None, "Valheim") and picture == compose(None, "Valheim")
+            assert picture == compose(None, "Valheim") and name == file_name(picture)
             assert banners._failed
     finally:
         await runner.cleanup()
