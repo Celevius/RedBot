@@ -211,9 +211,11 @@ class Playing(commands.Cog):
         now = time.time()
         duration = (days or self.bot.config.default_days) * 86400
         current = await self.bot.db.get_session(interaction.guild.id, interaction.user.id, resolved.game_key)
-        if current and current.source == "auto":
-            # Discord shows them playing it right now: stay "playing now", the manual entry takes over afterwards.
-            current.note, current.lfg, current.listed_until = note, looking_for_players, now + duration
+        playing_now = current is not None and current.source == "auto"
+        if playing_now:
+            # Discord shows them playing it right now: the detected entry stays (afterwards "Played recently", like
+            # every detected player). Only the note and "looking for players" are taken over.
+            current.note, current.lfg = note, looking_for_players
             await self.bot.db.upsert_session(current)
         else:
             await self.bot.db.upsert_session(Session(
@@ -223,8 +225,12 @@ class Playing(commands.Cog):
             ))
         await self.bot.db.set_dismissed(interaction.guild.id, interaction.user.id, None)
         lfg = " and that you're looking for players" if looking_for_players else ""
-        text = (f"Got it: you're playing **{resolved.display_name}**{lfg} until <t:{int(now + duration)}:f>."
-                + await self._board_hint(interaction.guild.id))
+        if playing_now:
+            text = (f"Discord already shows you playing **{resolved.display_name}**, so you're on the board as "
+                    f"playing now{lfg}. When you stop, you're listed under \"Played recently\".")
+        else:
+            text = f"Got it: you're playing **{resolved.display_name}**{lfg} until <t:{int(now + duration)}:f>."
+        text += await self._board_hint(interaction.guild.id)
         if resolved.store_url:
             await interaction.followup.send(text, ephemeral=True)
         else:
@@ -608,12 +614,12 @@ class Playing(commands.Cog):
         dismissed = await self.bot.db.get_dismissed(gid, uid)
         same_game = await self.bot.db.get_session(gid, uid, game.game_key)
         if same_game is not None and same_game.source == "manual":
-            # They added this game by hand and are now really playing it: show them as playing now, and keep the
-            # manual entry (it comes back when Discord stops showing the game).
+            # They added this game by hand and are now really playing it. Dominik: the detected entry replaces the
+            # manual one (no 📌, no end date, no "still playing?" DM); when they stop they're under "Played recently"
+            # like any detected player. Note and "looking for players" stay.
             await self.bot.db.upsert_session(Session(
                 guild_id=gid, user_id=uid, game_key=game.game_key, game_name=same_game.game_name,
-                note=same_game.note, lfg=same_game.lfg, source="auto", started_at=time.time(), expires_at=None,
-                listed_until=same_game.expires_at))
+                note=same_game.note, lfg=same_game.lfg, source="auto", started_at=time.time(), expires_at=None))
             self.bot.board.mark_dirty(gid)
             return
         if ignored or dismissed == game.game_key:

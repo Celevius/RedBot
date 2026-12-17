@@ -40,8 +40,9 @@ Games get on the board in two ways:
 1. **Manually** with the **➕ Add a game** button under the board (or `/playing`). A form asks for the game,
    whether you're looking for players, an optional note and how many days to show it (1 day by default, up to
    14). Works for every game, also console and mobile games. You're listed under "Played recently" (marked 📌) for that
-   long. When Discord detects you in the game, you show under "Playing now"; when you quit, you're back under
-   "Played recently" until your days are up.
+   long. When Discord detects you in the game, the detected entry replaces the manual one: you show under "Playing
+   now", and when you quit you're under "Played recently" like any detected player (no 📌, no end date, no "Are you
+   still playing it?" DM). Your note and "looking for players" are kept.
 
    **"Are you still playing it?"** Shortly before a manual entry ends, the bot sends you a DM with two buttons:
    - **Yes, keep me on it** starts your time again (same number of days as before),

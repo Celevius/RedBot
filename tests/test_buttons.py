@@ -246,8 +246,9 @@ async def test_manual_entries_are_not_play_time(setup):
     assert await db.recent_plays(1, t - 7 * 86400) == []
 
 
-async def test_manual_entry_is_not_playing_now_and_survives_playing_it(setup):
-    """Dominik: a game added by hand showed him as "playing now", and quitting the game removed it."""
+async def test_detected_play_replaces_the_manual_entry(setup):
+    """Dominik: a game added by hand is listed as manual; once Discord detects it, the member becomes a normal
+    detected player (and "Played recently" without 📌 after quitting)."""
     from redbot.cards import player_text
 
     bot, db, cog = setup
@@ -258,20 +259,22 @@ async def test_manual_entry_is_not_playing_now_and_survives_playing_it(setup):
     i.followup.send = AsyncMock()
     await cog.add_manual(i, "World of Warcraft Classic", False, None, 14)
     s = await one(db)
-    until = s.expires_at
     assert "🕒 **Played recently:** <@10> 📌" in player_text([s]) and "Playing now" not in player_text([s])
 
     wow = discord.Activity(type=discord.ActivityType.playing, name="World of Warcraft Classic")
     m = SimpleNamespace(id=10, display_name="Dom", bot=False, guild=SimpleNamespace(id=1), activities=(wow,))
     await cog.update_from_presence(m)  # starts the game: playing now
     s = await one(db)
-    assert s.source == "auto" and s.listed_until == until
-    assert "🟢 **Playing now:** <@10>" in player_text([s])
+    assert s.source == "auto" and s.expires_at is None and not s.listed_until  # detected replaces manual
+    assert "🟢 **Playing now:** <@10>" in player_text([s]) and "📌" not in player_text([s])
 
+    await db.conn.execute("UPDATE sessions SET started_at = started_at - 600")  # played 10 minutes
     m.activities = ()
-    await cog.update_from_presence(m)  # quits: back to the 14-day entry, not gone
-    s = await one(db)
-    assert s.source == "manual" and s.expires_at == until
+    await cog.update_from_presence(m)  # quits: "Played recently" like any detected player, no 📌
+    assert await one(db) is None
+    recent = await db.recent_plays(1, time.time() - 86400)
+    assert [(r.user_id, r.game_key) for r in recent] == [(10, "worldofwarcraftclassic")]
+    assert "📌" not in player_text([], recent)
 
 
 async def test_adding_a_game_you_are_playing_keeps_you_live(setup):
@@ -286,9 +289,10 @@ async def test_adding_a_game_you_are_playing_keeps_you_live(setup):
     i.followup.send = AsyncMock()
     await cog.add_manual(i, "World of Warcraft Classic", True, "raid", 7)
     s = await one(db)
-    assert s.source == "auto" and s.lfg and s.listed_until - time.time() > 6.9 * 86400
+    assert s.source == "auto" and s.lfg and s.note == "raid" and not s.listed_until
+    assert "already shows you playing" in i.followup.send.await_args.args[0]
     await db.delete_auto_sessions_except(1, set())  # e.g. after a restart, they stopped meanwhile
-    assert (await one(db)).source == "manual"
+    assert await one(db) is None
 
 
 async def test_leave_asks_first(setup):
