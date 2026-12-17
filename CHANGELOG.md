@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-17
+
 ### Added
 - **"Are you still playing it?"** (Dominik): shortly before a manual board entry ends, the member gets a DM with
   **Yes, keep me on it** (starts the days again) and **No, remove me** (off the card now). Without an answer the
