@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import logging
 import time
@@ -16,6 +17,7 @@ from .server_cards import server_status_line
 from .cards import card_hash, render_also_played, render_card, render_empty, render_footer, render_spare
 from .db import Database, Game, RecentPlay, Session
 from .health import Health
+from .banner_image import Banners
 from .images import ImageCheck
 from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discord_app, lookup_steam
 
@@ -202,6 +204,12 @@ class BoardManager:
         self._task: asyncio.Task | None = None
         self._sync_lock = asyncio.Lock()
         self._last_full_refresh = 0.0
+        self._banners: Banners | None = None
+
+    def _banner_maker(self) -> Banners:
+        if self._banners is None:  # the web session exists only once the bot has started
+            self._banners = Banners(getattr(self.client, "http_session", None))
+        return self._banners
 
     def mark_dirty(self, guild_id: int) -> None:
         self._dirty.add(guild_id)
@@ -306,12 +314,21 @@ class BoardManager:
         recent = self._still_members(guild_id, recent)
         games = board_games(sessions, recent)
         shown, more = games[:MAX_CARDS], games[MAX_CARDS:]
-        wanted: "OrderedDict[str, discord.ui.LayoutView]" = OrderedDict()
+        me = getattr(channel.guild, "me", None)
+        attach = me is None or not isinstance(me, discord.Member) or channel.permissions_for(me).attach_files
+        wanted: "OrderedDict[str, tuple[discord.ui.LayoutView, discord.File | None]]" = OrderedDict()
         for g in shown:
-            wanted[g.key] = render_card(await self._card_game(g.key), g.live, g.recent,
-                                        server_line=server_status_line(self.client, guild_id, g.key))
+            game = await self._card_game(g.key)
+            name = file = None
+            if attach:
+                # Same-size picture for every card, so all cards are equally wide (Dominik, design B).
+                title = game.display_name if game else g.name
+                name, png = await self._banner_maker().get(game and (game.banner_url or game.icon_url), title)
+                file = (name, png)
+            wanted[g.key] = (render_card(game, g.live, g.recent, banner=name,
+                                         server_line=server_status_line(self.client, guild_id, g.key)), file)
         if not wanted:
-            wanted[EMPTY_KEY] = render_empty(days)
+            wanted[EMPTY_KEY] = (render_empty(days), None)
         top = render_also_played([(g.key, g.name, len(g.live) + len(g.recent),
                                    None if g.live else g.last_activity) for g in more]) if more else render_spare()
 
@@ -321,7 +338,8 @@ class BoardManager:
         # game starting never notifies anyone. Discord opens a channel at the bottom, so the most played game sits
         # at the bottom, right above "Add a game"; less played games go up.
         cards = list(wanted.values())[::-1]
-        cards = [top] + [render_spare()] * (BOARD_SLOTS - len(cards) - 2) + cards + [render_footer()]
+        cards = [(top, None)] + [(render_spare(), None)] * (BOARD_SLOTS - len(cards) - 2) + cards + \
+            [(render_footer(), None)]
         existing = await self.db.board_messages(guild_id)
         slots = sorted((message_id, digest, key) for key, (message_id, digest) in existing.items())
         for message_id, _, key in slots[BOARD_SLOTS:]:  # e.g. one card per game from before 0.7
@@ -330,7 +348,10 @@ class BoardManager:
         slots = slots[:BOARD_SLOTS]
 
         posted_any = False
-        for i, view in enumerate(cards):
+        def files(picture: tuple[str, bytes] | None) -> list[discord.File]:
+            return [discord.File(io.BytesIO(picture[1]), filename=picture[0])] if picture else []
+
+        for i, (view, picture) in enumerate(cards):
             digest = card_hash(view)
             if i < len(slots):
                 message_id, old_digest, key = slots[i]
@@ -338,8 +359,8 @@ class BoardManager:
                     continue
                 if old_digest and old_digest.startswith("v2:"):
                     try:
-                        await channel.get_partial_message(message_id).edit(view=view,
-                                                                           allowed_mentions=RESOLVE_MENTIONS)
+                        await channel.get_partial_message(message_id).edit(
+                            view=view, attachments=files(picture), allowed_mentions=RESOLVE_MENTIONS)
                         await self.db.set_board_message(guild_id, key, message_id, digest)
                         continue
                     except discord.NotFound:
@@ -349,11 +370,11 @@ class BoardManager:
                     await self._delete(channel, message_id)
                 await self.db.delete_board_message(guild_id, key)
                 posted_any = True  # a slot went missing: positions shift, the next round re-sorts everything
-            msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=True)
+            msg = await channel.send(view=view, files=files(picture), allowed_mentions=NO_PING, silent=True)
             await self.db.set_board_message(guild_id, f"slot:{msg.id}", msg.id, digest)
             if "<@" in json.dumps(view.to_components()):
                 try:
-                    await msg.edit(view=view, allowed_mentions=RESOLVE_MENTIONS)
+                    await msg.edit(view=view, attachments=files(picture), allowed_mentions=RESOLVE_MENTIONS)
                 except discord.HTTPException:
                     log.warning("Could not add clickable names to board card %s", msg.id)
         if posted_any:

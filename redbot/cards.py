@@ -8,12 +8,11 @@ One message per game:
     │ ┌──────────────────────────────────────────┐ │
     │ │          wide game artwork               │ │
     │ └──────────────────────────────────────────┘ │
-    │ 🟢 Playing now: UseLess · garkan17           │
+    │ 🟢 Playing now: UseLess · garkan17 · … · +2 more │
     │ 🔎 UseLess is looking for players: „raid“    │
-    │ playing since 5 minutes ago                  │
-    │ 🕒 Last played: Seraneri 2 hours ago · …     │
+    │ 🕒 Played recently: Seraneri · … · +5 more   │
     │ ──────────────────────────────────────────── │
-    │ [🎮 I'm playing this too] [🔎 Looking for players] [Leave] │
+    │ [🎮 Join] [🔎 LFG] [👥 All players (9)] [Leave] │
     └──────────────────────────────────────────────┘
 
 Limits that matter: 40 components and 4000 characters of text per message. A card uses about 10 components,
@@ -39,8 +38,6 @@ log = logging.getLogger(__name__)
 COLOR_PLAYING = 0xFF4B55  # Redemption red
 COLOR_LFG = 0x3DDC84      # green when someone is looking for players
 COLOR_RECENT = 0x4E5058   # grey when nobody is playing it right now
-MAX_PLAYER_TEXT = 3000
-MAX_RECENT_SHOWN = 15
 CUSTOM_ID_KEY_LEN = 80     # custom_id is limited to 100 characters
 
 
@@ -60,55 +57,86 @@ def lfg_lines(players: list[Session]) -> list[str]:
     return lines
 
 
-def _join_capped(parts: list[str], limit: int) -> str:
-    shown: list[str] = []
-    length = 0
-    for i, part in enumerate(parts):
-        if length + len(part) + 3 > limit:
-            shown.append(f"… and {len(parts) - i} more")
-            break
-        shown.append(part)
-        length += len(part) + 3
-    return " · ".join(shown)
+MAX_NAMES_SHOWN = 5   # per line on a card (design B, Dominik); the rest is "+N more" and in "All players"
+MAX_LFG_SHOWN = 2
+
+
+def _more(names: list[str], limit: int = MAX_NAMES_SHOWN) -> str:
+    text = " · ".join(names[:limit])
+    return f"{text} · +{len(names) - limit} more" if len(names) > limit else text
 
 
 def player_text(players: list[Session], recent: list[RecentPlay] | None = None) -> str:
-    """Who Discord shows playing right now (and who looks for players), then who played it recently. Games members
-    added by hand (Add a game, /playing) are listed under "Played recently", marked 📌 (Dominik)."""
+    """Short player lines for a card (design B): who plays it now and who played it recently, at most five names
+    each, then "+N more". Everyone, with times, is behind the card's "All players" button (all_players_text).
+    Games members added by hand (Add a game, /playing) are under "Played recently", marked 📌."""
     lines = []
-    live = [p for p in players if p.source == "auto"]
+    live = sorted((p for p in players if p.source == "auto"), key=lambda p: (not p.lfg, p.started_at))
     listed = sorted((p for p in players if p.source != "auto"), key=lambda p: (not p.lfg, -p.started_at))
     if live:
-        ordered = sorted(live, key=lambda p: (not p.lfg, p.started_at))
-        lines.append("🟢 **Playing now:** " + _join_capped([_name(p) for p in ordered], MAX_PLAYER_TEXT // 3))
-    lines += lfg_lines(players)[:10]
-    if live:
-        lines.append(f"-# playing since <t:{int(min(p.started_at for p in live))}:R>")
-    parts = [f"{_name(p)} 📌" for p in listed]
-    parts += [f"{_name(r)} <t:{int(r.last_played)}:R>" for r in sorted(recent or [], key=lambda r: -r.last_played)]
-    if parts:
-        total = len(parts)
-        text = _join_capped(parts[:MAX_RECENT_SHOWN], MAX_PLAYER_TEXT // 2)
-        if total > MAX_RECENT_SHOWN and "… and" not in text:
-            text += f" · … and {total - MAX_RECENT_SHOWN} more"
-        lines.append("🕒 **Played recently:** " + text)
-        if listed:
+        lines.append("🟢 **Playing now:** " + _more([_name(p) for p in live]))
+    lfg = lfg_lines(players)
+    lines += lfg[:MAX_LFG_SHOWN]
+    if len(lfg) > MAX_LFG_SHOWN:
+        lines.append(f"-# 🔎 +{len(lfg) - MAX_LFG_SHOWN} more looking for players")
+    entries = [(p.started_at, f"{_name(p)} 📌", True) for p in listed]
+    entries += [(r.last_played, _name(r), False) for r in recent or []]
+    entries.sort(key=lambda e: -e[0])
+    if entries:
+        lines.append("🕒 **Played recently:** " + _more([e[1] for e in entries]))
+        if any(manual for _, _, manual in entries[:MAX_NAMES_SHOWN]):
             lines.append("-# 📌 added manually")
     return "\n".join(lines)
 
 
-class BoardButton(ui.DynamicItem[ui.Button], template=r"board:(?P<action>join|lfg|leave):(?P<key>[a-z0-9_]{1,80})"):
-    """The three buttons under each card. Persistent: they keep working after a bot restart."""
+def player_count(players: list[Session], recent: list[RecentPlay] | None = None) -> int:
+    return len({p.user_id for p in players} | {r.user_id for r in recent or []})
+
+
+def all_players_text(title: str, players: list[Session], recent: list[RecentPlay] | None = None,
+                     limit: int = 1900) -> str:
+    """The private "All players" list: everyone on the card, with since when / when they last played."""
+    lines = [f"**{discord.utils.escape_markdown(title)}**: {player_count(players, recent)} players"]
+    live = sorted((p for p in players if p.source == "auto"), key=lambda p: p.started_at)
+    listed = sorted((p for p in players if p.source != "auto"), key=lambda p: -p.started_at)
+    if live:
+        lines.append("\n🟢 **Playing now**")
+        lines += [f"{_name(p)} since <t:{int(p.started_at)}:R>" for p in live]
+    lfg = lfg_lines(players)
+    if lfg:
+        lines.append("")
+        lines += lfg
+    if listed or recent:
+        lines.append("\n🕒 **Played recently**")
+        rows = [(p.started_at, f"{_name(p)} 📌 added manually, until <t:{int(p.expires_at)}:d>"
+                 if p.expires_at else f"{_name(p)} 📌 added manually") for p in listed]
+        rows += [(r.last_played, f"{_name(r)} <t:{int(r.last_played)}:R>") for r in recent or []]
+        lines += [row for _, row in sorted(rows, key=lambda r: -r[0])]
+    out = []
+    length = 0
+    for i, line in enumerate(lines):
+        if length + len(line) + 1 > limit:
+            out.append(f"… and {len(lines) - i} more")
+            break
+        out.append(line)
+        length += len(line) + 1
+    return "\n".join(out)
+
+
+class BoardButton(ui.DynamicItem[ui.Button],
+                  template=r"board:(?P<action>join|lfg|leave|all):(?P<key>[a-z0-9_]{1,80})"):
+    """The buttons under each card. Persistent: they keep working after a bot restart."""
 
     LABELS = {
-        "join": ("I'm playing this too", "🎮", discord.ButtonStyle.success),
-        "lfg": ("Looking for players", "🔎", discord.ButtonStyle.secondary),
+        "join": ("Join", "🎮", discord.ButtonStyle.success),
+        "lfg": ("LFG", "🔎", discord.ButtonStyle.secondary),
+        "all": ("All players", "👥", discord.ButtonStyle.secondary),
         "leave": ("Leave", None, discord.ButtonStyle.secondary),
     }
 
-    def __init__(self, action: str, key: str) -> None:
-        label, emoji, style = self.LABELS[action]
-        super().__init__(ui.Button(label=label, emoji=emoji, style=style,
+    def __init__(self, action: str, key: str, label: str | None = None) -> None:
+        default, emoji, style = self.LABELS[action]
+        super().__init__(ui.Button(label=label or default, emoji=emoji, style=style,
                                    custom_id=f"board:{action}:{key[:CUSTOM_ID_KEY_LEN]}"))
         self.action = action
         self.key = key
@@ -254,8 +282,10 @@ class AddGameModal(ui.Modal, title="What are you playing?"):
 
 
 def render_card(game: Game | None, players: list[Session], recent: list[RecentPlay] | None = None,
-                server_line: str | None = None) -> ui.LayoutView:
-    """Big card: header, wide game artwork, players, buttons. Without wide artwork the icon goes top right.
+                server_line: str | None = None, banner: str | None = None) -> ui.LayoutView:
+    """Big card: header, game picture, short player lines, buttons (design B).
+    banner: file name of the same-size picture attached to the message (banner_image.py), so all cards are equally
+    wide. Without it (e.g. no Attach Files permission) the game's wide artwork, else its icon top right.
     server_line: status of the community's game server for this game (/redbot servers), if there is one."""
     recent = recent or []
     first = players[0] if players else recent[0]
@@ -279,7 +309,10 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
 
     colour = COLOR_LFG if lfg_count else COLOR_PLAYING if players else COLOR_RECENT
     container = ui.Container(accent_colour=colour)
-    if game and game.banner_url:
+    if banner:
+        container.add_item(header)
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{banner}", description=title[:100])))
+    elif game and game.banner_url:
         container.add_item(header)
         container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.banner_url, description=title[:100])))
     elif game and game.icon_url:
@@ -291,7 +324,9 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
         text = f"{server_line}\n{text}" if text else server_line
     container.add_item(ui.TextDisplay(text))
     container.add_item(ui.Separator())
-    container.add_item(ui.ActionRow(BoardButton("join", key), BoardButton("lfg", key), BoardButton("leave", key)))
+    count = player_count(players, recent)
+    container.add_item(ui.ActionRow(BoardButton("join", key), BoardButton("lfg", key),
+                                    BoardButton("all", key, f"All players ({count})"), BoardButton("leave", key)))
 
     view = ui.LayoutView(timeout=None)
     view.add_item(container)
