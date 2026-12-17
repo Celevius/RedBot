@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-17
+
 ### Changed
 - **A detected game replaces the manual entry** (Dominik). If you added a game by hand and Discord then detects you
   playing it, you become a normal detected player: after quitting you're under "Played recently" without the 📌
