@@ -106,7 +106,14 @@ class Servers(commands.Cog):
         changed = self._apply(server, state, result)
         if changed:
             await self._save_status(server, state)
+        await self._note_players(server, result)
         return changed
+
+    async def _note_players(self, server: GameServer, result: ServerStatus) -> None:
+        """Remember the last check that found players on the server, for "Last players" on its card."""
+        if result.online and (result.players or 0) > 0:
+            await self.bot.db.update_server(server.id, players_seen_at=result.checked_at)
+            server.players_seen_at = result.checked_at
 
     async def _save_status(self, server: GameServer, state: ServerState) -> None:
         """Kept in the database, so "online since" survives restarts (the bot restarts with every update)."""
@@ -398,6 +405,7 @@ class Servers(commands.Cog):
         state = self.states.setdefault(server.id, ServerState())
         result = await probe(server.check_kind, server.check_address, server.check_port, DEFAULT_TIMEOUT,
                              allow_private=server.allow_private)
+        await self._note_players(server, result)
         if self._apply(server, state, result):
             await self._save_status(server, state)
             await self._notify_other_features(server.guild_id)
@@ -436,7 +444,8 @@ class Servers(commands.Cog):
         if status is None:
             return "⚪ not checked yet"
         since = f" since <t:{int(state.since)}:R>" if state.since else ""
-        return ("🟢 online" if status.online else "🔴 offline") + since
+        players = f" · last players <t:{int(server.players_seen_at)}:R>" if server.players_seen_at else ""
+        return ("🟢 online" if status.online else "🔴 offline") + since + players
 
     async def list_servers(self, interaction: discord.Interaction) -> None:
         """Every server saved for this Discord server, also dead ones, with a menu to manage/remove them."""

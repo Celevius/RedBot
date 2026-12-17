@@ -427,3 +427,28 @@ async def test_since_survives_a_restart_and_changes_only_on_a_real_change(bot, t
     fresh.states = {server.id: state}
     await fresh.list_servers(interaction)
     assert "🔴 offline since <t:6060:R>" in interaction.response.send_message.await_args.args[0]
+
+
+async def test_last_players_is_remembered_and_shown(bot):
+    cog = bot.get_cog("Servers")
+    server = await add_valheim(bot, cog)
+    online = ServerStatus(True, 1000, players=0, max_players=10)
+    text = str(render_server_card(server, None, online, 1000).to_components())
+    assert "No players seen yet" in text
+
+    await cog._note_players(server, ServerStatus(True, 2000, players=3, max_players=10))
+    await cog._note_players(server, ServerStatus(True, 2060, players=1, max_players=10))
+    await cog._note_players(server, ServerStatus(True, 2120, players=0, max_players=10))  # everyone left
+    await cog._note_players(server, ServerStatus(False, 2180, error="no answer"))
+    stored = await bot.db.get_server(server.id)
+    assert stored.players_seen_at == 2060  # kept across restarts
+
+    playing = str(render_server_card(stored, None, ServerStatus(True, 3000, players=2, max_players=10),
+                                     1000).to_components())
+    assert "Last players: right now" in playing  # no timestamp while playing: the card isn't edited every check
+    empty = str(render_server_card(stored, None, ServerStatus(False, 3000, error="x"), 2180).to_components())
+    assert "Last players: <t:2060:f> (<t:2060:R>)" in empty
+    tcp_only = await bot.db.get_server(server.id)
+    tcp_only.players_seen_at = None
+    assert "players" not in str(render_server_card(tcp_only, None, ServerStatus(True, 3000), 1).to_components()
+                                ).lower().replace("hosted", "")

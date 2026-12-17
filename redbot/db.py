@@ -136,6 +136,7 @@ CREATE TABLE IF NOT EXISTS game_servers (
     allow_private  INTEGER NOT NULL DEFAULT 0,  -- set by an admin: may check "host" and LAN addresses
     last_online    INTEGER,                     -- last known status (1/0), kept across restarts
     status_since   REAL,                        -- since when it has that status
+    players_seen_at REAL,                       -- last check that found players on it (count > 0)
     message_id     INTEGER,
     content_hash   TEXT,
     created_at     REAL    NOT NULL
@@ -292,11 +293,12 @@ class GameServer:
     created_at: float
     last_online: bool | None = None   # last known status, kept across restarts
     status_since: float | None = None
+    players_seen_at: float | None = None  # last check that found players on it
 
 
 GAME_SERVER_FIELDS = {"owner_id", "game_key", "game_name", "check_address", "check_port", "check_kind",
                       "join_address", "password", "access_role_id", "allow_private", "message_id", "content_hash",
-                      "last_online", "status_since"}
+                      "last_online", "status_since", "players_seen_at"}
 
 
 @dataclass
@@ -369,7 +371,8 @@ class Database:
             # (most on the bot's own machine), so they keep working.
             await self.conn.execute("ALTER TABLE game_servers ADD COLUMN allow_private INTEGER NOT NULL DEFAULT 0")
             await self.conn.execute("UPDATE game_servers SET allow_private = 1")
-        for column, kind in (("last_online", "INTEGER"), ("status_since", "REAL")):  # 0.12.1
+        for column, kind in (("last_online", "INTEGER"), ("status_since", "REAL"),
+                             ("players_seen_at", "REAL")):  # 0.12.1
             if column not in server_columns:
                 await self.conn.execute(f"ALTER TABLE game_servers ADD COLUMN {column} {kind}")
         for column, kind in GUILD_SETTING_COLUMNS.items():
