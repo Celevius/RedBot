@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-17
+
 ### Added
 - **Game wishlist** (Luna's idea, Dominik picked design B): games members are waiting for, in a wishlist channel
   (`/redbot wishlist channel`). One message, edited in place without pings: a **release timeline** picture (next 12
