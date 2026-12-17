@@ -8,6 +8,11 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- The **session menu** ("Pick a session") under the shared calendar no longer shows Berlin clock times (Dominik):
+  a menu can't show each member their own time, so it shows day and game only, and the "Who's coming" list right
+  above it has everyone's local time. In the private `/sessions` view the menu shows the time in your own zone.
+
 ## [0.10.2] - 2026-12-17
 
 ### Fixed

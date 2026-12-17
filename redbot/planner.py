@@ -82,7 +82,7 @@ def _mentions(user_ids: list[int]) -> str:
 
 def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str, list[int]]], now: float,
                     tz: ZoneInfo, with_image: bool = True,
-                    server_lines: dict[str, str] | None = None) -> ui.LayoutView:
+                    server_lines: dict[str, str] | None = None, private: bool = False) -> ui.LayoutView:
     """The calendar message: the calendar picture (calendar_image.py), who's coming with clickable names,
     the session picker and the buttons. signups: session id -> {"going": [...], "maybe": [...]}.
     server_lines: game key -> game server status ("🟢 Server online"), shown for sessions in the next 24 hours."""
@@ -142,24 +142,30 @@ def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str,
     pickable = sessions[:25]
     if pickable:
         counts = {s.id: (len(signups.get(s.id, {}).get("going", [])), 0) for s in pickable}
-        container.add_item(ui.ActionRow(PickSession(_options(pickable, counts, tz))))
+        container.add_item(ui.ActionRow(PickSession(_options(pickable, counts, tz, clock=private))))
     container.add_item(ui.ActionRow(CalendarButton("new"), CalendarButton("mine")))
     view = ui.LayoutView(timeout=None)
     view.add_item(container)
     return view
 
 
-def _options(sessions: list[PlannedSession], counts: dict[int, tuple[int, int]], tz: ZoneInfo):
+def _options(sessions: list[PlannedSession], counts: dict[int, tuple[int, int]], tz: ZoneInfo,
+             clock: bool = False):
+    """Menu entries are plain text, where Discord can't show each member their own time. So the shared calendar's
+    menu shows only day and game (the list above it has everyone's local time); a private view (clock=True,
+    tz = the member's zone) also shows the time."""
     options = []
     for s in sessions:
         going, _ = counts.get(s.id, (0, 0))
         when = local(s.starts_at, tz)
-        # Menu entries are plain text (no Discord timestamps), so they name the server's time zone.
-        city = tz.key.split("/")[-1].replace("_", " ")
-        label = (f"{WEEKDAY_NAMES[when.weekday()][:3]} {when:%d.%m. %H:%M} ({city}) · {s.game_name}"
-                 + (" 🔔" if s.remind else ""))
-        options.append(discord.SelectOption(label=label[:100], value=str(s.id),
-                                            description=(going_text(s, going) + (f" · {s.note}" if s.note else ""))[:100]))
+        day = f"{WEEKDAY_NAMES[when.weekday()][:3]} {when:%d.%m.}"
+        if clock:
+            day += f" {when:%H:%M}"
+        label = f"{day} · {s.game_name}" + (" 🔔" if s.remind else "")
+        description = going_text(s, going) + (f" · {s.note}" if s.note else "")
+        if clock:
+            description = f"{tz.key.split('/')[-1].replace('_', ' ')} time · " + description
+        options.append(discord.SelectOption(label=label[:100], value=str(s.id), description=description[:100]))
     return options
 
 

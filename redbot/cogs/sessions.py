@@ -228,6 +228,7 @@ class Sessions(commands.Cog):
                        tz: ZoneInfo | None = None) -> tuple[discord.ui.LayoutView, bytes | None]:
         """The calendar message's components and its picture (None for the text-only fallback).
         tz: a member's own time zone for their private /sessions view; the channel calendar uses server time."""
+        private = tz is not None
         tz = tz or self.tz
         now = time.time()
         planned = await self.bot.db.upcoming_planned(guild_id, now)
@@ -241,7 +242,7 @@ class Sessions(commands.Cog):
         server_lines = {s.game_key: line for s in planned
                         if (line := server_status_line(self.bot, guild_id, s.game_key, players=False))}
         return render_calendar(planned, signups, now, tz, with_image=with_image,
-                               server_lines=server_lines), png
+                               server_lines=server_lines, private=private), png
 
     async def sync_calendar(self, guild_id: int) -> bool:
         """Edit the calendar message in place (silently, edits never notify); post it if it's missing.

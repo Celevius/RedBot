@@ -215,7 +215,13 @@ async def test_calendar_lists_who_is_coming():
     assert "attachment://calendar.png" in text
     # times are Discord timestamps, so every member sees their own time zone
     assert f"<t:{int(now + 3600)}:t>" in text and "your own time zone" in text
-    assert "(Berlin) · Game 2" in text  # the menu is plain text, so it names the server's zone
+    # the shared menu is plain text (no per-member times), so it shows no clock time at all
+    import re as _re
+    labels = _re.findall(r"'label': '([^']*Game \d[^']*)'", text)
+    assert labels and not any(_re.search(r"\d\d:\d\d", label) for label in labels)
+    private = str(render_calendar(sessions, signups, now, ZoneInfo("Europe/London"), private=True).to_components())
+    assert "London time ·" in private
+    assert _re.search(r"'label': '\w{3} \d\d\.\d\d\. \d\d:\d\d · Game 2", private)
     many = {2: {"going": list(range(100, 130)), "maybe": []}}
     assert "+15" in str(render_calendar(sessions, many, now, TZ).to_components())
     empty = str(render_calendar([], {}, now, TZ).to_components())
