@@ -231,11 +231,23 @@ def _cog(interaction: discord.Interaction):
     return interaction.client.get_cog("Sessions")
 
 
+def my_events_picker(sessions: list[PlannedSession], signups: dict[int, dict[str, list[int]]],
+                     tz: ZoneInfo) -> ui.View:
+    """Under "Your events": reopens an event's card (Going / Maybe / Can't make it) after the member dismissed it.
+    Uses the member's own time zone, since the list is private."""
+    counts = {s.id: (len(signups.get(s.id, {}).get("going", [])), 0) for s in sessions[:25]}
+    view = ui.View(timeout=None)
+    view.add_item(PickSession(_options(sessions[:25], counts, tz, clock=True),
+                              placeholder="Change your sign-up: pick an event"))
+    return view
+
+
 class PickSession(ui.DynamicItem[ui.Select], template=r"cal:pick"):
     """The dropdown under the calendar. Persistent: works after restarts."""
 
-    def __init__(self, options: list[discord.SelectOption] | None = None) -> None:
-        super().__init__(ui.Select(custom_id="cal:pick", placeholder="Pick an event to sign up or see who's coming",
+    def __init__(self, options: list[discord.SelectOption] | None = None,
+                 placeholder: str = "Pick an event to sign up or see who's coming") -> None:
+        super().__init__(ui.Select(custom_id="cal:pick", placeholder=placeholder,
                                    options=options or [discord.SelectOption(label="-", value="0")]))
 
     @classmethod
