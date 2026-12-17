@@ -125,8 +125,8 @@ same machine as the game servers, so it would always say "online". Instead the b
 2. otherwise a **TCP connection** to the port (Minecraft, Terraria, FiveM ...): online/offline only, no players.
 
 A server counts as offline after two failed checks in a row, so one lost packet doesn't make it flicker. Valheim
-started with `-crossplay` does not answer the Steam query; for such a server the status stays "offline" (see
-Troubleshooting).
+started with **`-public 0`** (hidden from the in-game server list) or `-crossplay` does not answer the Steam query;
+for such a server the status stays "offline" (see Troubleshooting).
 
 Servers can run **anywhere**: on the bot's machine or at a member's home or rented server. The status is checked at
 the **join address** (e.g. `myserver.net:2456`) unless the form's status check field says otherwise. For a server on
@@ -381,8 +381,10 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 **A game server shows 🔴 offline although it's running**
 1. Press **✏️ Manage → Check now** on its card: it shows which address was asked and what went wrong
    (`no answer within 3 s`, `connection refused`, ...).
-2. Valheim: the status check needs the **query port** (game port + 1, e.g. 2457) reachable. If the server runs with
-   `-crossplay`, it doesn't answer Steam queries at all; remove `-crossplay` or accept that it shows offline.
+2. Valheim: the status check needs the **query port** (game port + 1, e.g. 2457) reachable, and the server must be
+   started with **`-public 1`**. With `-public 0` (hidden from the server list) Valheim doesn't answer Steam queries
+   at all, so the bot can't see it or its players (this was the cause on Redemption's server). The same goes for
+   `-crossplay`. Other games with a "private / hidden" setting may behave the same way.
 3. Server at a member's home or a rented server: the bot asks it over the internet, exactly like a player's game
    does. The **query port must be forwarded** in the router and allowed in the firewall (Valheim: UDP 2456-2457, Steam
    games: the query port, often 27015 UDP; Minecraft: TCP 25565). If friends can see the server in the in-game or
