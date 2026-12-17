@@ -5,7 +5,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.15.0** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.15.1** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -181,6 +181,7 @@ server, edited in place like the board:
   That time only changes when the status really changes; it is saved, so bot restarts and updates don't reset it.
   Below it, **👥 Last players**: when a check last found someone on the server ("right now" while people play;
   needs the Steam query, a port-only check can't count players),
+- **🔒 Login details: ask the host if you can't see them**: the card doesn't name the role that may see them,
 - **🔑 Show login**: the join address and password, shown **only to the person who pressed it**, and only if they
   have the role the host picked (the host and admins always can). Everyone else is told whom to ask. The login is
   never in the card itself,

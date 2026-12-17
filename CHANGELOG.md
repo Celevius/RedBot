@@ -18,6 +18,12 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 - The board is turned around: the most played game is at the bottom, right above **Add a game**, because Discord
   opens a channel at the bottom. Unused "·" messages moved to the top.
 
+## [0.15.1] - 2026-12-17
+
+### Changed
+- Server cards no longer name the role that may see the login (Dominik). They say "🔒 Login details: ask the host
+  if you can't see them"; **🔑 Show login** still tells each member whether they may see it.
+
 ## [0.15.0] - 2026-12-17
 
 ### Added
