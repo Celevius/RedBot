@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-17
+
 ### Changed
 - **Everyone can edit wishlist games** (Dominik), not only whoever added them and admins, so dates can be kept up to
   date by anyone. The card now says who changed a game last. **Remove** stays with whoever added it and admins.
