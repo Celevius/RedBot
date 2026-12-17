@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-17
+
 ### Fixed
 - **Cards stuck on the name-only picture are redrawn** (Dominik: still only the name after 0.20.1). The picture's
   file name came from the artwork's link, so the board thought a card stuck on the name banner was unchanged and
