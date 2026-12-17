@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.20.4] - 2026-12-17
+
 ### Fixed
 - **`/redbot board game-icon` changes the card picture** (Dominik: changing the image link did nothing). The card's
   picture was always drawn from the automatic wide artwork; a picture an admin set now wins. The reply explains
