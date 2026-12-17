@@ -26,6 +26,7 @@ CATALOG_MAX_AGE = 24 * 3600
 STEAM_SEARCH_URL = "https://store.steampowered.com/api/storesearch/"
 STEAM_HEADER_URL = "https://cdn.akamai.steamstatic.com/steam/apps/{appid}/header.jpg"
 STEAM_STORE_URL = "https://store.steampowered.com/app/{appid}/"
+STEAM_DETAILS_URL = "https://store.steampowered.com/api/appdetails"
 
 
 def game_key(name: str) -> str:
@@ -81,6 +82,40 @@ async def lookup_steam(session: aiohttp.ClientSession, name: str) -> GameInfo | 
         banner_url=STEAM_HEADER_URL.format(appid=appid),
         store_url=STEAM_STORE_URL.format(appid=appid),
     )
+
+
+def steam_appid(store_url: str | None) -> int | None:
+    """The app id in a Steam store link, e.g. https://store.steampowered.com/app/892970/ -> 892970."""
+    m = re.search(r"store\.steampowered\.com/app/(\d+)", store_url or "")
+    return int(m[1]) if m else None
+
+
+@dataclass
+class SteamRelease:
+    coming_soon: bool
+    date: str            # as Steam writes it: "Jan 9, 2027", "Q2 2027", "2027", "Coming soon", "To be announced"
+    platforms: list[str]  # "PC", "Mac", "Linux"
+
+
+async def lookup_steam_release(session: aiohttp.ClientSession, appid: int) -> SteamRelease | None:
+    """The release date the Steam store shows for a game (no API key needed). None if Steam doesn't answer."""
+    params = {"appids": str(appid), "filters": "release_date,platforms", "l": "english", "cc": "US"}
+    try:
+        async with session.get(STEAM_DETAILS_URL, params=params, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+            if resp.status != 200:
+                return None
+            data = await resp.json(content_type=None)
+    except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+        log.warning("Steam release date lookup for %s failed: %s", appid, exc)
+        return None
+    entry = (data or {}).get(str(appid)) or {}
+    if not entry.get("success"):
+        return None
+    info = entry.get("data") or {}
+    release = info.get("release_date") or {}
+    platforms = [name for key, name in (("windows", "PC"), ("mac", "Mac"), ("linux", "Linux"))
+                 if (info.get("platforms") or {}).get(key)]
+    return SteamRelease(bool(release.get("coming_soon")), str(release.get("date") or ""), platforms)
 
 
 def discord_cover_url(app: dict) -> str | None:

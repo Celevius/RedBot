@@ -127,6 +127,44 @@ these days" and can stay on the board for days, so they don't count as play time
 at most 12 hours (a game left running overnight), and anything under a minute is ignored. Stats start counting
 with this version, older play time wasn't recorded.
 
+### Game wishlist
+
+Games members are **waiting for** (not out yet, early access, or a DLC coming) live in a **wishlist channel**, in
+one message that the bot edits in place (no new posts, no pings):
+
+- a **release timeline** picture: one row per game, the next 12 months as columns, a coloured dot for each date
+  (🟣 beta, 🟠 early access, 🟢 release, 🔵 DLC/season), a red "today" line, and how many will buy it. Rough dates
+  ("Q3 2027", "Summer") get a soft bar over the months they could fall in; dates further away and "TBA" go into
+  the **Later** column,
+- **Who will buy what** under it, with clickable names and what each person will buy
+  (`🛒 @Luna (Early access) @Dominik · ⭐ @Seraneri`),
+- a menu to **open a game** (just for you): all its dates (with "in 3 weeks" for exact days), platforms, links, a note,
+  who will buy and who is interested, and the buttons **🛒 I'll buy it** (asks which part: beta, early access,
+  release, a DLC), **⭐ Interested** and **Not for me**. Whoever added the game and admins also get **✏️ Edit** and
+  **🗑️ Remove**,
+- **➕ Add a game** and **📋 My wishlist**.
+
+The **Add a game** form has the game, its **dates** (one per line), platforms, links and a note:
+
+```
+Open beta: 9 Jan 2027
+Early access: Feb 2027
+Release: Q3 2027
+DLC Season 1: 2028
+```
+
+Dates can be exact (`9 Jan 2027`, `09.01.2027`) or rough: a month (`Feb 2027`), quarter (`Q3 2027`), half
+(`H2 2027`), season (`Summer 2027`), `early/mid/late 2027`, a year, or `TBA`. German month names work too. A line
+starts with Beta (also alpha, playtest), Early access, Release (also launch) or DLC (also season, expansion,
+update). A single date without a name is the release.
+
+**Steam fills the gaps** (no API key needed): if the game is on Steam, the bot adds the store link, the artwork and,
+if no release date was typed (or it was typed as TBA), Steam's release date, marked "from Steam" and checked again
+once a day. Platforms come from Steam too if none were typed (Steam only knows PC/Mac/Linux, so type consoles
+yourself). Steam doesn't know betas or DLC seasons: those are typed.
+
+A game leaves the wishlist by itself **30 days after its last date has passed**. Games with a TBA date stay.
+
 ### Game servers
 
 For games that members host themselves (Valheim, Minecraft, ARK, ...), a **servers channel** lists one card per
@@ -199,6 +237,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot board unignore game` | Manage Server | Detect an ignored game automatically again. |
 | `/redbot board retention days` | Manage Server | How many days a game stays on the board after someone last played it (default 7, max 30). `0` shows only what people play right now. |
 | `/redbot servers channel channel` | Manage Server | Choose the channel for the game server list. The old list messages are removed. |
+| `/redbot wishlist channel channel` | Manage Server | Choose the channel for the game wishlist (release timeline). The old wishlist message is removed. |
 | `/redbot servers host-role [role]` | Manage Server | Members with this role can add their own game servers. Without a role: only admins. |
 | `/redbot servers list` | Manage Server | Show every saved game server (also dead ones) with status, status check address and host, and pick one to change, check or remove. |
 | `/redbot servers remove server` | Manage Server | Remove a saved game server, e.g. one that doesn't exist any more. Pick it from the list Discord suggests. |
@@ -319,7 +358,13 @@ In Discord, create a channel such as `#now-playing`, ideally where only the bot 
   there for the calendar picture; without it the calendar is shown as text and the log says so once.
 - For a weekly summary run `/redbot stats weekly #general` (or any channel).
 
-### 5. Optional: game servers
+### 5. Optional: game wishlist
+
+- Create a channel such as `#wishlist` (only the bot posts there) and run `/redbot wishlist channel #wishlist`.
+  The bot needs **Attach Files** there for the timeline picture (it's already in the invite link).
+- Members press **➕ Add a game** in the channel.
+
+### 6. Optional: game servers
 
 - Create a channel such as `#servers` (only the bot posts there) and run `/redbot servers channel #servers`.
 - Optional: `/redbot servers host-role @Server hosts` lets members with that role add their own servers.
@@ -566,7 +611,9 @@ Code layout: `redbot/cogs/playing.py` (member commands and activity detection),
 and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (SQLite),
 `redbot/cogs/sessions.py` + `redbot/planner.py` + `redbot/timeparse.py` (planned events and the calendar),
 `redbot/calendar_image.py` (the calendar picture, drawn with Pillow and the bundled Inter font in
-`redbot/assets/fonts`, SIL Open Font License), `redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/members.py` (member name lookup).
+`redbot/assets/fonts`, SIL Open Font License), `redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/members.py` (member name lookup),
+`redbot/cogs/wishlist.py` + `redbot/wishlist.py` + `redbot/wishdates.py` + `redbot/wishlist_image.py` (game wishlist:
+message and card, date parsing, timeline picture).
 `tests/test_integration.py` runs the features together on a real bot; features must only use each other's public
 functions.
 

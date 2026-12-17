@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass
 
@@ -157,6 +158,34 @@ CREATE TABLE IF NOT EXISTS user_settings (
     timezone TEXT
 );
 
+-- Game wishlist: upcoming games members are waiting for (/redbot wishlist channel).
+-- milestones: JSON list of wishdates.Milestone (beta / early access / release / DLC dates, possibly vague).
+-- platforms: JSON list of names; links: JSON list of [name, url].
+CREATE TABLE IF NOT EXISTS wishlist (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id         INTEGER NOT NULL,
+    game_key         TEXT    NOT NULL,
+    game_name        TEXT    NOT NULL,
+    milestones       TEXT    NOT NULL DEFAULT '[]',
+    platforms        TEXT    NOT NULL DEFAULT '[]',
+    links            TEXT    NOT NULL DEFAULT '[]',
+    note             TEXT,
+    added_by         INTEGER NOT NULL,
+    created_at       REAL    NOT NULL,
+    steam_checked_at REAL,
+    UNIQUE (guild_id, game_key)
+);
+
+-- Who will buy a wishlist game (status 'buy', part = which milestone, e.g. "Early access") or is 'interested'.
+CREATE TABLE IF NOT EXISTS wishlist_interest (
+    wish_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    status  TEXT    NOT NULL,
+    part    TEXT,
+    at      REAL    NOT NULL,
+    PRIMARY KEY (wish_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -178,6 +207,9 @@ GUILD_SETTING_COLUMNS = {
     "servers_channel_id": "INTEGER",
     "server_host_role_id": "INTEGER",
     "servers_message_id": "INTEGER",
+    "wishlist_channel_id": "INTEGER",
+    "wishlist_message_id": "INTEGER",
+    "wishlist_hash": "TEXT",
 }
 
 # How long a game stays on the board after a member last played it (per server: /redbot board retention).
@@ -271,6 +303,29 @@ class Game:
     icon_locked: bool
     looked_up_at: float | None
     banner_url: str | None = None
+
+
+@dataclass
+class WishGame:
+    id: int
+    guild_id: int
+    game_key: str
+    game_name: str
+    milestones: list  # of wishdates.Milestone
+    platforms: list[str]
+    links: list[tuple[str, str]]
+    note: str | None
+    added_by: int
+    created_at: float
+    steam_checked_at: float | None
+
+
+@dataclass
+class WishInterest:
+    user_id: int
+    status: str        # buy | interested
+    part: str | None   # what they'll buy, e.g. "Early access"
+    at: float
 
 
 class Database:
@@ -867,6 +922,96 @@ class Database:
     async def delete_server(self, server_id: int) -> None:
         await self.conn.execute("DELETE FROM game_servers WHERE id = ?", (server_id,))
         await self.conn.commit()
+
+    # ---- game wishlist -----------------------------------------------------
+    async def add_wish(self, guild_id: int, game_key: str, game_name: str, milestones: list, platforms: list[str],
+                       links: list[tuple[str, str]], note: str | None, added_by: int) -> WishGame | None:
+        """None if the game is already on this server's wishlist."""
+        try:
+            cur = await self.conn.execute(
+                "INSERT INTO wishlist (guild_id, game_key, game_name, milestones, platforms, links, note, added_by, "
+                "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (guild_id, game_key, game_name, json.dumps([m.to_dict() for m in milestones]), json.dumps(platforms),
+                 json.dumps([list(link) for link in links]), note, added_by, time.time()))
+        except aiosqlite.IntegrityError:
+            return None
+        await self.conn.commit()
+        return await self.get_wish(cur.lastrowid)
+
+    async def get_wish(self, wish_id: int) -> WishGame | None:
+        async with self.conn.execute("SELECT * FROM wishlist WHERE id = ?", (wish_id,)) as cur:
+            row = await cur.fetchone()
+        return _wish(row) if row else None
+
+    async def find_wish(self, guild_id: int, game_key: str) -> WishGame | None:
+        async with self.conn.execute("SELECT * FROM wishlist WHERE guild_id = ? AND game_key = ?",
+                                     (guild_id, game_key)) as cur:
+            row = await cur.fetchone()
+        return _wish(row) if row else None
+
+    async def guild_wishes(self, guild_id: int) -> list[WishGame]:
+        async with self.conn.execute("SELECT * FROM wishlist WHERE guild_id = ? ORDER BY id", (guild_id,)) as cur:
+            return [_wish(r) for r in await cur.fetchall()]
+
+    async def all_wishes(self) -> list[WishGame]:
+        async with self.conn.execute("SELECT * FROM wishlist ORDER BY id") as cur:
+            return [_wish(r) for r in await cur.fetchall()]
+
+    async def update_wish(self, wish_id: int, **fields) -> None:
+        allowed = {"game_key", "game_name", "milestones", "platforms", "links", "note", "steam_checked_at"}
+        if not fields or set(fields) - allowed:
+            raise ValueError(fields)
+        if "milestones" in fields:
+            fields["milestones"] = json.dumps([m.to_dict() for m in fields["milestones"]])
+        if "platforms" in fields:
+            fields["platforms"] = json.dumps(fields["platforms"])
+        if "links" in fields:
+            fields["links"] = json.dumps([list(link) for link in fields["links"]])
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        await self.conn.execute(f"UPDATE wishlist SET {sets} WHERE id = ?", (*fields.values(), wish_id))
+        await self.conn.commit()
+
+    async def delete_wish(self, wish_id: int) -> None:
+        await self.conn.execute("DELETE FROM wishlist_interest WHERE wish_id = ?", (wish_id,))
+        await self.conn.execute("DELETE FROM wishlist WHERE id = ?", (wish_id,))
+        await self.conn.commit()
+
+    async def set_wish_interest(self, wish_id: int, user_id: int, status: str | None, part: str | None = None) -> None:
+        """status: buy | interested | None (not for me: removes them)."""
+        if status is None:
+            await self.conn.execute("DELETE FROM wishlist_interest WHERE wish_id = ? AND user_id = ?",
+                                    (wish_id, user_id))
+        else:
+            await self.conn.execute(
+                "INSERT INTO wishlist_interest (wish_id, user_id, status, part, at) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(wish_id, user_id) DO UPDATE SET status = excluded.status, part = excluded.part, "
+                "at = excluded.at", (wish_id, user_id, status, part, time.time()))
+        await self.conn.commit()
+
+    async def wish_interest(self, wish_id: int) -> list[WishInterest]:
+        async with self.conn.execute(
+            "SELECT user_id, status, part, at FROM wishlist_interest WHERE wish_id = ? ORDER BY at", (wish_id,)
+        ) as cur:
+            return [WishInterest(r[0], r[1], r[2], r[3]) for r in await cur.fetchall()]
+
+    async def user_wishes(self, guild_id: int, user_id: int) -> list[tuple[WishGame, WishInterest]]:
+        async with self.conn.execute(
+            "SELECT w.*, i.status AS i_status, i.part AS i_part, i.at AS i_at FROM wishlist w "
+            "JOIN wishlist_interest i ON i.wish_id = w.id WHERE w.guild_id = ? AND i.user_id = ?",
+            (guild_id, user_id)
+        ) as cur:
+            return [(_wish(r), WishInterest(user_id, r["i_status"], r["i_part"], r["i_at"]))
+                    for r in await cur.fetchall()]
+
+
+def _wish(row) -> WishGame:
+    from .wishdates import Milestone  # wishdates has no database code; imported here to keep db.py's imports light
+
+    return WishGame(row["id"], row["guild_id"], row["game_key"], row["game_name"],
+                    [Milestone.from_dict(d) for d in json.loads(row["milestones"] or "[]")],
+                    list(json.loads(row["platforms"] or "[]")),
+                    [tuple(link) for link in json.loads(row["links"] or "[]")],
+                    row["note"], row["added_by"], row["created_at"], row["steam_checked_at"])
 
 
 def _server(row) -> GameServer:

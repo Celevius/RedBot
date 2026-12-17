@@ -8,6 +8,17 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Game wishlist** (Luna's idea, Dominik picked design B): games members are waiting for, in a wishlist channel
+  (`/redbot wishlist channel`). One message, edited in place without pings: a **release timeline** picture (next 12
+  months, a dot per beta / early access / release / DLC date, soft bars for rough dates like "Q3 2027", a Later
+  column for later and TBA dates) and **who will buy what** with clickable names. Pick a game from the menu for its
+  card: dates, platforms, links, note, and **🛒 I'll buy it** (asks which part: beta, early access, release, DLC),
+  **⭐ Interested**, **Not for me**; whoever added it and admins can **Edit** and **Remove**. **➕ Add a game** opens
+  a form where dates are typed one per line and may be rough (`Feb 2027`, `Q3 2027`, `Summer 2027`, `2028`, `TBA`).
+  **Steam fills the gaps**: store link, artwork, platforms and the release date if none was typed (re-checked daily).
+  Games leave the wishlist 30 days after their last date. **📋 My wishlist** lists your games.
+
 ## [0.12.1] - 2026-12-17
 
 ### Changed
