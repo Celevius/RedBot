@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-17
+
 ### Added
 - **Event journal for admins** (Dominik's pick, design B + CSV): `/redbot events journal start:01.12. end:17.12.`
   lists every event in the range with how many were going, maybe and dropped out; pick one to see its full
