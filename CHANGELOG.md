@@ -8,6 +8,17 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **"Are you still playing it?"** (Dominik): shortly before a manual board entry ends, the member gets a DM with
+  **Yes, keep me on it** (starts the days again) and **No, remove me** (off the card now). Without an answer the
+  entry ends as before. Asked 1 day before the end for entries of 3+ days, after three quarters of the time for
+  shorter ones (a 1-day entry: 6 hours before). Asked once per entry, remembered across restarts; the buttons keep
+  working after a restart. Members with closed DMs aren't asked, their entry just ends.
+
+### Changed
+- A manual entry that ends no longer stays under "Played recently" for the retention days: it's off the card, and a
+  card with nobody left goes away. Detected play still shows under "Played recently" as before.
+
 ## [0.16.0] - 2026-12-17
 
 ### Added

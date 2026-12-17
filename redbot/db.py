@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     started_at  REAL    NOT NULL,
     expires_at  REAL,
     listed_until REAL,   -- detected entry that also has a manual "playing these days" entry until then
+    reminded_for REAL,   -- the expires_at we already sent "Are you still playing it?" for
     PRIMARY KEY (guild_id, user_id, game_key)
 );
 """
@@ -277,6 +278,8 @@ class Session:
     # On a detected ('auto') entry: the member also added the game by hand until then. When Discord stops showing
     # the game, the entry turns back into that manual one instead of disappearing.
     listed_until: float | None = None
+    # The end time we already asked "Are you still playing it?" about. Any new end time asks again.
+    reminded_for: float | None = None
 
 
 @dataclass
@@ -361,10 +364,12 @@ class Database:
             await self.conn.executescript(
                 "ALTER TABLE sessions RENAME TO sessions_old;" + SESSIONS_TABLE +
                 "INSERT INTO sessions SELECT guild_id, user_id, game_key, game_name, note, lfg, source, started_at, "
-                "expires_at, NULL FROM sessions_old; DROP TABLE sessions_old;")
+                "expires_at, NULL, NULL FROM sessions_old; DROP TABLE sessions_old;")
         async with self.conn.execute("PRAGMA table_info(sessions)") as cur:
-            if "listed_until" not in {r[1] for r in await cur.fetchall()}:
-                await self.conn.execute("ALTER TABLE sessions ADD COLUMN listed_until REAL")
+            session_columns = {r[1] for r in await cur.fetchall()}
+        for column in ("listed_until", "reminded_for"):  # 0.16, 0.17
+            if column not in session_columns:
+                await self.conn.execute(f"ALTER TABLE sessions ADD COLUMN {column} REAL")
         async with self.conn.execute("PRAGMA table_info(games)") as cur:
             columns = {r[1] for r in await cur.fetchall()}
         if "banner_url" not in columns:
@@ -452,13 +457,13 @@ class Database:
                     await self._end_auto(other, now)
         await self.conn.execute(
             "INSERT INTO sessions (guild_id, user_id, game_key, game_name, note, lfg, source, started_at, expires_at, "
-            "listed_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "listed_until, reminded_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(guild_id, user_id, game_key) DO UPDATE SET "
             "game_name = excluded.game_name, note = excluded.note, lfg = excluded.lfg, "
             "source = excluded.source, started_at = excluded.started_at, expires_at = excluded.expires_at, "
-            "listed_until = excluded.listed_until",
+            "listed_until = excluded.listed_until, reminded_for = excluded.reminded_for",
             (s.guild_id, s.user_id, s.game_key, s.game_name, s.note, int(s.lfg), s.source, s.started_at, s.expires_at,
-             s.listed_until),
+             s.listed_until, s.reminded_for),
         )
         await self.conn.commit()
 
@@ -499,7 +504,8 @@ class Database:
         return len(stale)
 
     async def expire_sessions(self, now: float | None = None) -> set[int]:
-        """Delete expired entries; returns the guild ids that changed."""
+        """Delete expired entries (manual ones; nobody answered "Are you still playing it?" with yes). Returns the
+        guild ids that changed. Manual entries don't show under "Played recently" afterwards (see recent_plays)."""
         now = now or time.time()
         async with self.conn.execute(
             "SELECT DISTINCT guild_id FROM sessions WHERE expires_at IS NOT NULL AND expires_at <= ?", (now,)
@@ -521,6 +527,31 @@ class Database:
             "SELECT * FROM sessions WHERE guild_id = ? ORDER BY started_at", (guild_id,)
         ) as cur:
             return [_session(r) for r in await cur.fetchall()]
+
+    async def sessions_to_remind(self, now: float, lead) -> list[Session]:
+        """Manual entries that end soon and weren't asked about yet. `lead(duration)` says how long before the end."""
+        async with self.conn.execute(
+            "SELECT * FROM sessions WHERE source = 'manual' AND expires_at IS NOT NULL AND expires_at > ? "
+            "AND (reminded_for IS NULL OR reminded_for != expires_at)", (now,)
+        ) as cur:
+            rows = [_session(r) for r in await cur.fetchall()]
+        return [s for s in rows if s.expires_at - lead(s.expires_at - s.started_at) <= now]
+
+    async def set_reminded(self, s: Session) -> None:
+        await self.conn.execute(
+            "UPDATE sessions SET reminded_for = ? WHERE guild_id = ? AND user_id = ? AND game_key = ?",
+            (s.expires_at, s.guild_id, s.user_id, s.game_key))
+        await self.conn.commit()
+
+    async def renew_session(self, s: Session, now: float | None = None) -> float:
+        """"Yes, still playing": start the manual entry's time again (same length as before). Returns the new end."""
+        now = now or time.time()
+        end = now + max((s.expires_at or now) - s.started_at, 86400)
+        await self.conn.execute(
+            "UPDATE sessions SET started_at = ?, expires_at = ?, reminded_for = NULL "
+            "WHERE guild_id = ? AND user_id = ? AND game_key = ?", (now, end, s.guild_id, s.user_id, s.game_key))
+        await self.conn.commit()
+        return end
 
     async def active_game_names(self) -> list[str]:
         async with self.conn.execute("SELECT DISTINCT game_name FROM sessions") as cur:
@@ -545,14 +576,15 @@ class Database:
     async def recent_plays(self, guild_id: int, since: float) -> list[RecentPlay]:
         """Who played what since `since` (and isn't playing it right now), newest first.
 
-        Comes from the play-time log, so it includes everything from before this feature too. Leaves out games the
-        member removed with "Leave", detected entries of ignored games and of members who turned auto-detect off."""
+        Comes from the play-time log, so it includes everything from before this feature too. Only detected play
+        counts: a manual entry is on the board while it lasts and is gone when it ends (or the member answers "No"
+        to "Are you still playing it?"). Leaves out games the member removed with "Leave", ignored games and members
+        who turned auto-detect off."""
         async with self.conn.execute(
             "SELECT p.user_id, p.game_key, p.game_name, MAX(p.ended_at) AS last FROM play_log p "
-            "WHERE p.guild_id = ? AND p.ended_at > ? "
-            "AND NOT (p.source = 'auto' AND (EXISTS (SELECT 1 FROM ignored_games i WHERE i.guild_id = p.guild_id "
-            "AND i.game_key = p.game_key) OR EXISTS (SELECT 1 FROM auto_opt_out o WHERE o.guild_id = p.guild_id "
-            "AND o.user_id = p.user_id))) "
+            "WHERE p.guild_id = ? AND p.ended_at > ? AND p.source = 'auto' "
+            "AND NOT EXISTS (SELECT 1 FROM ignored_games i WHERE i.guild_id = p.guild_id AND i.game_key = p.game_key) "
+            "AND NOT EXISTS (SELECT 1 FROM auto_opt_out o WHERE o.guild_id = p.guild_id AND o.user_id = p.user_id) "
             "AND NOT EXISTS (SELECT 1 FROM board_hidden h WHERE h.guild_id = p.guild_id AND h.user_id = p.user_id "
             "AND h.game_key = p.game_key AND h.hidden_at >= p.ended_at) "
             "AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.guild_id = p.guild_id AND s.user_id = p.user_id "
@@ -700,7 +732,8 @@ class Database:
         await self._log_play(s, ended_at)
         if s.listed_until and s.listed_until > time.time():
             await self.conn.execute(
-                "UPDATE sessions SET source = 'manual', started_at = ?, expires_at = ?, listed_until = NULL "
+                "UPDATE sessions SET source = 'manual', started_at = ?, expires_at = ?, listed_until = NULL, "
+                "reminded_for = NULL "
                 "WHERE guild_id = ? AND user_id = ? AND game_key = ?",
                 (ended_at, s.listed_until, s.guild_id, s.user_id, s.game_key))
         else:
@@ -1077,5 +1110,5 @@ def _session(row) -> Session:
     return Session(
         guild_id=row["guild_id"], user_id=row["user_id"], game_key=row["game_key"], game_name=row["game_name"],
         note=row["note"], lfg=bool(row["lfg"]), source=row["source"], started_at=row["started_at"],
-        expires_at=row["expires_at"], listed_until=row["listed_until"],
+        expires_at=row["expires_at"], listed_until=row["listed_until"], reminded_for=row["reminded_for"],
     )

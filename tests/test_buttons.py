@@ -242,8 +242,8 @@ async def test_manual_entries_are_not_play_time(setup):
     await db.expire_sessions()
     await db.upsert_session(Session(1, 11, "gta", "GTA", None, False, "manual", t - 3600, t + 86400))
     assert await db.play_entries(1, t - 7 * 86400, t + 1) == []
-    recent = await db.recent_plays(1, t - 7 * 86400)
-    assert [(r.user_id, round(r.last_played)) for r in recent] == [(10, round(t - 60))]  # real end, not capped
+    # Dominik: a manual entry nobody confirmed is removed from the card when it ends (no "Played recently" trail).
+    assert await db.recent_plays(1, t - 7 * 86400) == []
 
 
 async def test_manual_entry_is_not_playing_now_and_survives_playing_it(setup):

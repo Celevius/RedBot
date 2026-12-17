@@ -42,6 +42,17 @@ Games get on the board in two ways:
    14). Works for every game, also console and mobile games. You're listed under "Played recently" (marked 📌) for that
    long. When Discord detects you in the game, you show under "Playing now"; when you quit, you're back under
    "Played recently" until your days are up.
+
+   **"Are you still playing it?"** Shortly before a manual entry ends, the bot sends you a DM with two buttons:
+   - **Yes, keep me on it** starts your time again (same number of days as before),
+   - **No, remove me** takes you off the card right away,
+   - no answer: the entry ends on its own and you're off the card (manual entries don't linger under "Played
+     recently"). A card with nobody left disappears.
+
+   The DM comes 1 day before the end for entries of 3 days or more, and after three quarters of the time for
+   shorter ones (1 day → 6 hours before, 2 days → 12 hours before), so a 1-day entry isn't asked about the moment
+   it's added. Each entry is asked once (remembered across restarts, and the buttons keep working after a restart).
+   Members who don't accept DMs from server members aren't asked; their entry simply ends.
 2. **Automatically** from the "Playing ..." status Discord already shows for members. When they stop, they move
    from "Playing now" to "Played recently".
 
@@ -235,7 +246,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | Command | Who | What it does |
 | --- | --- | --- |
 | `/playing game [looking_for_players] [note] [days]` | everyone | Same as the **Add a game** button: show yourself as playing a game, for `days` (default 1, max 14). Use it once per game; running it again for the same game updates that entry. |
-| `/stop-playing` | everyone | You're no longer shown as playing right now (you stay under "Played recently"; use **Leave** on a card to remove yourself from a game). |
+| `/stop-playing` | everyone | Removes all your entries. Games Discord detected stay under "Played recently" (use **Leave** on a card to remove yourself from a game); games you added by hand are gone. |
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
 | `/event game when [note] [slots] [hours] [reminder]` | everyone | Plan an event. `slots` = max. players, `hours` = about how long (default 2), `reminder:True` = DM everyone signed up 15 min before. You're signed up automatically. |

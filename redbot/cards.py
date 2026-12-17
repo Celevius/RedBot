@@ -122,6 +122,34 @@ class BoardButton(ui.DynamicItem[ui.Button], template=r"board:(?P<action>join|lf
         await cog.handle_board_button(interaction, self.action, self.key)
 
 
+class StillPlayingButton(ui.DynamicItem[ui.Button],
+                         template=r"board:still:(?P<answer>yes|no):(?P<guild>[0-9]{1,20}):(?P<key>[a-z0-9_]{1,55})"):
+    """Yes / No under the "Are you still playing it?" DM. Persistent, so an answer after a restart still counts."""
+
+    LABELS = {"yes": ("Yes, keep me on it", discord.ButtonStyle.success),
+              "no": ("No, remove me", discord.ButtonStyle.secondary)}
+
+    def __init__(self, answer: str, guild_id: int, key: str) -> None:
+        label, style = self.LABELS[answer]
+        super().__init__(ui.Button(label=label, style=style, custom_id=f"board:still:{answer}:{guild_id}:{key[:55]}"))
+        self.answer, self.guild_id, self.key = answer, guild_id, key[:55]
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: ui.Button, match: re.Match[str], /):
+        return cls(match["answer"], int(match["guild"]), match["key"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        cog = interaction.client.get_cog("Playing")
+        await cog.answer_still_playing(interaction, self.guild_id, self.key, self.answer == "yes")
+
+
+def still_playing_view(guild_id: int, game_key: str) -> ui.View:
+    view = ui.View(timeout=None)
+    view.add_item(StillPlayingButton("yes", guild_id, game_key))
+    view.add_item(StillPlayingButton("no", guild_id, game_key))
+    return view
+
+
 class LeaveConfirm(ui.View):
     """Asked after "Leave", so a misclick doesn't throw away an entry someone set for days."""
 

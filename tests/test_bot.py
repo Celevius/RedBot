@@ -11,6 +11,7 @@ async def test_commands_synced_per_server_and_global_cleared(monkeypatch):
     await bot.load_extension("redbot.cogs.playing")
     await bot.load_extension("redbot.cogs.admin")
     bot.get_cog("Playing").rescan.cancel()
+    bot.get_cog("Playing").remind_expiring.cancel()
     monkeypatch.setattr(RedBot, "guilds", property(lambda self: [discord.Object(id=1), discord.Object(id=2)]))
     monkeypatch.setattr(RedBot, "application_id", 42, raising=False)
     bot.tree.sync = AsyncMock()
