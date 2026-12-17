@@ -8,6 +8,12 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **Adding a wishlist game is one form again, with what matters** (Dominik): **Add a game** asks for the game, its
+  dates (🧪 Beta / Early access, 🚀 Release, ➕ DLC / Seasons) and platforms, and the game is saved on Submit. Links
+  and a note are optional, via the new **📝 Links & note** button on the game's card. The card's buttons are now
+  **✏️ Edit game & dates** and **📝 Links & note**. (Discord can't open a second form straight from a form's Submit.)
+
 ## [0.14.2] - 2026-12-17
 
 ### Changed

@@ -140,17 +140,18 @@ one message that the bot edits in place (no new posts, no pings):
   (`🛒 @Luna (Early access) @Dominik · ⭐ @Seraneri`),
 - a menu to **open a game** (just for you): all its dates (with "in 3 weeks" for exact days), platforms, links, a note,
   who will buy and who is interested, and the buttons **🛒 I'll buy it** (asks which part: beta / early access,
-  release, a DLC), **⭐ Interested** and **Not for me**. **Everyone** can **✏️ Edit info** and **📅 Edit dates** (dates move,
+  release, a DLC), **⭐ Interested** and **Not for me**. **Everyone** can **✏️ Edit game & dates** and **📝 Links & note** (dates move,
   and whoever added it may not be around); the card shows who changed it last. **🗑️ Remove** (the game and
   everyone's sign-ups) is only for whoever added it and admins,
 - **➕ Add a game** and **📋 My wishlist**.
 
-**➕ Add a game** takes two short forms:
+**➕ Add a game** opens one form with everything needed: the **game**, its dates in one field each
+(**🧪 Beta / Early access**, **🚀 Release**, **➕ DLC / Seasons**) and the **platforms**. All dates are optional. A date
+can carry a name (`Open beta: 9 Jan 2027`, `Season 1: Q3 2027`); DLC / Seasons takes one per line. Submit, and the
+game is on the wishlist.
 
-1. **Game info**: the game, platforms, links (one per line, e.g. `Trailer: https://youtu.be/…`) and a note.
-2. **Dates** (the **Add the dates** button right after step 1): one field each for **🧪 Beta / Early access**,
-   **🚀 Release** and **➕ DLC / Seasons**. All are optional. A date can carry a name (`Open beta: 9 Jan 2027`,
-   `Season 1: Q3 2027`); DLC / Seasons takes one per line.
+**Links and a note** are optional extras: the **📝 Links & note** button on the game's card opens a second small form
+(Discord can't open it straight from the first form's Submit).
 
 Beta and early access are one kind of date: both mean "play it before the release".
 
