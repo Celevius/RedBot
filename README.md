@@ -201,6 +201,8 @@ have entries for several games; Discord itself only shows one detected game at a
    Server Settings → Roles, no new invite needed.
 4. Optional, the icon: **General Information → App Icon** and **Bot → Icon** both take
    `assets/icon/redbot-icon-bot-1024.png` (see [App icon](#app-icon)).
+5. Optional, the profile banner: **Bot → Banner** takes `assets/banner/redbot-banner-1500x600.png`
+   (see [Profile banner](#profile-banner)).
 
 ### 2. Run it
 
@@ -517,6 +519,15 @@ and `redbot-icon-bot-512.png`. Discord wants at least 512x512; upload the 1024 p
 
 Discord shows bot avatars as circles, so everything important sits inside the center circle; the corners are background only.
 To change it, edit the SVG and export it again at 1024x1024 (any browser, Inkscape or `rsvg-convert -w 1024`).
+
+## Profile banner
+
+The banner shown at the top of the bot's profile is in [`assets/banner/`](assets/banner/) (design "Bold red",
+picked by Dominik on 2026-12-17): `redbot-banner-1500x600.png` (upload this one), plus `960x384` and `600x240`
+copies. Discord crops profile banners to 5:2 and puts the round avatar over the bottom-left corner, so that corner
+holds only background. Upload: Developer Portal → your application → **Bot** → **Banner** → upload → **Save Changes**.
+`make_banner.py` redraws it (and the two other options that were considered) with Pillow:
+`python assets/banner/make_banner.py out/`.
 
 ## Development
 

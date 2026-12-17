@@ -8,6 +8,10 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **Profile banner** (Dominik): the bot now has a matching banner for its Discord profile in `assets/banner/`
+  ("Bold red" design, 1500x600 plus smaller copies), with upload steps in the README.
+
 ## [0.10.0] - 2026-12-17
 
 ### Added
