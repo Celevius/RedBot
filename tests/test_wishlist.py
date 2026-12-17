@@ -156,7 +156,7 @@ async def test_info_form_then_dates_form(bot, wl):  # noqa: F811
     i = interaction()
     await wl.save_info(i, InfoValues(game="Hollowfront", platforms="PC"), None)
     step2 = str(i.followup.send.await_args.kwargs["view"].to_components())
-    assert "Step 2 of 2" in step2 and "wi:dates:" in step2 and "Add the dates" in step2
+    assert "Step 1 of 2 done" in step2 and "wi:dates:" in step2 and "Next: dates" in step2
     w = (await bot.db.guild_wishes(1))[0]
     assert w.milestones == []
     d = interaction()

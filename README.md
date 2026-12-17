@@ -148,7 +148,8 @@ one message that the bot edits in place (no new posts, no pings):
 **➕ Add a game** takes two short forms:
 
 1. **Game info**: the game, platforms, links (one per line, e.g. `Trailer: https://youtu.be/…`) and a note.
-2. **Dates** (the **Add the dates** button right after step 1): one field each for **🧪 Beta / Early access**,
+2. **Dates**: after **Submit** on step 1, press the **Next: dates →** button that appears (Discord can't open a
+   second form straight from a form's Submit, and its Submit button can't be renamed). Then one field each for **🧪 Beta / Early access**,
    **🚀 Release** and **➕ DLC / Seasons**. All are optional. A date can carry a name (`Open beta: 9 Jan 2027`,
    `Season 1: Q3 2027`); DLC / Seasons takes one per line.
 

@@ -183,7 +183,7 @@ class Wishlist(commands.Cog):
             await interaction.followup.send(f"Updated **{name}**." + steam_note,
                                             view=await self._card(interaction, wish), ephemeral=True)
         else:
-            await interaction.followup.send(view=step_two(wish, f"Added **{name}** to the wishlist." + steam_note),
+            await interaction.followup.send(view=step_two(wish, f"**{name}** is on the wishlist." + steam_note),
                                             ephemeral=True)
 
     async def save_dates(self, interaction: discord.Interaction, wish_id: int, values: DateValues) -> None:

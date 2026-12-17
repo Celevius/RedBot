@@ -239,7 +239,7 @@ class DateValues:
 
 class InfoModal(ui.Modal):
     def __init__(self, cog: Any, values: InfoValues | None = None, wish_id: int | None = None) -> None:
-        super().__init__(title="Edit game info" if wish_id else "Add a game (step 1 of 2)")
+        super().__init__(title="Edit game info" if wish_id else "Step 1 of 2: Game info")
         v = values or InfoValues()
         self.cog, self.wish_id = cog, wish_id
         self.game = ui.TextInput(max_length=100, placeholder="e.g. Subnautica 2", default=v.game or None)
@@ -250,7 +250,8 @@ class InfoModal(ui.Modal):
                                   default=v.links or None)
         self.note = ui.TextInput(required=False, max_length=150, placeholder="e.g. Deluxe edition gets 3 days early "
                                  "access", default=v.note or None)
-        self.add_item(ui.Label(text="Game", component=self.game))
+        self.add_item(ui.Label(text="Game", description=None if wish_id else "After Submit, press Next for the dates "
+                               "(Discord can't open the second form by itself)", component=self.game))
         self.add_item(ui.Label(text="Platforms", description="Steam fills in PC/Mac/Linux if empty",
                                component=self.platforms))
         self.add_item(ui.Label(text="Links", description="Store page, trailer, website (Steam is added "
@@ -307,10 +308,12 @@ class FixItView(ui.View):
 
 
 def step_two(wish: WishGame, text: str) -> ui.LayoutView:
-    """After the info form: step 2, the dates."""
+    """After the info form, the wizard's "Next" step. Discord can't open a second form straight from a form's
+    Submit (a form can only be answered with a message), so this message is just one big "Next" button."""
     container = ui.Container(accent_colour=COLOR_WISHLIST)
-    container.add_item(ui.TextDisplay(text + "\n**Step 2 of 2:** add its dates (beta / early access, release, DLC)."))
-    container.add_item(ui.ActionRow(WishButton("dates", wish.id, label="Add the dates")))
+    container.add_item(ui.TextDisplay(f"✅ **Step 1 of 2 done.** {text}"))
+    container.add_item(ui.ActionRow(WishButton("dates", wish.id, label="Next: dates →",
+                                               style=discord.ButtonStyle.primary)))
     view = ui.LayoutView(timeout=None)
     view.add_item(container)
     return view
@@ -395,9 +398,12 @@ class WishButton(ui.DynamicItem[ui.Button],
         "remove": ("Remove", "🗑️", discord.ButtonStyle.danger),
     }
 
-    def __init__(self, action: str, wish_id: int, label: str | None = None) -> None:
-        default_label, emoji, style = self.LABELS[action]
-        label = label or default_label
+    def __init__(self, action: str, wish_id: int, label: str | None = None,
+                 style: discord.ButtonStyle | None = None) -> None:
+        default_label, emoji, default_style = self.LABELS[action]
+        label, style = label or default_label, style or default_style
+        if label != default_label:
+            emoji = None  # "Next: dates →" reads like a wizard button without the calendar icon
         super().__init__(ui.Button(label=label, emoji=emoji, style=style, custom_id=f"wi:{action}:{wish_id}"))
         self.action = action
         self.wish_id = wish_id
