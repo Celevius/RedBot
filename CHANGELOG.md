@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-17
+
 ### Added
 - **Plan in your own time zone** (Dominik, for Luna in Scotland): the first time a member presses
   **Plan a session**, the bot asks once for their time zone, prefilled from their Discord language (English UK →
