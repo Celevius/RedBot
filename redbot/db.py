@@ -600,6 +600,32 @@ class Database:
             (guild_id, user_id, game_key, at or time.time()))
         await self.conn.commit()
 
+    async def remove_from_board(self, guild_id: int, game_key: str, now: float | None = None) -> set[int]:
+        """Admin "remove this card": end every entry for the game and hide everyone's past play of it. Detected
+        players are dismissed (like Leave), so the card doesn't come straight back while they're still in the game.
+        Returns the members who were on the card."""
+        now = now or time.time()
+        async with self.conn.execute("SELECT * FROM sessions WHERE guild_id = ? AND game_key = ?",
+                                     (guild_id, game_key)) as cur:
+            live = [_session(r) for r in await cur.fetchall()]
+        async with self.conn.execute("SELECT DISTINCT user_id FROM play_log WHERE guild_id = ? AND game_key = ?",
+                                     (guild_id, game_key)) as cur:
+            players = {r[0] for r in await cur.fetchall()} | {s.user_id for s in live}
+        for s in live:
+            await self._log_play(s, now)  # detected play still counts for /stats
+            if s.source == "auto":
+                await self.conn.execute(
+                    "INSERT INTO auto_dismissed (guild_id, user_id, game_key) VALUES (?, ?, ?) "
+                    "ON CONFLICT(guild_id, user_id) DO UPDATE SET game_key = excluded.game_key",
+                    (guild_id, s.user_id, game_key))
+        await self.conn.execute("DELETE FROM sessions WHERE guild_id = ? AND game_key = ?", (guild_id, game_key))
+        await self.conn.executemany(
+            "INSERT INTO board_hidden (guild_id, user_id, game_key, hidden_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(guild_id, user_id, game_key) DO UPDATE SET hidden_at = excluded.hidden_at",
+            [(guild_id, uid, game_key, now) for uid in players])
+        await self.conn.commit()
+        return players
+
     async def recent_guilds(self, since: float) -> set[int]:
         async with self.conn.execute("SELECT DISTINCT guild_id FROM play_log WHERE ended_at > ?", (since,)) as cur:
             return {r[0] for r in await cur.fetchall()}

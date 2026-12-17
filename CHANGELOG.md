@@ -8,6 +8,12 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **`/redbot board remove`** (Dominik): admins can take a game's card off the board even when people are on it.
+  Pick the game from the list of cards. Members still in the game aren't put straight back (like **Leave**); the
+  card returns when someone plays it again or adds it by hand. `ignore:True` also adds it to the ignore list, so
+  detection never brings it back.
+
 ## [0.17.0] - 2026-12-17
 
 ### Added
