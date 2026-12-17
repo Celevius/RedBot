@@ -368,3 +368,31 @@ def test_explain_offline():
         "x.org", 2456)
     assert "doesn't exist" in explain(ServerStatus(False, 0, error="can't resolve x: nope"), "x", 1)
     assert explain(ServerStatus(True, 0), "x", 1) is None
+
+
+async def test_admin_list_and_remove_dead_servers(bot):
+    cog = bot.get_cog("Servers")
+    alive = await add_valheim(bot, cog)
+    dead = await bot.db.add_server(1, 99, "valheim", "Valheim", "81.100.220.150", 2457)
+    cog._index.update({alive.id: (1, "valheim"), dead.id: (1, "valheim")})
+    cog.states[alive.id] = ServerState(status=ServerStatus(True, 0, players=1, max_players=10))
+    cog.states[dead.id] = ServerState(status=ServerStatus(False, 0, error="no answer"), since=1000)
+
+    interaction = form_interaction(member(1, admin=True))
+    await cog.list_servers(interaction)
+    text = interaction.response.send_message.await_args.args[0]
+    assert f"#{alive.id} Valheim** · 🟢 online" in text and f"#{dead.id} Valheim** · 🔴 offline since <t:1000:R>" in text
+    assert "81.100.220.150:2457" in text and "secret" not in text
+    view = interaction.response.send_message.await_args.kwargs["view"]
+    assert [o.value for o in view.select.options] == [str(alive.id), str(dead.id)]
+
+    choices = await cog.server_autocomplete(interaction, "81.100")
+    assert [c.value for c in choices] == [dead.id]
+
+    interaction = form_interaction(member(1, admin=True))
+    await cog.remove(interaction, dead.id)
+    assert [s.id for s in await bot.db.guild_servers(1)] == [alive.id] and dead.id not in cog.states
+
+    interaction = form_interaction(member(5))  # not an admin, not the host
+    await cog.remove(interaction, alive.id)
+    assert len(await bot.db.guild_servers(1)) == 1

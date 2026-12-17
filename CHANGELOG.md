@@ -8,6 +8,11 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- `/redbot servers list` (admins): every saved game server, also dead ones, with status, status check address and
+  host (and a note if the host left), plus a menu to change, check or remove one. `/redbot servers remove` removes
+  a server directly (Luna's request, to clean up old entries like a dead Valheim server).
+
 ## [0.11.1] - 2026-12-17
 
 ### Changed
