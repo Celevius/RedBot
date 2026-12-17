@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-17
+
 ### Changed
 - **Duration in the "Plan an event" form** (Dominik): a **Duration** dropdown (1 to 12 hours, default 2) instead of
   the fixed 2 hours. To make room (a form holds 5 fields), the optional note moved to a **📝 Add a note** button
