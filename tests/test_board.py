@@ -205,7 +205,7 @@ def test_big_card_uses_banner_and_lists_lfg():
     assert [c["type"] for c in comps] == [10, 12, 10, 14, 1]  # header, gallery, players, separator, buttons
     assert comps[1]["items"][0]["media"]["url"] == "https://banner.jpg"
     text = comps[2]["content"]
-    assert text.splitlines()[0] == "📌 **Playing these days:** <@2> · <@1>"
+    assert "🕒 **Played recently:** <@2> 📌 · <@1> 📌" in text and "-# 📌 added manually" in text
     assert "🔎 <@2> is **looking for players**: „Raid tonight“" in text
 
 

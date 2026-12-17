@@ -8,6 +8,10 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- Games added by hand are listed under 🕒 **Played recently** on the game cards, marked 📌 "added manually",
+  instead of a separate "Playing these days" line (Dominik). "Last played" is now called "Played recently" too.
+
 ## [0.15.2] - 2026-12-17
 
 ### Fixed
