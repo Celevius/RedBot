@@ -13,6 +13,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from ..db import DEFAULT_RETENTION_DAYS, MAX_RETENTION_DAYS
+from ..private_replies import DEFAULT_MINUTES, MAX_MINUTES, meta_key
 from .playing import Playing, TextChannelOption
 
 
@@ -137,6 +138,27 @@ class Admin(commands.Cog):
     async def wishlist_channel(self, interaction: discord.Interaction,
                                channel: app_commands.Transform[Any, TextChannelOption]) -> None:
         await self.bot.get_cog("Wishlist").configure_channel(interaction, channel)
+
+    # ------------------------------------------------------------------ /redbot private-replies
+    @redbot.command(name="private-replies",
+                    description="Delete the bot's \"Only you can see this\" replies after some minutes")
+    @app_commands.describe(minutes=f"0 = never delete them, max {MAX_MINUTES} (Discord's limit). "
+                                   f"Default {DEFAULT_MINUTES}.")
+    async def private_replies(self, interaction: discord.Interaction,
+                              minutes: app_commands.Range[int, 0, MAX_MINUTES]) -> None:
+        cleanup = getattr(self.bot, "private_replies", None)
+        db = getattr(self.bot, "db", None)
+        if cleanup is None or db is None or interaction.guild_id is None:
+            await interaction.response.send_message("This only works inside a server.", ephemeral=True)
+            return
+        await db.set_meta(meta_key(interaction.guild_id), str(minutes))
+        cleanup.set_minutes(interaction.guild_id, minutes)
+        if minutes:
+            text = (f"🧹 Private bot replies now disappear **{minutes} minute{'s' if minutes != 1 else ''}** after "
+                    "the last click on them, so the channels show the cards again. This one too.")
+        else:
+            text = "Private bot replies now stay until the member clicks **Dismiss message**."
+        await interaction.response.send_message(text, ephemeral=True)
 
 
 async def setup(bot: commands.Bot) -> None:

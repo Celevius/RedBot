@@ -243,6 +243,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot servers host-role [role]` | Manage Server | Members with this role can add their own game servers. Without a role: only admins. |
 | `/redbot servers list` | Manage Server | Show every saved game server (also dead ones) with status and since when, when players were last on it, status check address and host, and pick one to change, check or remove. |
 | `/redbot servers remove server` | Manage Server | Remove a saved game server, e.g. one that doesn't exist any more. Pick it from the list Discord suggests. |
+| `/redbot private-replies minutes` | Manage Server | How many minutes the bot's private replies ("Only you can see this") stay before they disappear (default 5, `0` = never, max 14). |
 | `/redbot board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
 All server management commands start with `/redbot`. Discord shows them only to people with the **Manage Server**
@@ -454,6 +455,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |
 | `TIMEZONE` | `Europe/Berlin` | Server time zone: the channel's calendar picture, the event menu, the weekly stats, and what members enter when planning unless they set `/timezone`. Everything else shows each member's own time. |
 | `SESSION_REMINDER_MINUTES` | `15` | How many minutes before a planned event the reminder DM goes out (only for events with 🔔 Reminder). |
+| `PRIVATE_REPLY_DELETE_MINUTES` | `5` | Default for how long private bot replies ("Only you can see this") stay before they disappear (`0` = never, max 14). Admins can change it per server with `/redbot private-replies`. |
 | `ALERT_WEBHOOK_URL` | empty | Discord webhook for health alerts (bot, watchdog and auto-updater). |
 | `ALERT_MENTION` | empty | Who to ping in alerts, e.g. `<@user id>` or `<@&role id>`. |
 | `HEARTBEAT_URL` | empty | Called every minute while the bot is healthy (e.g. healthchecks.io), to notice when the whole server is down. |
@@ -565,6 +567,11 @@ contains `Dockerfile.windows` and run `git pull`.
 
 ## Good to know
 
+- **Private replies clean themselves up.** Discord shows the bot's "Only you can see this" replies at the bottom of
+  the channel, below the board, calendar or wishlist, until you click **Dismiss message**. The bot deletes them
+  after 5 minutes (admins: `/redbot private-replies`). While you are still using one (clicking its buttons, menus
+  or opening a form from it), the 5 minutes start over. Discord only lets bots delete these replies within 15
+  minutes of the last click, so the maximum is 14 minutes. Replies sent before a bot restart aren't deleted.
 - **Icons** are looked up in this order, none of them needs an API key:
   1. an icon an admin set with `/redbot board game-icon`,
   2. Discord's own list of games it can detect (covers Riot, Battle.net, Epic, EA, Ubisoft, Xbox PC and Steam games;
