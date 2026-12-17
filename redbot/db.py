@@ -751,7 +751,7 @@ class Database:
             return [_planned(r) for r in await cur.fetchall()]
 
     async def update_planned(self, session_id: int, **fields) -> None:
-        allowed = {"status", "reminded", "reminder_channel_id", "reminder_message_id", "event_id"}
+        allowed = {"status", "reminded", "reminder_channel_id", "reminder_message_id", "event_id", "note"}
         if not fields or set(fields) - allowed:
             raise ValueError(fields)
         sets = ", ".join(f"{k} = ?" for k in fields)

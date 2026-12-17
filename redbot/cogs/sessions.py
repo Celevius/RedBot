@@ -21,7 +21,7 @@ from ..members import display_names
 from ..db import PlannedSession
 from ..server_cards import server_status_line
 from ..planner import CALENDAR_FILE, render_calendar, render_session_card, view_hash
-from ..plan_form import (AFTER_MIDNIGHT, FixItView, FormValues, PlanModal, ZonePickView, guess_zone, start_time,
+from ..plan_form import (AFTER_MIDNIGHT, AddNoteView, FixItView, FormValues, PlanModal, ZonePickView, guess_zone, start_time,
                          zone_question)
 from ..timeparse import TimeParseError, all_zones, check_future, find_zone, parse_when, zone_label
 from ..journal import JournalEvent, JournalView, RangeError, date_range, journal_csv as build_journal_csv
@@ -173,7 +173,8 @@ class Sessions(commands.Cog):
                 start = parse_when(when, datetime.now(timezone.utc), tz)
         except TimeParseError as e:
             # Not a dead end: "Fix it" opens the form again with everything filled in.
-            values = FormValues(game=game, note=note or "", slots=str(slots) if slots else "none", remind=remind)
+            values = FormValues(game=game, note=note or "", slots=str(slots) if slots else "none", remind=remind,
+                                hours=str(hours or DEFAULT_SESSION_HOURS))
             if isinstance(when, datetime):
                 values.day, values.time = self._form_day_time(when.astimezone(tz))
             text = ("That time has already passed. Pick a later time or another day." if isinstance(when, datetime)
@@ -199,7 +200,7 @@ class Sessions(commands.Cog):
         await interaction.followup.send(
             f"Planned **{resolved.display_name}** for <t:{int(starts_at)}:F> (<t:{int(starts_at)}:R>). "
             f"You're signed up. It's in the calendar in <#{channel_id}>." + reminder_note + event_note,
-            ephemeral=True)
+            view=AddNoteView(self, planned.id, note), ephemeral=True)
 
     async def plan_from_form(self, interaction: discord.Interaction, values: FormValues) -> None:
         if not values.day:
@@ -209,7 +210,23 @@ class Sessions(commands.Cog):
         slots = None if values.slots == "none" else int(values.slots)
         tz = await self.user_tz(interaction.user.id)
         await self.plan(interaction, values.game, start_time(values.day, values.time, tz),
-                        values.note or None, slots, None, remind=values.remind)
+                        values.note or None, slots, int(values.hours), remind=values.remind)
+
+    async def set_note(self, interaction: discord.Interaction, session_id: int, note: str | None) -> None:
+        """From the "Add a note" button under the confirmation (organizer only)."""
+        s = await self.bot.db.get_planned(session_id)
+        if s is None or s.guild_id != interaction.guild_id or s.status != "planned":
+            await interaction.response.send_message("That event doesn't exist any more.", ephemeral=True)
+            return
+        if interaction.user.id != s.organizer_id and not interaction.user.guild_permissions.manage_guild:
+            await interaction.response.send_message("Only the organizer or an admin can change the note.",
+                                                    ephemeral=True)
+            return
+        await self.bot.db.update_planned(s.id, note=note)
+        await interaction.response.send_message(
+            f"📝 Note saved: „{discord.utils.escape_markdown(note)}“" if note else "📝 Note removed.", ephemeral=True)
+        await self.sync_calendar(s.guild_id)
+        await self._update_event_description(await self.bot.db.get_planned(s.id))
 
     def _form_day_time(self, when: datetime) -> tuple[str, str]:
         clock = f"{when:%H:%M}"
@@ -407,8 +424,7 @@ class Sessions(commands.Cog):
                     "in the server's Events list.")
         channel = guild.get_channel(channel_id)
         location = f"Sign up in #{channel.name}" if channel else "Discord"
-        description = (s.note + "\n\n" if s.note else "") + ("Sign up in the event calendar to get a DM reminder before it starts." if s.remind
-                    else "Sign up in the event calendar.")
+        description = self._event_description(s)
         kwargs: dict[str, Any] = {}
         game = await self.bot.db.get_game(s.game_key)
         image = await self._fetch_image(game.banner_url if game else None)
@@ -437,6 +453,20 @@ class Sessions(commands.Cog):
         except Exception:
             log.info("Could not download event image %s", url)
         return None
+
+    def _event_description(self, s: PlannedSession) -> str:
+        return (s.note + "\n\n" if s.note else "") + ("Sign up in the event calendar to get a DM reminder before it starts."
+                                                    if s.remind else "Sign up in the event calendar.")
+
+    async def _update_event_description(self, s: PlannedSession | None) -> None:
+        guild = self.bot.get_guild(s.guild_id) if s else None
+        if not s or not s.event_id or guild is None:
+            return
+        try:
+            event = guild.get_scheduled_event(s.event_id) or await guild.fetch_scheduled_event(s.event_id)
+            await event.edit(description=self._event_description(s)[:1000])
+        except discord.HTTPException:
+            log.info("Could not update Discord event %s", s.event_id)
 
     async def _cancel_event(self, s: PlannedSession) -> None:
         guild = self.bot.get_guild(s.guild_id)
