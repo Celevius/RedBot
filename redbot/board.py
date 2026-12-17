@@ -13,7 +13,7 @@ import aiohttp
 import discord
 
 from .server_cards import server_status_line
-from .cards import card_hash, render_card, render_empty, render_footer, render_spare
+from .cards import card_hash, render_also_played, render_card, render_empty, render_footer, render_spare
 from .db import Database, Game, RecentPlay, Session
 from .health import Health
 from .images import ImageCheck
@@ -23,7 +23,7 @@ log = logging.getLogger(__name__)
 
 EMPTY_KEY = "__empty__"
 MAX_CARDS = 10                            # top 10 big cards; the rest go onto one "Also played" card
-BOARD_SLOTS = MAX_CARDS + 1
+BOARD_SLOTS = MAX_CARDS + 2   # "Also played" on top + top 10 + "Add a game" at the bottom
 FULL_REFRESH_EVERY = 3600
 # Player names are clickable mentions. A new card is posted without any mentions allowed, so nobody gets pinged,
 # and then edited with user mentions allowed: Discord doesn't notify on edits, but it does then send the mentioned
@@ -309,16 +309,16 @@ class BoardManager:
                                         server_line=server_status_line(self.client, guild_id, g.key))
         if not wanted:
             wanted[EMPTY_KEY] = render_empty(days)
-        footer = render_footer([(g.name, len(g.live) + len(g.recent), None if g.live else g.last_activity)
-                                for g in more])
+        top = render_also_played([(g.key, g.name, len(g.live) + len(g.recent),
+                                   None if g.live else g.last_activity) for g in more]) if more else render_spare()
 
-        # The board is a fixed set of BOARD_SLOTS messages (top 10 cards + a last one with "Also played" and
-        # "Add a game"), oldest message at the top. Each refresh edits them in place; unused ones show a tiny "·". New messages are only posted (silently)
-        # when the board is first set up or someone deleted one, so a game starting never notifies anyone.
-        # Discord opens a channel at the bottom, so the most played game sits at the bottom, right above
-        # "Add a game"; less played games go up, spare messages on top.
+        # The board is a fixed set of BOARD_SLOTS messages, oldest at the top: "Also played" (games past the top 10,
+        # each with a Join button), spare messages ("·"), the top 10 cards, and "Add a game". Each refresh edits them
+        # in place; new messages are only posted (silently) when the board is set up or someone deleted one, so a
+        # game starting never notifies anyone. Discord opens a channel at the bottom, so the most played game sits
+        # at the bottom, right above "Add a game"; less played games go up.
         cards = list(wanted.values())[::-1]
-        cards = [render_spare()] * (BOARD_SLOTS - len(cards) - 1) + cards + [footer]
+        cards = [top] + [render_spare()] * (BOARD_SLOTS - len(cards) - 2) + cards + [render_footer()]
         existing = await self.db.board_messages(guild_id)
         slots = sorted((message_id, digest, key) for key, (message_id, digest) in existing.items())
         for message_id, _, key in slots[BOARD_SLOTS:]:  # e.g. one card per game from before 0.7

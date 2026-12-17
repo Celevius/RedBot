@@ -304,3 +304,14 @@ async def test_leave_asks_first(setup):
     keep = interaction()
     await view.keep.callback(keep)
     assert await one(db) is not None
+
+
+async def test_join_menu_on_also_played_joins_the_game(setup):
+    from redbot.cards import JoinPick
+
+    bot, db, cog = setup
+    i = interaction()
+    i.data = {"values": ["worldofwarcraftclassic"]}
+    i.client.get_cog.return_value = cog
+    await JoinPick().callback(i)
+    assert (await one(db)).game_key == "worldofwarcraftclassic"
