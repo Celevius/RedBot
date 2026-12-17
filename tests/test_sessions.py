@@ -522,3 +522,21 @@ async def test_form_duration_and_add_note_button(setup):
     await cog.set_note(other, s.id, "hijack")
     assert "Only the organizer" in other.response.send_message.await_args.args[0]
     assert (await db.get_planned(s.id)).note == "raid, need a healer"
+
+
+async def test_my_events_can_reopen_the_sign_up_card(setup):
+    """Luna: after dismissing an event card there was no way back to its buttons from "Your events"."""
+    from redbot.planner import PickSession
+    bot, db, cog = setup
+    s = await planned(db, organizer=20, starts_in=7200)
+    i = interaction()
+    await cog.show_my_sessions(i)
+    args, kwargs = i.response.send_message.await_args
+    assert "Your events" in args[0] and "change your sign-up" in args[0]
+    picker = [c for c in kwargs["view"].children if isinstance(c, PickSession)]
+    assert picker and picker[0].item.options[0].value == str(s.id)
+    assert "Change your sign-up" in picker[0].item.placeholder
+    cog._card = AsyncMock(return_value=MagicMock())
+    pick = interaction()
+    await cog.show_session(pick, s.id)  # what the menu calls
+    assert pick.response.send_message.await_args.kwargs["ephemeral"]

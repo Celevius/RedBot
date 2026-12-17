@@ -66,7 +66,9 @@ older ones out of sight):
 - a menu to **pick an event**: it opens that event's card just for you, with the game's artwork, everyone who
   is going or maybe coming, and the buttons **✅ Going**, **🤔 Maybe**, **Can't make it** (and **Cancel event** for
   the organizer and admins),
-- **➕ Plan an event** and **🗓️ My events**. The form asks for the game (typed) and has dropdowns for the
+- **🗓️ My events** lists the events you're going to or maybe joining (in your own time) with a menu to reopen
+  any of them and change your sign-up, also after you dismissed its card.
+- **➕ Plan an event**. The form asks for the game (typed) and has dropdowns for the
   **day** (today and the next 24 days), the **time** (10:00 to 01:00; 00:00 to 01:00 count as the night after the
   chosen day), the **duration** (1 to 12 hours, 2 by default) and a **🔔 Reminder** checkbox. Nothing can be
   mistyped. A form holds at most 5 fields, so the optional **note** is added with the **📝 Add a note** button

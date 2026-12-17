@@ -20,7 +20,7 @@ from ..calendar_image import CalendarEntry, render_calendar_png
 from ..members import display_names
 from ..db import PlannedSession
 from ..server_cards import server_status_line
-from ..planner import CALENDAR_FILE, render_calendar, render_session_card, view_hash
+from ..planner import CALENDAR_FILE, my_events_picker, render_calendar, render_session_card, view_hash
 from ..plan_form import (AFTER_MIDNIGHT, AddNoteView, FixItView, FormValues, PlanModal, ZonePickView, guess_zone, start_time,
                          zone_question)
 from ..timeparse import TimeParseError, all_zones, check_future, find_zone, parse_when, zone_label
@@ -349,6 +349,7 @@ class Sessions(commands.Cog):
 
     async def show_my_sessions(self, interaction: discord.Interaction) -> None:
         mine = await self.bot.db.planned_for_user(interaction.guild_id, interaction.user.id)
+        view = discord.utils.MISSING
         if not mine:
             text = "You're not signed up for anything. Pick an event from the calendar to join one."
         else:
@@ -358,8 +359,11 @@ class Sessions(commands.Cog):
                 status = "going" if interaction.user.id in signups[s.id].get("going", []) else "maybe"
                 lines.append(f"• <t:{int(s.starts_at)}:f> **{discord.utils.escape_markdown(s.game_name)}** "
                              f"({status})")
-            text = "**Your events**\n" + "\n".join(lines)
-        await interaction.response.send_message(text, ephemeral=True)
+            text = ("**Your events**\n" + "\n".join(lines)
+                    + "\n-# Pick one below to change your sign-up (Going, Maybe, Can't make it).")
+            # Luna: once the event card is dismissed there was no way back to its buttons.
+            view = my_events_picker(mine, signups, await self.user_tz(interaction.user.id))
+        await interaction.response.send_message(text, view=view, ephemeral=True)
 
     async def handle_session_button(self, interaction: discord.Interaction, action: str, session_id: int) -> None:
         s = await self.bot.db.get_planned(session_id)
