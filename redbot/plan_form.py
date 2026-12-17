@@ -66,11 +66,14 @@ def start_time(day_iso: str, clock: str, tz: ZoneInfo) -> datetime:
 
 
 class PlanModal(ui.Modal, title="Plan a session"):
-    def __init__(self, cog: Any, values: FormValues | None = None, today: date | None = None) -> None:
+    def __init__(self, cog: Any, values: FormValues | None = None, today: date | None = None,
+                 tz: ZoneInfo | None = None) -> None:
+        """tz: the member's own time zone (/timezone), else the server's."""
         super().__init__(timeout=900)
         self.cog = cog
+        tz = tz or cog.tz
         v = values or FormValues()
-        today = today or datetime.now(cog.tz).date()
+        today = today or datetime.now(tz).date()
         self.game = ui.TextInput(max_length=100, placeholder="e.g. World of Warcraft", default=v.game or None)
         self.day = ui.Select(options=day_options(today, v.day), placeholder="Pick the day")
         self.time = ui.Select(options=time_options(v.time))
@@ -82,7 +85,8 @@ class PlanModal(ui.Modal, title="Plan a session"):
         self.remind = ui.Checkbox(default=v.remind)
         self.add_item(ui.Label(text="Game", component=self.game))
         self.add_item(ui.Label(text="Day", component=self.day))
-        self.add_item(ui.Label(text="Time", description=f"In {zone_label(cog.tz)}. Everyone else sees it in their own time.", component=self.time))
+        self.add_item(ui.Label(text="Time", description=(f"In your time zone: {zone_label(tz)}" if tz.key != cog.tz.key
+                                            else f"In {zone_label(tz)}. Other zone? Use /timezone"), component=self.time))
         self.add_item(ui.Label(text="Note (optional)", component=self.note))
         self.add_item(ui.Label(text="🔔 Reminder", description="DM everyone signed up shortly before it starts",
                                component=self.remind))
@@ -106,4 +110,5 @@ class FixItView(ui.View):
 
     @ui.button(label="Fix it", emoji="✏️", style=discord.ButtonStyle.primary)
     async def fix(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        await interaction.response.send_modal(PlanModal(self.cog, self.form_values))
+        await interaction.response.send_modal(PlanModal(self.cog, self.form_values,
+                                                        tz=await self.cog.user_tz(interaction.user.id)))

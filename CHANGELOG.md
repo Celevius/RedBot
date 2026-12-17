@@ -8,6 +8,12 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **`/timezone`** (Dominik, for Luna in Scotland): each member can set their own time zone (`Europe/London`,
+  `London`, `Scotland`, ...; `reset` = server time). Times they pick in **Plan a session** or type in `/session`
+  are then read in their zone (19:00 London = 20:00 Berlin), and their private `/sessions` calendar, picture
+  included, is drawn in it. The form shows which zone it uses.
+
 ### Changed
 - **Session times in each member's own time zone** (Dominik): the "Who's coming" list now uses Discord timestamps
   like the session cards and reminder DMs already did, so a 20:00 Berlin session shows as 19:00 in Scotland.

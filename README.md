@@ -76,9 +76,12 @@ older ones out of sight):
 and confirmations use Discord timestamps, so a session planned for 20:00 Berlin time shows as 19:00 for a member in
 Scotland. Two places can't do that and name the server's zone instead: the calendar picture (one picture for
 everyone, labelled e.g. "Berlin time (CET)") and the plain-text session menu ("Thu 17.12. 20:00 (Berlin)").
-Times you *enter* are also server time: the form says so under the time field.
+**Planning in your own time:** members who don't live in the server's time zone run `/timezone` once (e.g.
+`/timezone zone:Scotland` or `Europe/London`; `reset` goes back to server time). Then the times they pick in the form
+or type in `/session` are their own (Luna picks 19:00 → the session is at 20:00 Berlin), and their private
+`/sessions` calendar, picture included, is drawn in their time zone. The form says which zone it uses.
 
-With `/session`, times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
+Without `/timezone`, times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
 `tomorrow 19:30`, `morgen 19.30`, `24.12. 18:00`, `20:00` (today, or tomorrow if that's passed), `in 2h`. If the bot
 can't read the time, its answer has a **Fix it** button that opens the form with the dropdowns.
 
@@ -159,6 +162,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
 | `/session game when [note] [slots] [hours] [reminder]` | everyone | Plan a session. `slots` = max. players, `hours` = about how long (default 2), `reminder:True` = DM everyone signed up 15 min before. You're signed up automatically. |
+| `/timezone [zone]` | everyone | Your time zone for planning (`Europe/London`, `London`, `Scotland`, ...). Empty = show it, `reset` = server time. |
 | `/sessions` | everyone | Show the session calendar just for you (handy outside the sessions channel). |
 | `/stats [period] [member]` | everyone | Most played games and most active members (last 7 days, 30 days or all time), or one member's games. |
 | `/redbot sessions channel channel` | Manage Server | Choose the channel for the session calendar. The old calendar message is removed. |
@@ -372,7 +376,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
 | `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored without Docker. With Docker it is always the data volume (`C:\data` / `/data`), whatever `.env` says. |
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |
-| `TIMEZONE` | `Europe/Berlin` | Server time zone: what members enter when planning, the calendar picture, the session menu and the weekly stats. Everything else shows each member's own time. |
+| `TIMEZONE` | `Europe/Berlin` | Server time zone: the channel's calendar picture, the session menu, the weekly stats, and what members enter when planning unless they set `/timezone`. Everything else shows each member's own time. |
 | `SESSION_REMINDER_MINUTES` | `15` | How many minutes before a planned session the reminder DM goes out (only for sessions with 🔔 Reminder). |
 | `ALERT_WEBHOOK_URL` | empty | Discord webhook for health alerts (bot, watchdog and auto-updater). |
 | `ALERT_MENTION` | empty | Who to ping in alerts, e.g. `<@user id>` or `<@&role id>`. |

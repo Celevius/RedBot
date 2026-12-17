@@ -321,3 +321,48 @@ def test_zone_label():
     from redbot.timeparse import zone_label
     assert zone_label(TZ, datetime(2026, 12, 17, tzinfo=TZ)) == "Berlin time (CET)"
     assert zone_label(TZ, datetime(2026, 7, 1, tzinfo=TZ)) == "Berlin time (CEST)"
+
+
+def test_find_zone():
+    from redbot.timeparse import find_zone
+    assert find_zone("Scotland") == "Europe/London"
+    assert find_zone("london") == "Europe/London"
+    assert find_zone("Europe/Berlin") == "Europe/Berlin"
+    assert find_zone("new york") == "America/New_York"
+    assert find_zone("Narnia") is None
+
+
+async def test_member_time_zone_is_used_for_planning(setup):
+    from datetime import datetime
+    from redbot.plan_form import FormValues
+    bot, db, cog = setup
+    await db.set_setting(1, "sessions_channel_id", 55)
+    bot.resolver.resolve = AsyncMock(return_value=MagicMock(game_key="wow", display_name="World of Warcraft"))
+    i = interaction()  # user 20, Luna in Scotland
+    await cog.timezone_command.callback(cog, i, "Scotland")
+    assert "London" in i.response.send_message.await_args.args[0]
+    assert await db.get_user_timezone(20) == "Europe/London"
+    london = ZoneInfo("Europe/London")
+    day = (datetime.now(london).date().toordinal() + 2)
+    day_iso = datetime.fromordinal(day).date().isoformat()
+    await cog.plan_from_form(interaction(), FormValues(game="WoW", day=day_iso, time="19:00"))
+    (s,) = await db.upcoming_planned(1)
+    assert datetime.fromtimestamp(s.starts_at, TZ).strftime("%H:%M") == "20:00"  # 19:00 London = 20:00 Berlin
+    await cog.timezone_command.callback(cog, interaction(), "reset")
+    assert await db.get_user_timezone(20) is None
+    assert (await cog.user_tz(20)).key == "Europe/Berlin"
+
+
+async def test_unknown_time_zone_is_refused(setup):
+    bot, db, cog = setup
+    i = interaction()
+    await cog.timezone_command.callback(cog, i, "Narnia")
+    assert "don't know" in i.response.send_message.await_args.args[0]
+    assert await db.get_user_timezone(20) is None
+
+
+def test_plan_form_uses_the_members_time_zone():
+    from types import SimpleNamespace
+    from redbot.plan_form import PlanModal
+    modal = PlanModal(SimpleNamespace(tz=TZ), tz=ZoneInfo("Europe/London"))
+    assert "In your time zone: London time" in str(modal.to_components())

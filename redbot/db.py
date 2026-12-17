@@ -138,6 +138,12 @@ CREATE TABLE IF NOT EXISTS game_servers (
     created_at     REAL    NOT NULL
 );
 
+-- Per-member settings that follow the member across servers (/timezone).
+CREATE TABLE IF NOT EXISTS user_settings (
+    user_id  INTEGER PRIMARY KEY,
+    timezone TEXT
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -641,6 +647,18 @@ class Database:
         await self.conn.execute(
             "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (key, value))
+        await self.conn.commit()
+
+    # ---- member settings -------------------------------------------------
+    async def get_user_timezone(self, user_id: int) -> str | None:
+        async with self.conn.execute("SELECT timezone FROM user_settings WHERE user_id = ?", (user_id,)) as cur:
+            row = await cur.fetchone()
+        return row[0] if row else None
+
+    async def set_user_timezone(self, user_id: int, zone: str | None) -> None:
+        await self.conn.execute(
+            "INSERT INTO user_settings (user_id, timezone) VALUES (?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET timezone = excluded.timezone", (user_id, zone))
         await self.conn.commit()
 
     # ---- more guild settings ---------------------------------------------

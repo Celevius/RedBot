@@ -141,3 +141,36 @@ def zone_label(tz: ZoneInfo, when: datetime | None = None) -> str:
     city = tz.key.split("/")[-1].replace("_", " ")
     abbr = (when or datetime.now(tz)).astimezone(tz).tzname()
     return f"{city} time ({abbr})" if abbr and not abbr.startswith(("+", "-")) else f"{city} time"
+
+
+# Countries and short names people type instead of a time zone name.
+ZONE_ALIASES = {
+    "uk": "Europe/London", "gb": "Europe/London", "england": "Europe/London", "scotland": "Europe/London",
+    "wales": "Europe/London", "ireland": "Europe/Dublin", "germany": "Europe/Berlin", "deutschland": "Europe/Berlin",
+    "austria": "Europe/Vienna", "österreich": "Europe/Vienna", "switzerland": "Europe/Zurich",
+    "schweiz": "Europe/Zurich", "netherlands": "Europe/Amsterdam", "france": "Europe/Paris",
+    "spain": "Europe/Madrid", "italy": "Europe/Rome", "poland": "Europe/Warsaw", "portugal": "Europe/Lisbon",
+    "finland": "Europe/Helsinki", "greece": "Europe/Athens", "turkey": "Europe/Istanbul",
+    "utc": "UTC", "gmt": "Europe/London", "cet": "Europe/Berlin",
+}
+
+
+def all_zones() -> list[str]:
+    from zoneinfo import available_timezones
+    return sorted(z for z in available_timezones() if "/" in z and not z.startswith(("Etc/", "SystemV/", "posix/",
+                                                                                   "right/")) or z == "UTC")
+
+
+def find_zone(text: str) -> str | None:
+    """'Europe/London', 'london', 'Scotland' or 'UK' -> 'Europe/London'. None if unknown or ambiguous."""
+    wanted = text.strip().lower().replace(" ", "_")
+    if not wanted:
+        return None
+    if wanted in ZONE_ALIASES:
+        return ZONE_ALIASES[wanted]
+    zones = all_zones()
+    for z in zones:
+        if z.lower() == wanted:
+            return z
+    by_city = [z for z in zones if z.split("/")[-1].lower() == wanted]
+    return by_city[0] if len(by_city) == 1 else None

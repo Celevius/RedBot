@@ -257,8 +257,7 @@ class CalendarButton(ui.DynamicItem[ui.Button], template=r"cal:(?P<action>new|mi
     async def callback(self, interaction: discord.Interaction) -> None:
         cog = _cog(interaction)
         if self.action == "new":
-            from .plan_form import PlanModal  # the form module is independent of the calendar layout
-            await interaction.response.send_modal(PlanModal(cog))
+            await cog.open_plan_form(interaction)
         else:
             await cog.show_my_sessions(interaction)
 

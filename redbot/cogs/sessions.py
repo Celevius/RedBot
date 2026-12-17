@@ -21,8 +21,8 @@ from ..members import display_names
 from ..db import PlannedSession
 from ..server_cards import server_status_line
 from ..planner import CALENDAR_FILE, render_calendar, render_session_card, view_hash
-from ..plan_form import AFTER_MIDNIGHT, FixItView, FormValues, start_time
-from ..timeparse import TimeParseError, check_future, parse_when
+from ..plan_form import AFTER_MIDNIGHT, FixItView, FormValues, PlanModal, start_time
+from ..timeparse import TimeParseError, all_zones, check_future, find_zone, parse_when, zone_label
 from .playing import NOT_IN_SERVER
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,59 @@ class Sessions(commands.Cog):
 
     @property
     def tz(self) -> ZoneInfo:
+        """The server's time zone (TIMEZONE)."""
         return ZoneInfo(self.bot.config.timezone)
+
+    async def user_tz(self, user_id: int) -> ZoneInfo:
+        """The member's own time zone from /timezone, else the server's. Used for what they type or pick and for
+        their private calendar; everything public uses Discord timestamps."""
+        zone = await self.bot.db.get_user_timezone(user_id)
+        if zone:
+            try:
+                return ZoneInfo(zone)
+            except (KeyError, ValueError):
+                pass
+        return self.tz
+
+    async def open_plan_form(self, interaction: discord.Interaction) -> None:
+        await interaction.response.send_modal(PlanModal(self, tz=await self.user_tz(interaction.user.id)))
+
+    # ------------------------------------------------------------------ /timezone
+    @app_commands.command(name="timezone", description="Set your time zone for planning sessions")
+    @app_commands.describe(zone="e.g. Europe/London, London, Scotland. Leave empty to see yours, 'reset' for server time")
+    async def timezone_command(self, interaction: discord.Interaction,
+                               zone: app_commands.Range[str, 1, 60] | None = None) -> None:
+        uid = interaction.user.id
+        if zone and zone.strip().lower() in ("reset", "server", "default"):
+            await self.bot.db.set_user_timezone(uid, None)
+            await interaction.response.send_message(
+                f"Back to server time ({zone_label(self.tz)}) for planning.", ephemeral=True)
+            return
+        if zone:
+            found = find_zone(zone)
+            if not found:
+                await interaction.response.send_message(
+                    f"I don't know the time zone **{discord.utils.escape_markdown(zone)}**. Pick one from the list "
+                    "while typing, e.g. `Europe/London`.", ephemeral=True)
+                return
+            await self.bot.db.set_user_timezone(uid, found)
+        tz = await self.user_tz(uid)
+        now = datetime.now(tz)
+        own = tz.key != self.tz.key
+        await interaction.response.send_message(
+            (f"Your time zone: **{zone_label(tz, now)}** (`{tz.key}`), it's {now:%H:%M} there.\n"
+             if own else f"You use server time: **{zone_label(tz, now)}**, it's {now:%H:%M}.\n")
+            + "Times you type in `/session` or pick in **Plan a session**, and your `/sessions` calendar, use it. "
+            "Everyone always *sees* session times in their own time zone anyway (Discord shows them that way)."
+            + ("" if own else "\n-# Somewhere else? `/timezone zone:Europe/London`"), ephemeral=True)
+
+    @timezone_command.autocomplete("zone")
+    async def _zone_autocomplete(self, interaction: discord.Interaction, current: str):
+        wanted = current.strip().lower().replace(" ", "_")
+        zones = all_zones()
+        hits = [z for z in zones if wanted in z.lower()] if wanted else ["Europe/London", "Europe/Berlin", "UTC"]
+        hits.sort(key=lambda z: (not z.split("/")[-1].lower().startswith(wanted), z))
+        return [app_commands.Choice(name=z.replace("_", " "), value=z) for z in hits[:25]]
 
     async def cog_load(self) -> None:
         self.loop.start()
@@ -105,16 +157,17 @@ class Sessions(commands.Cog):
                 "There is no sessions channel yet. An admin can pick one with `/redbot sessions channel`.",
                 ephemeral=True)
             return
+        tz = await self.user_tz(interaction.user.id)
         try:
             if isinstance(when, datetime):
-                start = check_future(when, datetime.now(timezone.utc).astimezone(self.tz))
+                start = check_future(when, datetime.now(timezone.utc).astimezone(tz))
             else:
-                start = parse_when(when, datetime.now(timezone.utc), self.tz)
+                start = parse_when(when, datetime.now(timezone.utc), tz)
         except TimeParseError as e:
             # Not a dead end: "Fix it" opens the form again with everything filled in.
             values = FormValues(game=game, note=note or "", slots=str(slots) if slots else "none", remind=remind)
             if isinstance(when, datetime):
-                values.day, values.time = self._form_day_time(when)
+                values.day, values.time = self._form_day_time(when.astimezone(tz))
             text = ("That time has already passed. Pick a later time or another day." if isinstance(when, datetime)
                     else str(e))
             await interaction.response.send_message(f"{text}\nPress **Fix it** to change it.",
@@ -144,7 +197,8 @@ class Sessions(commands.Cog):
                                                     ephemeral=True)
             return
         slots = None if values.slots == "none" else int(values.slots)
-        await self.plan(interaction, values.game, start_time(values.day, values.time, self.tz),
+        tz = await self.user_tz(interaction.user.id)
+        await self.plan(interaction, values.game, start_time(values.day, values.time, tz),
                         values.note or None, slots, None, remind=values.remind)
 
     def _form_day_time(self, when: datetime) -> tuple[str, str]:
@@ -157,12 +211,15 @@ class Sessions(commands.Cog):
         if interaction.guild_id is None:
             await interaction.response.send_message("This only works inside a server.", ephemeral=True)
             return
-        view, png = await self.calendar(interaction.guild_id)
+        view, png = await self.calendar(interaction.guild_id, tz=await self.user_tz(interaction.user.id))
         await interaction.response.send_message(view=view, file=_png_file(png), ephemeral=True)
 
     # ------------------------------------------------------------------ calendar
-    async def calendar(self, guild_id: int, with_image: bool = True) -> tuple[discord.ui.LayoutView, bytes | None]:
-        """The calendar message's components and its picture (None for the text-only fallback)."""
+    async def calendar(self, guild_id: int, with_image: bool = True,
+                       tz: ZoneInfo | None = None) -> tuple[discord.ui.LayoutView, bytes | None]:
+        """The calendar message's components and its picture (None for the text-only fallback).
+        tz: a member's own time zone for their private /sessions view; the channel calendar uses server time."""
+        tz = tz or self.tz
         now = time.time()
         planned = await self.bot.db.upcoming_planned(guild_id, now)
         signups = {s.id: await self.bot.db.signups(s.id) for s in planned}
@@ -170,11 +227,11 @@ class Sessions(commands.Cog):
         if with_image:
             entries = [CalendarEntry(s.starts_at, s.ends_at, s.game_key, s.game_name,
                                      len(signups[s.id].get("going", [])), s.slots) for s in planned]
-            png = await asyncio.to_thread(render_calendar_png, entries, now, self.tz)
+            png = await asyncio.to_thread(render_calendar_png, entries, now, tz)
         # Only online/offline here, no player count: the calendar is edited only when the status flips.
         server_lines = {s.game_key: line for s in planned
                         if (line := server_status_line(self.bot, guild_id, s.game_key, players=False))}
-        return render_calendar(planned, signups, now, self.tz, with_image=with_image,
+        return render_calendar(planned, signups, now, tz, with_image=with_image,
                                server_lines=server_lines), png
 
     async def sync_calendar(self, guild_id: int) -> bool:
