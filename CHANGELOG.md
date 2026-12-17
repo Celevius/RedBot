@@ -8,6 +8,17 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- Server cards show **👥 Last players**: the date and time a check last found players on the server (in each
+  viewer's own time zone, plus "3 hours ago"). While people are on it says "right now"; a server nobody has
+  joined yet says "No players seen yet". `/redbot servers list` shows it too. Saved in the database, so it
+  survives restarts. Needs the Steam query (servers checked only by port can't count players).
+
+### Changed
+- Server cards and `/redbot servers list` show **🕒 online since / offline since** for every server. The time is
+  saved in the database, so restarts and updates no longer reset it; it only changes when the status really
+  changes.
+
 ## [0.13.1] - 2026-12-17
 
 ### Changed

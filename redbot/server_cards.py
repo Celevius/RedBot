@@ -87,6 +87,18 @@ def players_bar(status: ServerStatus) -> str | None:
     return f"{bar}  **{status.players} / {status.max_players} players**"
 
 
+def last_players_line(server: GameServer, status: ServerStatus | None) -> str | None:
+    """When players were last on the server. "Right now" while they are, so the card isn't edited every check."""
+    if status and status.online and (status.players or 0) > 0:
+        return "👥 Last players: right now"
+    if server.players_seen_at:
+        ts = int(server.players_seen_at)
+        return f"👥 Last players: <t:{ts}:f> (<t:{ts}:R>)"
+    if status and status.online and status.players == 0:
+        return "👥 No players seen yet"  # only when the check can count players (Steam query)
+    return None
+
+
 def render_server_card(server: GameServer, game: Game | None, status: ServerStatus | None,
                        online_since: float | None = None) -> ui.LayoutView:
     if status is None:
@@ -117,9 +129,12 @@ def render_server_card(server: GameServer, game: Game | None, status: ServerStat
         first = f"„{_esc(status.name[:80])}“ · " + first
     lines.append(first)
     if status and status.online and online_since:
-        lines.append(f"-# online since <t:{int(online_since)}:R>")
+        lines.append(f"🕒 Online since <t:{int(online_since)}:R>")
     elif status and not status.online and online_since:
-        lines.append(f"-# last seen online <t:{int(online_since)}:R>")
+        lines.append(f"🕒 Offline since <t:{int(online_since)}:R>")
+    seen = last_players_line(server, status)
+    if seen:
+        lines.append(seen)
     if server.join_address or server.password:
         who = f"<@&{server.access_role_id}>" if server.access_role_id else "the host and admins"
         lines.append(f"🔒 Login details for {who}")

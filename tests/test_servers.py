@@ -396,3 +396,59 @@ async def test_admin_list_and_remove_dead_servers(bot):
     interaction = form_interaction(member(5))  # not an admin, not the host
     await cog.remove(interaction, alive.id)
     assert len(await bot.db.guild_servers(1)) == 1
+
+
+async def test_since_survives_a_restart_and_changes_only_on_a_real_change(bot, tmp_path):
+    from redbot.cogs.servers import Servers
+    cog = bot.get_cog("Servers")
+    server = await add_valheim(bot, cog)
+    state = ServerState()
+    assert cog._apply(server, state, ServerStatus(True, 1000, players=1)) is True
+    await cog._save_status(server, state)
+    assert state.since == 1000
+
+    # the bot restarts (every update does): a new cog has no memory, the database does
+    fresh = Servers(bot)
+    stored = await bot.db.get_server(server.id)
+    assert stored.last_online is True and stored.status_since == 1000
+    state = ServerState()
+    fresh._apply(stored, state, ServerStatus(True, 5000, players=2))
+    assert state.since == 1000  # still online: keeps the old time
+
+    for t in (6000, 6060):  # goes offline (needs two failed checks)
+        changed = fresh._apply(stored, state, ServerStatus(False, t, error="no answer"))
+    assert changed and state.since == 6060
+    await fresh._save_status(stored, state)
+    assert (await bot.db.get_server(server.id)).last_online is False
+
+    text = str(render_server_card(stored, None, state.status, state.since).to_components())
+    assert "Offline since <t:6060:R>" in text
+    interaction = form_interaction(member(1, admin=True))
+    fresh.states = {server.id: state}
+    await fresh.list_servers(interaction)
+    assert "🔴 offline since <t:6060:R>" in interaction.response.send_message.await_args.args[0]
+
+
+async def test_last_players_is_remembered_and_shown(bot):
+    cog = bot.get_cog("Servers")
+    server = await add_valheim(bot, cog)
+    online = ServerStatus(True, 1000, players=0, max_players=10)
+    text = str(render_server_card(server, None, online, 1000).to_components())
+    assert "No players seen yet" in text
+
+    await cog._note_players(server, ServerStatus(True, 2000, players=3, max_players=10))
+    await cog._note_players(server, ServerStatus(True, 2060, players=1, max_players=10))
+    await cog._note_players(server, ServerStatus(True, 2120, players=0, max_players=10))  # everyone left
+    await cog._note_players(server, ServerStatus(False, 2180, error="no answer"))
+    stored = await bot.db.get_server(server.id)
+    assert stored.players_seen_at == 2060  # kept across restarts
+
+    playing = str(render_server_card(stored, None, ServerStatus(True, 3000, players=2, max_players=10),
+                                     1000).to_components())
+    assert "Last players: right now" in playing  # no timestamp while playing: the card isn't edited every check
+    empty = str(render_server_card(stored, None, ServerStatus(False, 3000, error="x"), 2180).to_components())
+    assert "Last players: <t:2060:f> (<t:2060:R>)" in empty
+    tcp_only = await bot.db.get_server(server.id)
+    tcp_only.players_seen_at = None
+    assert "players" not in str(render_server_card(tcp_only, None, ServerStatus(True, 3000), 1).to_components()
+                                ).lower().replace("hosted", "")
