@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-17
+
 ### Added
 - **`/redbot board remove`** (Dominik): admins can take a game's card off the board even when people are on it.
   Pick the game from the list of cards. Members still in the game aren't put straight back (like **Leave**); the
