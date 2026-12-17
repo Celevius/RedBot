@@ -12,6 +12,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 - Games added by hand are listed under 🕒 **Played recently** on the game cards, marked 📌 "added manually",
   instead of a separate "Playing these days" line (Dominik). "Last played" is now called "Played recently" too.
 
+## [0.15.3] - 2026-12-17
+
+### Changed
+- **Server list sorted by last played** (Dominik): servers nobody has played on yet at the top, then by when players
+  were last on them, and servers with players right now at the bottom. Reordered by editing the existing messages,
+  so there are no new posts or notifications.
+
 ## [0.15.2] - 2026-12-17
 
 ### Fixed

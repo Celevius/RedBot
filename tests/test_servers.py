@@ -18,7 +18,7 @@ from redbot.config import Config
 from redbot.db import GameServer, Session
 from redbot.gameserver import ServerStatus, parse_info, probe
 from redbot.planner import render_session_card
-from redbot.server_cards import ServerModal, render_server_card, server_status_line, status_line
+from redbot.server_cards import ServerModal, render_server_card, server_status_line, status_line, view_hash
 from redbot.vault import Vault, load_key
 from cryptography.fernet import Fernet
 
@@ -471,3 +471,36 @@ def test_card_does_not_name_the_login_role():
                         b"x", 555, False, None, None, 0.0)
     text = str(render_server_card(server, None, None).to_components())
     assert "<@&555>" not in text and "ask the host" in text
+
+
+async def test_cards_are_sorted_by_last_played_by_editing_in_place(bot, monkeypatch):
+    cog = bot.get_cog("Servers")
+    await bot.db.set_setting(1, "servers_channel_id", 55)
+    await bot.db.set_setting(1, "servers_message_id", 900)
+    channel = MagicMock()
+    edits = {}
+
+    def partial(message_id):
+        msg = MagicMock()
+
+        async def edit(view, **kwargs):
+            edits[message_id] = view_hash(view)
+        msg.edit = edit
+        return msg
+    channel.get_partial_message.side_effect = partial
+    channel.send = AsyncMock()
+    monkeypatch.setattr(sys.modules[type(cog).__module__], "get_text_channel", AsyncMock(return_value=channel))
+    # three cards already posted in the order they were added: 1001, 1002, 1003
+    servers = [await add_valheim(bot, cog) for _ in range(3)]
+    for server, mid in zip(servers, (1001, 1002, 1003)):
+        await bot.db.update_server(server.id, message_id=mid, content_hash="old")
+    playing, recent, never = servers
+    await bot.db.update_server(recent.id, players_seen_at=5000)
+    cog.states = {playing.id: ServerState(ServerStatus(True, 0, players=2, max_players=10), 1),
+                  recent.id: ServerState(ServerStatus(True, 0, players=0, max_players=10), 1),
+                  never.id: ServerState(ServerStatus(False, 0, error="x"), 1)}
+    await cog.sync_channel(1)
+    channel.send.assert_not_awaited()  # reordered by editing, never by posting
+    stored = {s.id: s.message_id for s in await bot.db.guild_servers(1)}
+    assert (stored[never.id], stored[recent.id], stored[playing.id]) == (1001, 1002, 1003)
+    assert set(edits) >= {1001, 1002, 1003}
