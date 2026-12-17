@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-17
+
 ### Added
 - **Private bot replies disappear after 5 minutes** (Dominik): the "Only you can see this" answers to commands,
   buttons and forms are deleted automatically, so members don't have to click **Dismiss message** to see the
