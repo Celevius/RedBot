@@ -220,7 +220,7 @@ async def test_card_never_contains_the_login(bot):
     text = str(render_server_card(server, None, ServerStatus(True, 0, players=3, max_players=10,
                                                              name="Redemption")).to_components())
     assert "🟢 ONLINE" in text and "🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛  **3 / 10 players**" in text
-    assert "<@&500>" in text and "srv:login" in text
+    assert "<@&500>" not in text and "srv:login" in text  # role name stays off the card
     assert "secret" not in text and "val.example.org" not in text
 
 
@@ -464,3 +464,10 @@ def test_form_query_field_is_never_filled_in_for_you():
     assert own_check_address(base) is None                      # checked at the join address: stays empty
     typed = replace(base, check_address="host", check_port=2457)
     assert own_check_address(typed) == "host:2457"              # what the host typed is shown again
+
+
+def test_card_does_not_name_the_login_role():
+    server = GameServer(1, 1, 7, "valheim", "Valheim", "93.184.215.14", 2457, "auto", "93.184.215.14:2456",
+                        b"x", 555, False, None, None, 0.0)
+    text = str(render_server_card(server, None, None).to_components())
+    assert "<@&555>" not in text and "ask the host" in text

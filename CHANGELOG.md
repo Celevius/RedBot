@@ -8,6 +8,10 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- Server cards no longer name the role that may see the login (Dominik). They say "🔒 Login details: ask the host
+  if you can't see them"; **🔑 Show login** still tells each member whether they may see it.
+
 ## [0.15.0] - 2026-12-17
 
 ### Added

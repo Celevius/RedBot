@@ -136,8 +136,8 @@ def render_server_card(server: GameServer, game: Game | None, status: ServerStat
     if seen:
         lines.append(seen)
     if server.join_address or server.password:
-        who = f"<@&{server.access_role_id}>" if server.access_role_id else "the host and admins"
-        lines.append(f"🔒 Login details for {who}")
+        # No role name on the public card (Dominik): who to ask is enough, the button tells each member if they may.
+        lines.append("🔒 Login details: ask the host if you can't see them")
     container.add_item(ui.TextDisplay("\n".join(lines)))
     container.add_item(ui.Separator())
     buttons = [ServerButton("manage", server.id)]
