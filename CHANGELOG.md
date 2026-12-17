@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-17
+
 ### Added
 - **Store links for games that aren't on Steam** (Dominik, e.g. WoW on Battle.net). When a member adds a game the bot
   couldn't find on Steam, the reply offers an **🔗 Add store link** button. Members can only fill in a missing
