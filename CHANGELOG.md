@@ -12,6 +12,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 - **🗓️ My events** now has a menu to reopen each event's card and change your sign-up (Going, Maybe, Can't make
   it). Before, a dismissed card left no way back from that list (Luna).
 
+## [0.12.0] - 2026-12-17
+
+### Added
+- `/redbot servers list` (admins): every saved game server, also dead ones, with status, status check address and
+  host (and a note if the host left), plus a menu to change, check or remove one. `/redbot servers remove` removes
+  a server directly (Luna's request, to clean up old entries like a dead Valheim server).
+
 ## [0.11.1] - 2026-12-17
 
 ### Changed

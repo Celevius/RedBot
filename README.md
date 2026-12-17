@@ -5,7 +5,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.11.1** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.12.0** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -200,6 +200,8 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot board retention days` | Manage Server | How many days a game stays on the board after someone last played it (default 7, max 30). `0` shows only what people play right now. |
 | `/redbot servers channel channel` | Manage Server | Choose the channel for the game server list. The old list messages are removed. |
 | `/redbot servers host-role [role]` | Manage Server | Members with this role can add their own game servers. Without a role: only admins. |
+| `/redbot servers list` | Manage Server | Show every saved game server (also dead ones) with status, status check address and host, and pick one to change, check or remove. |
+| `/redbot servers remove server` | Manage Server | Remove a saved game server, e.g. one that doesn't exist any more. Pick it from the list Discord suggests. |
 | `/redbot board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
 All server management commands start with `/redbot`. Discord shows them only to people with the **Manage Server**
