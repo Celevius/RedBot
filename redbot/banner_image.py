@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+import time
 from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
@@ -28,6 +29,7 @@ WIDTH, HEIGHT = 1200, 480          # 2.5 : 1, Steam's header art (2.14 : 1) lose
 CROP_ABOVE = 1.8                   # art at least this wide is cropped to fill; narrower art is centred on a blur
 MAX_DOWNLOAD = 8 * 1024 * 1024
 CACHE_SIZE = 60
+RETRY_AFTER = 30 * 60             # a picture that didn't download is tried again after this
 VERSION = "1"                      # bump to redraw every banner after changing the drawing
 FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 BG = (43, 45, 49)
@@ -101,18 +103,34 @@ class Banners:
     def __init__(self, session: aiohttp.ClientSession | None):
         self.session = session
         self._cache: OrderedDict[str, bytes] = OrderedDict()
+        self._failed: dict[str, float] = {}  # source -> retry after
 
     async def get(self, source: str | None, title: str) -> tuple[str, bytes]:
+        """(file name, PNG). If the art can't be loaded, the name banner is used for now (under another file name,
+        so the card is edited again once the art loads) and the download is retried after RETRY_AFTER."""
         name = banner_name(source, title)
         png = self._cache.get(name)
+        if png is not None:
+            self._cache.move_to_end(name)
+            return name, png
+        fallback = banner_name(None, title)
+        if source and self._failed.get(source, 0) > time.time():
+            return fallback, self._remember(fallback, lambda: compose(None, title))
+        art = await self._download(source)
+        if source and art is None:
+            self._failed[source] = time.time() + RETRY_AFTER
+            return fallback, self._remember(fallback, lambda: compose(None, title))
+        self._failed.pop(source or "", None)
+        png = compose(art, title)
+        return name, self._remember(name, lambda: png)
+
+    def _remember(self, name: str, make) -> bytes:
+        png = self._cache.get(name)
         if png is None:
-            png = compose(await self._download(source), title)
-            self._cache[name] = png
+            png = self._cache[name] = make()
             while len(self._cache) > CACHE_SIZE:
                 self._cache.popitem(last=False)
-        else:
-            self._cache.move_to_end(name)
-        return name, png
+        return png
 
     async def _download(self, url: str | None) -> bytes | None:
         if not url or self.session is None:
@@ -120,9 +138,16 @@ class Banners:
         try:
             async with self.session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 if resp.status != 200:
+                    log.info("Artwork %s answered %s, using the name banner", url, resp.status)
                     return None
-                data = await resp.content.read(MAX_DOWNLOAD + 1)
-                return data if len(data) <= MAX_DOWNLOAD else None
+                # content.read(n) returns whatever has arrived so far (often the first few KB), so read to the end.
+                data = bytearray()
+                async for chunk in resp.content.iter_chunked(64 * 1024):
+                    data += chunk
+                    if len(data) > MAX_DOWNLOAD:
+                        log.info("Artwork %s is too big, using the name banner", url)
+                        return None
+                return bytes(data)
         except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
             log.info("Could not download artwork %s: %s", url, exc)
             return None

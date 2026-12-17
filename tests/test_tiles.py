@@ -90,3 +90,48 @@ async def test_all_players_button_replies_privately(tmp_path):
     args, kwargs = i.response.send_message.await_args
     assert "<@10>" in args[0] and kwargs["ephemeral"]
     await db.close()
+
+
+async def test_artwork_is_downloaded_completely_even_when_it_arrives_in_pieces():
+    """v0.20.0 read only the first piece of each picture, so every card showed the name banner (Dominik)."""
+    import asyncio
+
+    import aiohttp
+    from aiohttp import web
+
+    out = io.BytesIO()
+    Image.effect_noise((460, 215), 50).convert("RGB").save(out, format="PNG")
+    data = out.getvalue()
+
+    async def slow(request):
+        resp = web.StreamResponse()
+        await resp.prepare(request)
+        for i in range(0, len(data), 4096):
+            await resp.write(data[i:i + 4096])
+            await asyncio.sleep(0)
+        return resp
+
+    async def missing(request):
+        return web.Response(status=404)
+
+    app = web.Application()
+    app.router.add_get("/art.png", slow)
+    app.router.add_get("/gone.png", missing)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+    try:
+        async with aiohttp.ClientSession() as session:
+            banners = Banners(session)
+            assert await banners._download(f"http://127.0.0.1:{port}/art.png") == data
+            name, picture = await banners.get(f"http://127.0.0.1:{port}/art.png", "Deep Rock Galactic")
+            assert name == banner_name(f"http://127.0.0.1:{port}/art.png", "Deep Rock Galactic")
+            assert picture != compose(None, "Deep Rock Galactic")
+            # Art that doesn't load: name banner for now, under its own file name, retried later.
+            name, picture = await banners.get(f"http://127.0.0.1:{port}/gone.png", "Valheim")
+            assert name == banner_name(None, "Valheim") and picture == compose(None, "Valheim")
+            assert banners._failed
+    finally:
+        await runner.cleanup()

@@ -8,6 +8,12 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- **Game pictures on the board are back** (Dominik: cards showed only the game's name). The new same-size pictures
+  read only the first few kilobytes of each artwork, so every card fell back to the name banner. The whole picture
+  is downloaded now. If artwork really can't be loaded, the name banner is shown for the moment and the download
+  is tried again after 30 minutes (before, the name banner stayed until a restart).
+
 ## [0.20.0] - 2026-12-17
 
 ### Added
