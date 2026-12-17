@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-17
+
 ### Added
 - `/redbot servers list` (admins): every saved game server, also dead ones, with status, status check address and
   host (and a note if the host left), plus a menu to change, check or remove one. `/redbot servers remove` removes
