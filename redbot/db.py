@@ -176,6 +176,7 @@ CREATE TABLE IF NOT EXISTS wishlist (
     added_by         INTEGER NOT NULL,
     created_at       REAL    NOT NULL,
     steam_checked_at REAL,
+    edited_by        INTEGER,               -- who changed it last (everyone may edit)
     UNIQUE (guild_id, game_key)
 );
 
@@ -325,6 +326,7 @@ class WishGame:
     added_by: int
     created_at: float
     steam_checked_at: float | None
+    edited_by: int | None = None
 
 
 @dataclass
@@ -372,7 +374,7 @@ class Database:
             await self.conn.execute("ALTER TABLE game_servers ADD COLUMN allow_private INTEGER NOT NULL DEFAULT 0")
             await self.conn.execute("UPDATE game_servers SET allow_private = 1")
         for column, kind in (("last_online", "INTEGER"), ("status_since", "REAL"),
-                             ("players_seen_at", "REAL")):  # 0.12.1
+                             ("players_seen_at", "REAL")):  # 0.14.0
             if column not in server_columns:
                 await self.conn.execute(f"ALTER TABLE game_servers ADD COLUMN {column} {kind}")
         for column, kind in GUILD_SETTING_COLUMNS.items():
@@ -380,6 +382,11 @@ class Database:
                 await self.conn.execute(f"ALTER TABLE guild_settings ADD COLUMN {column} {kind}")
         async with self.conn.execute("PRAGMA table_info(planned_sessions)") as cur:
             planned_columns = {r[1] for r in await cur.fetchall()}
+        async with self.conn.execute("PRAGMA table_info(wishlist)") as cur:
+            wishlist_columns = {r[1] for r in await cur.fetchall()}
+        if "edited_by" not in wishlist_columns:
+            # 0.13.1: everyone may edit a wishlist game; the card shows who changed it last.
+            await self.conn.execute("ALTER TABLE wishlist ADD COLUMN edited_by INTEGER")
         if "remind" not in planned_columns:
             # 0.9: reminders are opt-in per session (by DM). Older sessions get none.
             await self.conn.execute("ALTER TABLE planned_sessions ADD COLUMN remind INTEGER NOT NULL DEFAULT 0")
@@ -969,7 +976,8 @@ class Database:
             return [_wish(r) for r in await cur.fetchall()]
 
     async def update_wish(self, wish_id: int, **fields) -> None:
-        allowed = {"game_key", "game_name", "milestones", "platforms", "links", "note", "steam_checked_at"}
+        allowed = {"game_key", "game_name", "milestones", "platforms", "links", "note", "steam_checked_at",
+                   "edited_by"}
         if not fields or set(fields) - allowed:
             raise ValueError(fields)
         if "milestones" in fields:
@@ -1022,7 +1030,8 @@ def _wish(row) -> WishGame:
                     [Milestone.from_dict(d) for d in json.loads(row["milestones"] or "[]")],
                     list(json.loads(row["platforms"] or "[]")),
                     [tuple(link) for link in json.loads(row["links"] or "[]")],
-                    row["note"], row["added_by"], row["created_at"], row["steam_checked_at"])
+                    row["note"], row["added_by"], row["created_at"], row["steam_checked_at"],
+                    row["edited_by"])
 
 
 def _server(row) -> GameServer:

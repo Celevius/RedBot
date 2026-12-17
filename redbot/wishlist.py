@@ -16,8 +16,8 @@ The wishlist channel holds ONE message that the bot edits in place:
     │ [➕ Add a game] [📋 My wishlist]                   │
     └────────────────────────────────────────────────────┘
 
-Picking a game opens its card just for you, with 🛒 I'll buy it / ⭐ Interested / Not for me (and Edit / Remove for
-whoever added it and admins).
+Picking a game opens its card just for you, with 🛒 I'll buy it / ⭐ Interested / Not for me and ✏️ Edit (everyone),
+plus 🗑️ Remove for whoever added it and admins.
 """
 
 from __future__ import annotations
@@ -144,7 +144,7 @@ def milestone_line(m: Milestone, today: date) -> str:
 
 
 def render_wish_card(w: WishGame, game: Game | None, people: list[WishInterest], names: dict[int, str],
-                     today: date, can_edit: bool) -> ui.LayoutView:
+                     today: date, can_remove: bool) -> ui.LayoutView:
     """One wishlist game, shown just to the member who picked it, with the buttons."""
     nxt = next_milestone(w.milestones, today)
     state = "OUT NOW" if w.milestones and nxt is None else (
@@ -177,14 +177,20 @@ def render_wish_card(w: WishGame, game: Game | None, people: list[WishInterest],
     lines.append(f"\n🛒 **Will buy ({len(b)})**\n" + (" · ".join(who(p, True) for p in b) or "-# nobody yet"))
     if i:
         lines.append(f"⭐ **Interested ({len(i)})**\n" + " · ".join(who(p, False) for p in i))
-    adder = names.get(w.added_by)
-    lines.append(f"-# Added by {('**' + _esc(adder) + '**') if adder else f'<@{w.added_by}>'}")
+    def person(uid: int) -> str:
+        name = names.get(uid)
+        return f"**{_esc(name)}**" if name else f"<@{uid}>"
+
+    footer = f"-# Added by {person(w.added_by)}"
+    if w.edited_by and w.edited_by != w.added_by:
+        footer += f" · last edited by {person(w.edited_by)}"
+    lines.append(footer + " · everyone can edit")
     container.add_item(ui.TextDisplay("\n".join(lines)))
     container.add_item(ui.Separator())
     container.add_item(ui.ActionRow(WishButton("buy", w.id), WishButton("interested", w.id),
                                     WishButton("out", w.id)))
-    if can_edit:
-        container.add_item(ui.ActionRow(WishButton("edit", w.id), WishButton("remove", w.id)))
+    buttons = [WishButton("edit", w.id)] + ([WishButton("remove", w.id)] if can_remove else [])
+    container.add_item(ui.ActionRow(*buttons))
     view = ui.LayoutView(timeout=None)
     view.add_item(container)
     return view

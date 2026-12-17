@@ -5,7 +5,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who is looking for people to play with, so it's easy to get together.
 
-Current version: **0.13.0** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.13.1** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 
@@ -140,8 +140,9 @@ one message that the bot edits in place (no new posts, no pings):
   (`🛒 @Luna (Early access) @Dominik · ⭐ @Seraneri`),
 - a menu to **open a game** (just for you): all its dates (with "in 3 weeks" for exact days), platforms, links, a note,
   who will buy and who is interested, and the buttons **🛒 I'll buy it** (asks which part: beta, early access,
-  release, a DLC), **⭐ Interested** and **Not for me**. Whoever added the game and admins also get **✏️ Edit** and
-  **🗑️ Remove**,
+  release, a DLC), **⭐ Interested** and **Not for me**. **Everyone** can **✏️ Edit** a game (dates move,
+  and whoever added it may not be around); the card shows who changed it last. **🗑️ Remove** (the game and
+  everyone's sign-ups) is only for whoever added it and admins,
 - **➕ Add a game** and **📋 My wishlist**.
 
 The **Add a game** form has the game, its **dates** (one per line), platforms, links and a note:
