@@ -117,9 +117,9 @@ def render_server_card(server: GameServer, game: Game | None, status: ServerStat
         first = f"„{_esc(status.name[:80])}“ · " + first
     lines.append(first)
     if status and status.online and online_since:
-        lines.append(f"-# online since <t:{int(online_since)}:R>")
+        lines.append(f"🕒 Online since <t:{int(online_since)}:R>")
     elif status and not status.online and online_since:
-        lines.append(f"-# last seen online <t:{int(online_since)}:R>")
+        lines.append(f"🕒 Offline since <t:{int(online_since)}:R>")
     if server.join_address or server.password:
         who = f"<@&{server.access_role_id}>" if server.access_role_id else "the host and admins"
         lines.append(f"🔒 Login details for {who}")

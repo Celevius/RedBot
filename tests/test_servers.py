@@ -396,3 +396,34 @@ async def test_admin_list_and_remove_dead_servers(bot):
     interaction = form_interaction(member(5))  # not an admin, not the host
     await cog.remove(interaction, alive.id)
     assert len(await bot.db.guild_servers(1)) == 1
+
+
+async def test_since_survives_a_restart_and_changes_only_on_a_real_change(bot, tmp_path):
+    from redbot.cogs.servers import Servers
+    cog = bot.get_cog("Servers")
+    server = await add_valheim(bot, cog)
+    state = ServerState()
+    assert cog._apply(server, state, ServerStatus(True, 1000, players=1)) is True
+    await cog._save_status(server, state)
+    assert state.since == 1000
+
+    # the bot restarts (every update does): a new cog has no memory, the database does
+    fresh = Servers(bot)
+    stored = await bot.db.get_server(server.id)
+    assert stored.last_online is True and stored.status_since == 1000
+    state = ServerState()
+    fresh._apply(stored, state, ServerStatus(True, 5000, players=2))
+    assert state.since == 1000  # still online: keeps the old time
+
+    for t in (6000, 6060):  # goes offline (needs two failed checks)
+        changed = fresh._apply(stored, state, ServerStatus(False, t, error="no answer"))
+    assert changed and state.since == 6060
+    await fresh._save_status(stored, state)
+    assert (await bot.db.get_server(server.id)).last_online is False
+
+    text = str(render_server_card(stored, None, state.status, state.since).to_components())
+    assert "Offline since <t:6060:R>" in text
+    interaction = form_interaction(member(1, admin=True))
+    fresh.states = {server.id: state}
+    await fresh.list_servers(interaction)
+    assert "🔴 offline since <t:6060:R>" in interaction.response.send_message.await_args.args[0]

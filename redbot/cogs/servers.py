@@ -103,7 +103,15 @@ class Servers(commands.Cog):
         state = self.states.setdefault(server.id, ServerState())
         result = await probe(server.check_kind, server.check_address, server.check_port,
                              DEFAULT_TIMEOUT, last_method=state.method, allow_private=server.allow_private)
-        return self._apply(server, state, result)
+        changed = self._apply(server, state, result)
+        if changed:
+            await self._save_status(server, state)
+        return changed
+
+    async def _save_status(self, server: GameServer, state: ServerState) -> None:
+        """Kept in the database, so "online since" survives restarts (the bot restarts with every update)."""
+        await self.bot.db.update_server(server.id, last_online=int(state.status.online), status_since=state.since)
+        server.last_online, server.status_since = state.status.online, state.since
 
     def _apply(self, server: GameServer, state: ServerState, result: ServerStatus) -> bool:
         was_online = state.status.online if state.status else None
@@ -117,7 +125,10 @@ class Servers(commands.Cog):
                 return False  # keep showing "online" until it fails again
             state.status = result
         if was_online != state.status.online:
-            state.since = None if was_online is None else result.checked_at
+            if was_online is None and server.last_online == state.status.online and server.status_since:
+                state.since = server.status_since  # first check after a restart: same as before, keep the time
+            else:
+                state.since = result.checked_at
             target = f"{server.check_address}:{server.check_port} = {result.address or '?'}"
             if was_online is not None:
                 log.info("Game server %s (%s, %s) is now %s%s", server.id, server.game_name, target,
@@ -388,6 +399,7 @@ class Servers(commands.Cog):
         result = await probe(server.check_kind, server.check_address, server.check_port, DEFAULT_TIMEOUT,
                              allow_private=server.allow_private)
         if self._apply(server, state, result):
+            await self._save_status(server, state)
             await self._notify_other_features(server.guild_id)
         await self.sync_channel(server.guild_id)
         if result.online:
@@ -423,10 +435,8 @@ class Servers(commands.Cog):
         status = state.status if state else None
         if status is None:
             return "⚪ not checked yet"
-        if status.online:
-            return "🟢 online"
-        since = f" since <t:{int(state.since)}:R>" if state.since else " since the bot started"
-        return "🔴 offline" + since
+        since = f" since <t:{int(state.since)}:R>" if state.since else ""
+        return ("🟢 online" if status.online else "🔴 offline") + since
 
     async def list_servers(self, interaction: discord.Interaction) -> None:
         """Every server saved for this Discord server, also dead ones, with a menu to manage/remove them."""

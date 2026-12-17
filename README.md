@@ -171,8 +171,8 @@ For games that members host themselves (Valheim, Minecraft, ARK, ...), a **serve
 server, edited in place like the board:
 
 - a big **🟢 ONLINE / 🔴 OFFLINE** badge, the game with its wide artwork, a **players bar**
-  (`🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛ 3 / 10 players`), the server's name, who hosts it, and since when it is online (or when it was last
-  seen online),
+  (`🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛ 3 / 10 players`), the server's name, who hosts it, and **🕒 online since / offline since** (e.g. "2 hours ago").
+  The time only changes when the status really changes; it is saved, so bot restarts and updates don't reset it,
 - **🔑 Show login**: the join address and password, shown **only to the person who pressed it**, and only if they
   have the role the host picked (the host and admins always can). Everyone else is told whom to ask. The login is
   never in the card itself,
@@ -239,7 +239,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot servers channel channel` | Manage Server | Choose the channel for the game server list. The old list messages are removed. |
 | `/redbot wishlist channel channel` | Manage Server | Choose the channel for the game wishlist (release timeline). The old wishlist message is removed. |
 | `/redbot servers host-role [role]` | Manage Server | Members with this role can add their own game servers. Without a role: only admins. |
-| `/redbot servers list` | Manage Server | Show every saved game server (also dead ones) with status, status check address and host, and pick one to change, check or remove. |
+| `/redbot servers list` | Manage Server | Show every saved game server (also dead ones) with status and since when, status check address and host, and pick one to change, check or remove. |
 | `/redbot servers remove server` | Manage Server | Remove a saved game server, e.g. one that doesn't exist any more. Pick it from the list Discord suggests. |
 | `/redbot board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 

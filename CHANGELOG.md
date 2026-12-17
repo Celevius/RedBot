@@ -8,6 +8,11 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- Server cards and `/redbot servers list` show **🕒 online since / offline since** for every server. The time is
+  saved in the database, so restarts and updates no longer reset it; it only changes when the status really
+  changes.
+
 ## [0.13.0] - 2026-12-17
 
 ### Added
