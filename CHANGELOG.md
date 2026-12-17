@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-17
+
 ### Added
 - Server cards show **👥 Last players**: the date and time a check last found players on the server (in each
   viewer's own time zone, plus "3 hours ago"). While people are on it says "right now"; a server nobody has
