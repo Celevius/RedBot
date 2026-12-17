@@ -297,3 +297,18 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def parse_address(text: str) -> tuple[str, int | None]:
+    """ "host:2457" -> ("host", 2457), "2457" -> ("host", 2457), "example.org" -> ("example.org", None)."""
+    text = text.strip()
+    for prefix in ("steam://connect/", "http://", "https://"):
+        if text.lower().startswith(prefix):
+            text = text[len(prefix):]
+    text = text.split("/")[0]
+    if text.isdigit():
+        return HOST_ALIAS, int(text)
+    host, sep, port = text.rpartition(":")
+    if sep and port.isdigit() and host:
+        return host, int(port)
+    return text, None

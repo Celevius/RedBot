@@ -17,7 +17,7 @@ from discord.ext import commands, tasks
 
 from ..board import NO_PING, get_text_channel, card_game
 from ..db import GameServer
-from ..gameserver import DEFAULT_TIMEOUT, HOST_ALIAS, PRIVATE_NOT_ALLOWED, ServerStatus, describe, explain, is_public, probe, resolve_address
+from ..gameserver import DEFAULT_TIMEOUT, HOST_ALIAS, parse_address, PRIVATE_NOT_ALLOWED, ServerStatus, describe, explain, is_public, probe, resolve_address
 from ..server_cards import (ManageView, PickServer, ServerModal, render_server_card, render_servers_header,
                             view_hash)
 from ..vault import Vault, load_key
@@ -37,21 +37,6 @@ class ServerState:
     since: float | None = None           # when it went online/offline (while the bot runs)
     failures: int = 0
     method: str | None = None            # what answered last time, tried first next time
-
-
-def parse_address(text: str) -> tuple[str, int | None]:
-    """ "host:2457" -> ("host", 2457), "2457" -> ("host", 2457), "example.org" -> ("example.org", None)."""
-    text = text.strip()
-    for prefix in ("steam://connect/", "http://", "https://"):
-        if text.lower().startswith(prefix):
-            text = text[len(prefix):]
-    text = text.split("/")[0]
-    if text.isdigit():
-        return HOST_ALIAS, int(text)
-    host, sep, port = text.rpartition(":")
-    if sep and port.isdigit() and host:
-        return host, int(port)
-    return text, None
 
 
 class Servers(commands.Cog):
