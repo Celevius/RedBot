@@ -8,9 +8,9 @@ One message per game:
     │ ┌──────────────────────────────────────────┐ │
     │ │          wide game artwork               │ │
     │ └──────────────────────────────────────────┘ │
-    │ 🟢 Playing now: UseLess · garkan17 · … · +2 more │
+    │ 🟢 Playing now: UseLess · garkan17           │
     │ 🔎 UseLess is looking for players: „raid“    │
-    │ 🕒 Played recently: Seraneri · … · +5 more   │
+    │ 🕒 Played recently: Seraneri · Zhorr         │
     │ ──────────────────────────────────────────── │
     │ [🎮 Join] [🔎 LFG] [👥 All players (9)] [Leave] │
     └──────────────────────────────────────────────┘
@@ -57,18 +57,25 @@ def lfg_lines(players: list[Session]) -> list[str]:
     return lines
 
 
-MAX_NAMES_SHOWN = 5   # per line on a card (design B, Dominik); the rest is "+N more" and in "All players"
+# Dominik: every name on the card (not only 5). Only a safety limit: a message holds 4000 characters of text, and a
+# name takes about 25 (<@id> plus separator), so each line stops at ~60 names with "+N more" (all in "All players").
+MAX_LINE_CHARS = 1500
 MAX_LFG_SHOWN = 2
 
 
-def _more(names: list[str], limit: int = MAX_NAMES_SHOWN) -> str:
-    text = " · ".join(names[:limit])
-    return f"{text} · +{len(names) - limit} more" if len(names) > limit else text
+def _more(names: list[str], limit: int = MAX_LINE_CHARS) -> str:
+    shown, length = [], 0
+    for name in names:
+        if length + len(name) + 3 > limit:
+            return " · ".join(shown) + f" · +{len(names) - len(shown)} more"
+        shown.append(name)
+        length += len(name) + 3
+    return " · ".join(shown)
 
 
 def player_text(players: list[Session], recent: list[RecentPlay] | None = None) -> str:
-    """Short player lines for a card (design B): who plays it now and who played it recently, at most five names
-    each, then "+N more". Everyone, with times, is behind the card's "All players" button (all_players_text).
+    """Player lines for a card: who plays it now and who played it recently, every name (Dominik), without times.
+    Everyone with times is behind the card's "All players" button (all_players_text).
     Games members added by hand (Add a game, /playing) are under "Played recently", marked 📌."""
     lines = []
     live = sorted((p for p in players if p.source == "auto"), key=lambda p: (not p.lfg, p.started_at))
@@ -84,7 +91,7 @@ def player_text(players: list[Session], recent: list[RecentPlay] | None = None) 
     entries.sort(key=lambda e: -e[0])
     if entries:
         lines.append("🕒 **Played recently:** " + _more([e[1] for e in entries]))
-        if any(manual for _, _, manual in entries[:MAX_NAMES_SHOWN]):
+        if any(manual for _, _, manual in entries):
             lines.append("-# 📌 added manually")
     return "\n".join(lines)
 

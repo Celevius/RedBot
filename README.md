@@ -18,9 +18,9 @@ A **board channel** shows one big card per game that members of the server have 
   game's artwork (Steam's header art is cropped to fit; Discord's square or tall cover art sits in the middle on a
   blurred copy of itself; a game without artwork gets a banner with its name) and attaches it to the card. This
   needs the **Attach Files** permission in the board channel; without it the cards fall back to the plain artwork,
-- 🟢 **Playing now**: who Discord shows in the game at the moment, at most 5 names, then "+N more",
+- 🟢 **Playing now**: everyone Discord shows in the game at the moment,
 - 🕒 **Played recently**: who played it in the last days, newest first, and who added the game by hand (**Add a
-  game**, `/playing`, **Join**), marked 📌 "added manually". Also at most 5 names, then "+N more". Cards nobody is
+  game**, `/playing`, **Join**), marked 📌 "added manually". Every name is shown (no times; those are under **All players**). Cards nobody is
   playing right now turn grey,
 - player names are clickable: click one to open the profile and send a message. Nobody gets pinged by the
   board,
@@ -36,8 +36,8 @@ A **board channel** shows one big card per game that members of the server have 
     detected automatically while you're still in it, it stays hidden until you play something else. If you play
     the game again later, you're back on the card.
 
-The cards use Discord's newer message layout ("Components V2"), which current Discord apps show. Because each card
-lists at most 5 names per line, busy games (e.g. WoW with 16 players) stay as short as quiet ones.
+The cards use Discord's newer message layout ("Components V2"), which current Discord apps show. Every player's
+name is on the card; only a very full line (about 60 names) ends with "+N more" because of Discord's text limit.
 
 Games get on the board in two ways:
 
