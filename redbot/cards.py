@@ -319,9 +319,11 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
     if banner:
         container.add_item(header)
         container.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{banner}", description=title[:100])))
-    elif game and game.banner_url:
+    elif game and (game.banner_url or (game.icon_locked and game.icon_url)):
+        # An admin's picture (/redbot board game-icon) wins over the automatic artwork.
+        picture = game.icon_url if game.icon_locked and game.icon_url else game.banner_url
         container.add_item(header)
-        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.banner_url, description=title[:100])))
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(picture, description=title[:100])))
     elif game and game.icon_url:
         container.add_item(ui.Section(header, accessory=ui.Thumbnail(game.icon_url)))
     else:
@@ -386,7 +388,10 @@ def render_also_played(more: list[tuple[str, str, int, float | None]]) -> ui.Lay
 def render_footer() -> ui.LayoutView:
     """The last board message, right above the message box: "Add a game"."""
     view = ui.LayoutView(timeout=None)
-    view.add_item(ui.Container(ui.TextDisplay("### Playing something?\nAdd it to the board, so others can join you."),
+    # Wording by Dominik (2026-12-17).
+    view.add_item(ui.Container(ui.TextDisplay(
+        "### Playing something else?\nGames detected on Discord will add automatically so you just need to log in "
+        "for them to appear.\n\nAlternatively you can manually add one to the board by clicking below."),
                                ui.ActionRow(AddGameButton()), accent_colour=COLOR_RECENT))
     return view
 

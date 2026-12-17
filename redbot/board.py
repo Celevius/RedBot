@@ -75,6 +75,16 @@ def board_games(sessions: list[Session], recent: list[RecentPlay]) -> list[Board
         min((s.started_at for s in g.live), default=0)))
 
 
+def card_picture(game: Game | None) -> str | None:
+    """The art a card's picture is drawn from: a picture an admin set (/redbot board game-icon) wins, then the wide
+    artwork, then the icon."""
+    if game is None:
+        return None
+    if game.icon_locked and game.icon_url:
+        return game.icon_url
+    return game.banner_url or game.icon_url
+
+
 async def get_text_channel(client: discord.Client, channel_id: int) -> discord.TextChannel | None:
     """Channel from the cache, or from the API if it isn't cached. None if it's gone or the bot can't see it."""
     channel = client.get_channel(channel_id)
@@ -323,7 +333,7 @@ class BoardManager:
             if attach:
                 # Same-size picture for every card, so all cards are equally wide (Dominik, design B).
                 title = game.display_name if game else g.name
-                name, png = await self._banner_maker().get(game and (game.banner_url or game.icon_url), title)
+                name, png = await self._banner_maker().get(card_picture(game), title)
                 file = (name, png)
             wanted[g.key] = (render_card(game, g.live, g.recent, banner=name,
                                          server_line=server_status_line(self.client, guild_id, g.key)), file)

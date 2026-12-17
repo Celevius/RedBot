@@ -149,3 +149,22 @@ async def test_artwork_is_downloaded_completely_even_when_it_arrives_in_pieces()
             assert banners._failed
     finally:
         await runner.cleanup()
+
+
+def test_admin_picture_wins_over_the_automatic_art():
+    """Dominik: /redbot board game-icon didn't change the card picture (the wide art always won)."""
+    from redbot.board import card_picture
+
+    auto = Game("wow", "WoW", "https://discord/icon.png", None, False, None, banner_url="https://steam/header.jpg")
+    assert card_picture(auto) == "https://steam/header.jpg"
+    admin = Game("wow", "WoW", "https://example.com/wow.png", None, True, None, banner_url="https://steam/header.jpg")
+    assert card_picture(admin) == "https://example.com/wow.png"
+    assert "https://example.com/wow.png" in str(render_card(admin, [s(1)]).to_components())  # without Attach Files
+
+
+def test_add_a_game_wording():
+    from redbot.cards import render_footer
+
+    text = str(render_footer().to_components())
+    assert "Playing something else?" in text and "Games detected on Discord will add automatically" in text
+    assert "Alternatively you can manually add one to the board by clicking below." in text
