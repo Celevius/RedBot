@@ -11,7 +11,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from ..board import get_text_channel
-from ..cards import LeaveConfirm, LfgNoteModal
+from ..cards import LeaveConfirm, LfgNoteModal, still_playing_view
 from ..db import Session
 from ..games import clean_name, game_key
 
@@ -65,6 +65,16 @@ def playing_activity(member: discord.Member) -> tuple[str, str | None, int | Non
 
 
 RESCAN_MINUTES = 10
+REMIND_CHECK_MINUTES = 5
+MIN_ANSWER_TIME = 10 * 60  # don't ask any more if the entry ends sooner than this (e.g. the bot was offline)
+
+
+def reminder_lead(duration: float) -> float:
+    """How long before a manual entry ends we ask "Are you still playing it?".
+
+    A day before (Dominik), but a day before a 1-day entry would be right when it was added, so short entries are
+    asked after three quarters of their time: 1 day -> 6 hours before, 2 days -> 12 hours before."""
+    return 86400 if duration >= 3 * 86400 else duration / 4
 
 
 class Playing(commands.Cog):
@@ -74,9 +84,71 @@ class Playing(commands.Cog):
     async def cog_load(self) -> None:
         if self.bot.config.auto_detect:
             self.rescan.start()
+        self.remind_expiring.start()
 
     async def cog_unload(self) -> None:
         self.rescan.cancel()
+        self.remind_expiring.cancel()
+
+    @tasks.loop(minutes=REMIND_CHECK_MINUTES)
+    async def remind_expiring(self) -> None:
+        try:
+            await self.send_still_playing()
+        except Exception:
+            log.exception("Still-playing reminders failed")
+
+    @remind_expiring.before_loop
+    async def _before_remind(self) -> None:
+        await self.bot.wait_until_ready()
+
+    async def send_still_playing(self, now: float | None = None) -> int:
+        """DM members whose manual entry ends soon: "Are you still playing it?". Returns how many were sent.
+
+        Each entry is asked once per end time (stored in the database, so a restart doesn't ask again). Members
+        with DMs closed aren't asked: their entry simply ends."""
+        now = now or time.time()
+        sent = 0
+        for s in await self.bot.db.sessions_to_remind(now, reminder_lead):
+            await self.bot.db.set_reminded(s)
+            guild = self.bot.get_guild(s.guild_id)
+            if guild is None or s.expires_at - now < MIN_ANSWER_TIME:
+                continue
+            days = max(1, round((s.expires_at - s.started_at) / 86400))
+            text = (f"Are you still playing **{s.game_name}**? Your entry on the **{guild.name}** game board ends "
+                    f"<t:{int(s.expires_at)}:R>.\n**Yes** keeps you on it for another {days} day"
+                    f"{'s' if days != 1 else ''}, **No** removes you now. No answer: it ends on its own.")
+            try:
+                user = self.bot.get_user(s.user_id) or await self.bot.fetch_user(s.user_id)
+                await user.send(text, view=still_playing_view(s.guild_id, s.game_key))
+                sent += 1
+            except (discord.Forbidden, discord.NotFound):
+                log.info("Can't DM %s about %s, the entry will just end", s.user_id, s.game_key)
+            except discord.HTTPException:
+                log.exception("Still-playing DM to %s failed", s.user_id)
+        return sent
+
+    async def answer_still_playing(self, interaction: discord.Interaction, guild_id: int, key: str,
+                                   still_playing: bool) -> None:
+        """Yes / No in the "Are you still playing it?" DM."""
+        uid = interaction.user.id
+        current = next((s for s in await self.bot.db.user_sessions(guild_id, uid) if s.game_key.startswith(key)),
+                       None)
+        if current is None:
+            await interaction.response.edit_message(
+                content="This entry has already ended. Add the game again with **Add a game** on the board.", view=None)
+            return
+        name = current.game_name
+        if current.source == "auto":
+            text = f"You're playing **{name}** right now, so you're on the board anyway."
+        elif still_playing:
+            end = await self.bot.db.renew_session(current)
+            text = f"👍 Great, you stay on **{name}** until <t:{int(end)}:f>."
+        else:
+            await self.bot.db.delete_session(guild_id, uid, game_key=current.game_key)
+            await self.bot.db.hide_recent(guild_id, uid, current.game_key)
+            text = f"OK, removed you from **{name}**."
+        await interaction.response.edit_message(content=text, view=None)
+        await self.bot.board.sync(guild_id)
 
     @tasks.loop(minutes=RESCAN_MINUTES)
     async def rescan(self) -> None:
@@ -174,6 +246,7 @@ class Playing(commands.Cog):
         if not await self._guild_only(interaction):
             return
         gid = interaction.guild.id
+        detected = await self.bot.db.user_sessions(gid, interaction.user.id, source="auto")
         removed = await self.bot.db.delete_session(gid, interaction.user.id)
         self.bot.board.mark_dirty(gid)
         if not removed:
@@ -181,7 +254,7 @@ class Playing(commands.Cog):
         else:
             msg = "OK, you're no longer shown as playing right now."
             days = await self.bot.db.retention_days(gid)
-            if days:
+            if days and detected:  # manual entries don't stay under "Played recently"
                 msg += (f" The board still lists you under **Last played** for {days} days. "
                         "Press **Leave** on a card to remove yourself from that game completely.")
             if self.bot.config.auto_detect:

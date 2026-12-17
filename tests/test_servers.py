@@ -157,7 +157,7 @@ async def bot(tmp_path, monkeypatch):
                 "redbot.cogs.admin"):
         await b.load_extension(ext)
     for cog in b.cogs.values():
-        for loop in ("loop", "rescan"):
+        for loop in ("loop", "rescan", "remind_expiring"):
             if hasattr(cog, loop):
                 getattr(cog, loop).cancel()
     b.resolver = MagicMock()

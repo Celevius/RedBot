@@ -15,6 +15,7 @@ import pytest
 
 from redbot.bot import RedBot
 from redbot.config import Config
+from redbot.db import Session
 from redbot.members import display_names
 
 
@@ -50,7 +51,7 @@ async def bot(tmp_path, monkeypatch):
 
 def stop_loops(b):
     for cog in b.cogs.values():
-        for loop in ("loop", "rescan"):
+        for loop in ("loop", "rescan", "remind_expiring"):
             if hasattr(cog, loop):
                 getattr(cog, loop).cancel()
 
@@ -168,3 +169,18 @@ async def test_calendar_errors_never_break_session_commands(bot, monkeypatch, ca
     await bot.db.create_planned(1, 10, "wow", "World of Warcraft", None, time.time() + 3600, time.time() + 7200, None)
     assert await sessions.sync_calendar(1) is False
     assert caplog.text.count("Could not update the event calendar") == 1
+
+
+async def test_still_playing_loop_runs_on_the_real_bot(bot, monkeypatch, caplog):
+    """The "Are you still playing it?" DM is built and sent on the real bot."""
+    playing = bot.get_cog("Playing")
+    bot.get_guild(1).name = "Redemption"
+    user = SimpleNamespace(send=AsyncMock())
+    monkeypatch.setattr(bot, "get_user", lambda uid: user)
+    t = time.time()
+    await bot.db.upsert_session(Session(1, 10, "gta", "GTA", None, False, "manual", t - 6.5 * 86400, t + 43200))
+    await playing.remind_expiring.coro(playing)
+    assert "Still-playing reminders failed" not in caplog.text
+    assert "still playing **GTA**" in user.send.await_args.args[0]
+    assert len(user.send.await_args.kwargs["view"].children) == 2
+    assert await bot.db.sessions_to_remind(t, lambda d: 86400) == []
