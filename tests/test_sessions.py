@@ -44,6 +44,7 @@ def interaction(user_id=20, admin=False):
     i.response.send_message = AsyncMock()
     i.response.edit_message = AsyncMock()
     i.response.defer = AsyncMock()
+    i.response.send_modal = AsyncMock()
     i.followup.send = AsyncMock()
     return i
 
@@ -212,6 +213,9 @@ async def test_calendar_lists_who_is_coming():
     assert "✅ <@10> <@11> <@12> <@13> <@14>  ·  🤔 <@15>" in text  # everyone, clickable
     assert "nobody yet" in text and "1 more session later" in text and "Game 4" not in text.split("Who")[1].split("cal:pick")[0]
     assert "attachment://calendar.png" in text
+    # times are Discord timestamps, so every member sees their own time zone
+    assert f"<t:{int(now + 3600)}:t>" in text and "your own time zone" in text
+    assert "(Berlin) · Game 2" in text  # the menu is plain text, so it names the server's zone
     many = {2: {"going": list(range(100, 130)), "maybe": []}}
     assert "+15" in str(render_calendar(sessions, many, now, TZ).to_components())
     empty = str(render_calendar([], {}, now, TZ).to_components())
@@ -311,3 +315,84 @@ async def test_typed_time_error_offers_the_form(setup):
     i = interaction()
     await cog.plan(i, "WoW", "someday", "raid", 4, None)
     assert isinstance(i.response.send_message.await_args.kwargs["view"], FixItView)
+
+
+def test_zone_label():
+    from datetime import datetime
+    from redbot.timeparse import zone_label
+    assert zone_label(TZ, datetime(2026, 12, 17, tzinfo=TZ)) == "Berlin time (CET)"
+    assert zone_label(TZ, datetime(2026, 7, 1, tzinfo=TZ)) == "Berlin time (CEST)"
+
+
+def test_find_zone():
+    from redbot.timeparse import find_zone
+    assert find_zone("Scotland") == "Europe/London"
+    assert find_zone("london") == "Europe/London"
+    assert find_zone("Europe/Berlin") == "Europe/Berlin"
+    assert find_zone("new york") == "America/New_York"
+    assert find_zone("Narnia") is None
+
+
+async def test_member_time_zone_is_used_for_planning(setup):
+    from datetime import datetime
+    from redbot.plan_form import FormValues
+    bot, db, cog = setup
+    await db.set_setting(1, "sessions_channel_id", 55)
+    bot.resolver.resolve = AsyncMock(return_value=MagicMock(game_key="wow", display_name="World of Warcraft"))
+    i = interaction()  # user 20, Luna in Scotland
+    await cog.timezone_command.callback(cog, i, "Scotland")
+    assert "London" in i.response.send_message.await_args.args[0]
+    assert await db.get_user_timezone(20) == "Europe/London"
+    london = ZoneInfo("Europe/London")
+    day = (datetime.now(london).date().toordinal() + 2)
+    day_iso = datetime.fromordinal(day).date().isoformat()
+    await cog.plan_from_form(interaction(), FormValues(game="WoW", day=day_iso, time="19:00"))
+    (s,) = await db.upcoming_planned(1)
+    assert datetime.fromtimestamp(s.starts_at, TZ).strftime("%H:%M") == "20:00"  # 19:00 London = 20:00 Berlin
+    await cog.timezone_command.callback(cog, interaction(), "reset")
+    assert await db.get_user_timezone(20) == "Europe/Berlin"
+    assert (await cog.user_tz(20)).key == "Europe/Berlin"
+
+
+async def test_unknown_time_zone_is_refused(setup):
+    bot, db, cog = setup
+    i = interaction()
+    await cog.timezone_command.callback(cog, i, "Narnia")
+    assert "don't know" in i.response.send_message.await_args.args[0]
+    assert await db.get_user_timezone(20) is None
+
+
+def test_plan_form_uses_the_members_time_zone():
+    from types import SimpleNamespace
+    from redbot.plan_form import PlanModal
+    modal = PlanModal(SimpleNamespace(tz=TZ), tz=ZoneInfo("Europe/London"))
+    assert "In your time zone: London time" in str(modal.to_components())
+
+
+async def test_first_plan_asks_for_the_time_zone_once(setup):
+    from redbot.plan_form import PlanModal, ZonePickView
+    bot, db, cog = setup
+    i = interaction()
+    i.locale = discord.Locale.british_english
+    await cog.open_plan_form(i)
+    args, kwargs = i.response.send_message.await_args
+    assert "London" in args[0] and kwargs["ephemeral"]
+    view = kwargs["view"]
+    assert isinstance(view, ZonePickView) and view.guess == "Europe/London"
+    assert len(view.other.options) <= 25
+    pick = interaction()
+    await view._pick(pick, "Europe/London")
+    assert await db.get_user_timezone(20) == "Europe/London"
+    modal = pick.response.send_modal.await_args.args[0]
+    assert isinstance(modal, PlanModal) and "London time" in str(modal.to_components())
+    again = interaction()
+    await cog.open_plan_form(again)  # remembered: straight to the form
+    again.response.send_message.assert_not_awaited()
+    again.response.send_modal.assert_awaited_once()
+
+
+def test_zone_guess_from_discord_language():
+    from redbot.plan_form import guess_zone
+    assert guess_zone(discord.Locale.german, "Europe/Berlin") == "Europe/Berlin"
+    assert guess_zone(discord.Locale.british_english, "Europe/Berlin") == "Europe/London"
+    assert guess_zone(discord.Locale.american_english, "Europe/Berlin") == "Europe/Berlin"  # says nothing

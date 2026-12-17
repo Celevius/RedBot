@@ -8,6 +8,20 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Plan in your own time zone** (Dominik, for Luna in Scotland): the first time a member presses
+  **Plan a session**, the bot asks once for their time zone, prefilled from their Discord language (English UK →
+  London), and remembers it. No setup for everyone else, and the form keeps all its fields. **`/timezone`**
+  changes it later (`Europe/London`, `London`, `Scotland`, ...; `reset` = server time). Times they pick in **Plan a session** or type in `/session`
+  are then read in their zone (19:00 London = 20:00 Berlin), and their private `/sessions` calendar, picture
+  included, is drawn in it. The form shows which zone it uses.
+
+### Changed
+- **Session times in each member's own time zone** (Dominik): the "Who's coming" list now uses Discord timestamps
+  like the session cards and reminder DMs already did, so a 20:00 Berlin session shows as 19:00 in Scotland.
+  The calendar picture (one picture for everyone) and the session menu (plain text) now clearly name the server's
+  time zone, e.g. "Berlin time (CET)", and the form says that the time is entered in server time.
+
 ## [0.9.7] - 2026-12-17
 
 ### Changed
