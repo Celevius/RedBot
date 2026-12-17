@@ -21,9 +21,9 @@ from ..games import lookup_steam_release, steam_appid
 from ..members import display_names
 from ..planner import view_hash
 from ..wishdates import (DateError, Milestone, finished_since, link_name, parse_date, parse_links,
-                         parse_milestones, parse_platforms, sort_key, sort_milestones)
-from ..wishlist import (WISHLIST_FILE, BuyPartView, FixWishView, RemoveView, WishModal, WishValues, next_text,
-                        render_wish_card, render_wishlist)
+                         parse_date_fields, parse_platforms, sort_key, sort_milestones)
+from ..wishlist import (WISHLIST_FILE, BuyPartView, DatesModal, DateValues, FixItView, InfoModal, InfoValues,
+                        RemoveView, next_text, render_wish_card, render_wishlist, step_two)
 from ..wishlist_image import TimelineRow, render_wishlist_png
 from .sessions import CALENDAR_PERMISSIONS, check_channel
 
@@ -136,19 +136,18 @@ class Wishlist(commands.Cog):
         perms = getattr(interaction.user, "guild_permissions", None)
         return bool(perms and perms.manage_guild)
 
-    async def save_wish(self, interaction: discord.Interaction, values: WishValues, wish_id: int | None) -> None:
-        """The form was sent: check what was typed, fill gaps from Steam, save, update the wishlist."""
+    async def save_info(self, interaction: discord.Interaction, values: InfoValues, wish_id: int | None) -> None:
+        """Form 1 ("Game info") was sent: game, platforms, links, note. A new game then goes on to the dates form."""
         gid = interaction.guild_id
         if gid is None:
             await interaction.response.send_message("This only works inside a server.", ephemeral=True)
             return
         try:
-            milestones = parse_milestones(values.dates, self.today())
             links = parse_links(values.links)
         except DateError as e:
             await interaction.response.send_message(
                 f"Something in the form needs fixing:\n{e}\nPress **Fix it** to change it, nothing is lost.",
-                view=FixWishView(self, values, wish_id), ephemeral=True)
+                view=FixItView(lambda: InfoModal(self, values, wish_id)), ephemeral=True)
             return
         platforms = parse_platforms(values.platforms)
         await interaction.response.defer(ephemeral=True, thinking=True)
@@ -164,6 +163,7 @@ class Wishlist(commands.Cog):
                     f"**{discord.utils.escape_markdown(existing.game_name)}** is already on the wishlist. Pick it "
                     "from the menu under the timeline to change it or sign up.", ephemeral=True)
                 return
+        milestones = old.milestones if old else []
         milestones, platforms, links, steam_note = await self._steam_fill(game, milestones, platforms, links)
         note = values.note or None
         if old:
@@ -178,14 +178,39 @@ class Wishlist(commands.Cog):
             await self.bot.db.update_wish(wish.id, steam_checked_at=time.time())
             log.info("%s added %s to the wishlist", interaction.user, game.display_name)
         await self.sync(gid)
-        channel_id = await self.bot.db.get_setting(gid, "wishlist_channel_id")
-        where = f" in <#{channel_id}>" if channel_id else (
-            ". There's no wishlist channel yet: an admin can pick one with `/redbot wishlist channel`")
-        text = (f"{'Updated' if old else 'Added'} **{discord.utils.escape_markdown(wish.game_name)}**{where}."
-                + steam_note)
-        if not old:
-            text += " Will you buy it? Use the buttons below."
-        await interaction.followup.send(text, view=await self._card(interaction, wish), ephemeral=True)
+        name = discord.utils.escape_markdown(wish.game_name)
+        if old:
+            await interaction.followup.send(f"Updated **{name}**." + steam_note,
+                                            view=await self._card(interaction, wish), ephemeral=True)
+        else:
+            await interaction.followup.send(view=step_two(wish, f"Added **{name}** to the wishlist." + steam_note),
+                                            ephemeral=True)
+
+    async def save_dates(self, interaction: discord.Interaction, wish_id: int, values: DateValues) -> None:
+        """Form 2 ("Dates") was sent: beta / early access, release, DLC / seasons."""
+        w = await self._get(interaction, wish_id)
+        if w is None:
+            return
+        try:
+            milestones = parse_date_fields(values.early, values.release, values.dlc, self.today())
+        except DateError as e:
+            await interaction.response.send_message(
+                f"Some dates need fixing:\n{e}\nPress **Fix it** to change them, nothing is lost.",
+                view=FixItView(lambda: DatesModal(self, w.id, w.game_name, values)), ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        steam_note = ""
+        game = await self.bot.db.get_game(w.game_key)
+        if game is not None:
+            milestones, _, _, steam_note = await self._steam_fill(game, milestones, w.platforms, w.links)
+        await self.bot.db.update_wish(w.id, milestones=milestones, steam_checked_at=time.time(),
+                                      edited_by=interaction.user.id)
+        log.info("%s set the dates of %s", interaction.user, w.game_name)
+        await self.sync(w.guild_id)
+        w = await self.bot.db.get_wish(w.id)
+        await interaction.followup.send(
+            f"Saved the dates for **{discord.utils.escape_markdown(w.game_name)}**." + steam_note
+            + " Will you buy it? Use the buttons below.", view=await self._card(interaction, w), ephemeral=True)
 
     async def _steam_fill(self, game: Game, milestones: list[Milestone], platforms: list[str],
                           links: list[tuple[str, str]]) -> tuple[list[Milestone], list[str], list[tuple[str, str]], str]:
@@ -318,7 +343,10 @@ class Wishlist(commands.Cog):
         elif action == "out":
             await self.set_interest(interaction, w.id, None, None)
         elif action == "edit":
-            await interaction.response.send_modal(WishModal(self, WishValues.of(w), w.id))
+            await interaction.response.send_modal(InfoModal(self, InfoValues.of(w), w.id))
+        elif action == "dates":
+            await interaction.response.send_modal(DatesModal(self, w.id, w.game_name, DateValues.of(w),
+                                                             first_time=not w.milestones))
         elif not self._can_remove(interaction, w):
             await interaction.response.send_message("Only whoever added this game and admins can remove it. "
                                                     "Everyone can **Edit** it.", ephemeral=True)

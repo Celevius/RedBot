@@ -8,6 +8,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **Adding a wishlist game is now two short forms** (Dominik): first **game info** (game, platforms, links, note),
+  then **dates** (opened with **Add the dates**), with one field each for **🧪 Beta / Early access**, **🚀 Release**
+  and **➕ DLC / Seasons** instead of one free-text box. The game card has **✏️ Edit info** and **📅 Edit dates**.
+- **Beta and early access are one kind of date** now ("Beta / Early access", one colour on the timeline). Existing
+  beta dates show as "Beta" under it; nothing needs to be entered again.
+
 ## [0.14.1] - 2026-12-17
 
 ### Fixed
