@@ -116,6 +116,15 @@ class Admin(commands.Cog):
     async def servers_host_role(self, interaction: discord.Interaction, role: discord.Role | None = None) -> None:
         await self.bot.get_cog("Servers").configure_host_role(interaction, role)
 
+    # ------------------------------------------------------------------ /redbot wishlist ...
+    wishlist = app_commands.Group(name="wishlist", description="The game wishlist (upcoming games)", parent=redbot)
+
+    @wishlist.command(name="channel", description="Pick the channel for the game wishlist and release timeline")
+    @app_commands.describe(channel="A text channel, ideally one where only the bot can post")
+    async def wishlist_channel(self, interaction: discord.Interaction,
+                               channel: app_commands.Transform[Any, TextChannelOption]) -> None:
+        await self.bot.get_cog("Wishlist").configure_channel(interaction, channel)
+
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(Admin(bot))
