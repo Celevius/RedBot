@@ -11,7 +11,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from ..board import get_text_channel
-from ..cards import LeaveConfirm, LfgNoteModal, still_playing_view
+from ..cards import AddLinkView, LeaveConfirm, LfgNoteModal, still_playing_view
 from ..db import Session
 from ..games import clean_name, game_key
 
@@ -223,11 +223,15 @@ class Playing(commands.Cog):
             ))
         await self.bot.db.set_dismissed(interaction.guild.id, interaction.user.id, None)
         lfg = " and that you're looking for players" if looking_for_players else ""
-        await interaction.followup.send(
-            f"Got it: you're playing **{resolved.display_name}**{lfg} until <t:{int(now + duration)}:f>."
-            + await self._board_hint(interaction.guild.id),
-            ephemeral=True,
-        )
+        text = (f"Got it: you're playing **{resolved.display_name}**{lfg} until <t:{int(now + duration)}:f>."
+                + await self._board_hint(interaction.guild.id))
+        if resolved.store_url:
+            await interaction.followup.send(text, ephemeral=True)
+        else:
+            # Dominik: games that aren't on Steam (e.g. WoW on Battle.net) get no link, so ask for one.
+            text += (f"\n🔗 I couldn't find **{resolved.display_name}** on Steam, so its name on the board isn't a "
+                     "link. Do you have a store link (Battle.net, Epic, ...)?")
+            await interaction.followup.send(text, view=AddLinkView(self, resolved.game_key), ephemeral=True)
         await self.bot.board.sync(interaction.guild.id)  # show it right away, like the card buttons
 
     @playing.autocomplete("game")
@@ -344,6 +348,53 @@ class Playing(commands.Cog):
         await self.bot.db.save_game(resolved)
         await self.bot.board.sync(interaction.guild.id)
         await interaction.followup.send(f"Icon for **{resolved.display_name}** updated.", ephemeral=True)
+
+    async def member_game_link(self, interaction: discord.Interaction, game_key: str, url: str) -> None:
+        """"Add store link" after adding a game. Members may only fill in a missing link; changing one is for admins."""
+        url = url.strip()
+        if not url.startswith("https://") or " " in url:
+            await interaction.response.send_message(
+                "That isn't a full https:// link, so nothing changed. Press **Add store link** to try again.",
+                ephemeral=True)
+            return
+        game = await self.bot.db.get_game(game_key)
+        if game is None:
+            await interaction.response.send_message("I don't know this game any more.", ephemeral=True)
+            return
+        if game.store_url:
+            await interaction.response.send_message(
+                f"**{game.display_name}** already links to <{game.store_url}>. Admins can change it with "
+                "`/redbot board game-link`.", ephemeral=True)
+            return
+        game.store_url, game.link_locked = url, True
+        await self.bot.db.save_game(game)
+        log.info("%s set the store link of %s to %s", interaction.user, game.display_name, url)
+        await interaction.response.send_message(
+            f"Thanks! **{game.display_name}** on the board now links to <{url}>.", ephemeral=True)
+        if interaction.guild_id:
+            await self.bot.board.sync(interaction.guild_id)
+
+    async def game_link(self, interaction: discord.Interaction, game: str, url: str | None) -> None:
+        """/redbot board game-link: the link behind the game's name on every card (e.g. Battle.net for WoW)."""
+        url = (url or "").strip() or None
+        if url and (not url.startswith("https://") or " " in url or len(url) > 500):
+            await interaction.response.send_message(
+                "Please use a full https:// link, e.g. `https://us.shop.battle.net/...`.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        resolved = await self.bot.resolver.resolve(game)
+        if url:
+            resolved.store_url, resolved.link_locked = url, True
+            await self.bot.db.save_game(resolved)
+            text = f"The name **{resolved.display_name}** on the cards now links to <{url}>."
+        else:
+            resolved.store_url, resolved.link_locked = None, False
+            await self.bot.db.save_game(resolved)
+            resolved = await self.bot.resolver.resolve(game, refresh=True)  # back to the Steam link, if there is one
+            text = (f"**{resolved.display_name}** uses the automatic link again: "
+                    + (f"<{resolved.store_url}>." if resolved.store_url else "none found, so the name isn't a link."))
+        await self.bot.board.sync(interaction.guild.id)
+        await interaction.followup.send(text, ephemeral=True)
 
     async def board_debug(self, interaction: discord.Interaction, member: discord.Member) -> None:
         await interaction.response.defer(ephemeral=True)

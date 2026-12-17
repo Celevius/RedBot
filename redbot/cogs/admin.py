@@ -50,6 +50,12 @@ class Admin(commands.Cog):
     async def board_game_icon(self, interaction: discord.Interaction, game: str, image_url: str) -> None:
         await self._playing().game_icon(interaction, game, image_url)
 
+    @board.command(name="game-link", description="Set the store link behind a game's name (e.g. Battle.net for WoW)")
+    @app_commands.describe(game="Game name as it appears on the board",
+                           url="https:// link to the game's store page. Leave empty to go back to the automatic one")
+    async def board_game_link(self, interaction: discord.Interaction, game: str, url: str | None = None) -> None:
+        await self._playing().game_link(interaction, game, url)
+
     @board.command(name="debug", description="Show what the bot sees of a member's activity")
     async def board_debug(self, interaction: discord.Interaction, member: discord.Member) -> None:
         await self._playing().board_debug(interaction, member)
@@ -81,6 +87,7 @@ class Admin(commands.Cog):
         await self._playing().board_retention(interaction, days)
 
     @board_game_icon.autocomplete("game")
+    @board_game_link.autocomplete("game")
     @board_ignore.autocomplete("game")
     async def _game_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self._playing().game_autocomplete(interaction, current)

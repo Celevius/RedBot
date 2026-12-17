@@ -107,7 +107,7 @@ class GameResolver:
         return discord_info, steam_info
 
     async def resolve(self, raw_name: str, fallback_icon: str | None = None,
-                      application_id: int | None = None) -> Game:
+                      application_id: int | None = None, refresh: bool = False) -> Game:
         name = clean_name(raw_name)
         # Aliases ("LoL", "CS2") map to Discord's official name, so typed and detected entries group together.
         await self.catalog.ensure_loaded(self.http)
@@ -120,12 +120,13 @@ class GameResolver:
             game = await self.db.get_game(key)
             now = time.time()
             stale = game is not None and now - (game.looked_up_at or 0) > RETRY_LOOKUP_AFTER
-            needs_lookup = game is None or (stale and (not game.banner_url or (not game.icon_url and not game.icon_locked)))
+            needs_lookup = refresh or game is None or (stale and (not game.banner_url or (not game.icon_url and not game.icon_locked)))
             if needs_lookup:
                 discord_info, steam_info = await self._lookup(name, application_id)
                 # Only adopt a canonical spelling that still means the same game.
                 canonical = next((i.name for i in (discord_info, steam_info) if i and game_key(i.name) == key), None)
                 locked = bool(game and game.icon_locked)
+                link_locked = bool(game and game.link_locked)
                 first_ok = self.images.first_ok
                 game = Game(
                     game_key=key,
@@ -133,8 +134,10 @@ class GameResolver:
                     icon_url=(game.icon_url if locked else None)
                              or await first_ok(discord_info and discord_info.icon_url,
                                                steam_info and steam_info.icon_url, game.icon_url if game else None),
-                    store_url=(steam_info and steam_info.store_url) or (game.store_url if game else None),
+                    store_url=game.store_url if link_locked else
+                    (steam_info and steam_info.store_url) or (game.store_url if game else None),
                     icon_locked=locked,
+                    link_locked=link_locked,
                     looked_up_at=now,
                     # Steam's header art is the best wide picture; Discord's cover art is the fallback.
                     # Only links that really load: a broken one shows as a big empty box on the card.

@@ -352,3 +352,36 @@ async def test_admin_remove_can_also_ignore(setup):
     i.followup.send.reset_mock()
     await cog.board_remove(i, "GTA", ignore=False)
     assert "isn't on the board" in i.followup.send.await_args.args[0]
+
+
+async def test_adding_a_game_without_store_link_offers_to_add_one(setup):
+    """Dominik: when the game isn't on Steam, ask the member for the missing link."""
+    from redbot.cards import AddLinkView
+
+    bot, db, cog = setup
+    i = interaction()
+    i.guild.id = 1
+    i.response.defer = AsyncMock()
+    i.followup.send = AsyncMock()
+    await cog.add_manual(i, "World of Warcraft Classic", False, None, 1)
+    assert "couldn't find **World of Warcraft Classic** on Steam" in i.followup.send.await_args.args[0]
+    assert isinstance(i.followup.send.await_args.kwargs["view"], AddLinkView)
+
+    i = interaction()
+    await cog.member_game_link(i, "worldofwarcraftclassic", "battle.net")
+    assert "https://" in said(i) and (await db.get_game("worldofwarcraftclassic")).store_url is None
+    link = "https://shop.battle.net/wow-classic"
+    i = interaction()
+    await cog.member_game_link(i, "worldofwarcraftclassic", f" {link} ")
+    game = await db.get_game("worldofwarcraftclassic")
+    assert game.store_url == link and game.link_locked and "Thanks" in said(i)
+    i = interaction()
+    await cog.member_game_link(i, "worldofwarcraftclassic", "https://evil.example")
+    assert "already links" in said(i) and (await db.get_game("worldofwarcraftclassic")).store_url == link
+
+    i = interaction()
+    i.guild.id = 1
+    i.response.defer = AsyncMock()
+    i.followup.send = AsyncMock()
+    await cog.add_manual(i, "World of Warcraft Classic", False, None, 1)
+    assert "view" not in i.followup.send.await_args.kwargs  # has a link now: no question
