@@ -74,8 +74,10 @@ older ones out of sight):
 
 **Every member sees session times in their own time zone.** The "Who's coming" list, session cards, reminder DMs
 and confirmations use Discord timestamps, so a session planned for 20:00 Berlin time shows as 19:00 for a member in
-Scotland. Two places can't do that and name the server's zone instead: the calendar picture (one picture for
-everyone, labelled e.g. "Berlin time (CET)") and the plain-text session menu ("Thu 17.12. 20:00 (Berlin)").
+Scotland. The calendar picture can't (one picture for everyone), so it is labelled e.g. "Berlin time (CET)". The
+session menu under the shared calendar is plain text, so it shows only day and game ("Thu 17.12. · Valheim") and
+no clock time; in your private `/sessions` view the menu shows the time in your own time zone.
+
 **Planning in your own time:** Discord doesn't tell bots anyone's time zone, so the first time a member presses
 **➕ Plan a session**, the bot asks once: "Is it London (UK, Ireland, Portugal) · now 23:48?" with a **Yes** button
 and a list of common zones. The guess comes from their Discord language (English UK → London, German → Berlin;
