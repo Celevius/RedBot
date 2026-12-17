@@ -174,7 +174,9 @@ A game leaves the wishlist by itself **30 days after its last date has passed**.
 ### Game servers
 
 For games that members host themselves (Valheim, Minecraft, ARK, ...), a **servers channel** lists one card per
-server, edited in place like the board:
+server, edited in place like the board. The cards are sorted by **last played**: servers nobody has played on yet at
+the top, the one played most recently further down, and servers with players right now at the very bottom (next to
+the newest chat messages). Reordering only edits the existing messages, so nobody gets a notification:
 
 - a big **🟢 ONLINE / 🔴 OFFLINE** badge, the game with its wide artwork, a **players bar**
   (`🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛ 3 / 10 players`), the server's name, who hosts it, and **🕒 online since / offline since** (e.g. "2 hours ago").

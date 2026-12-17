@@ -197,15 +197,39 @@ class Servers(commands.Cog):
         new_id = await self._post_or_edit(channel, header_id, header)
         if new_id != header_id:
             await db.set_setting(guild_id, "servers_message_id", new_id)
+        views = {}
         for server in servers:
             state = self.states.get(server.id)
-            view = render_server_card(server, await card_game(self.bot, server.game_key),
-                                      state.status if state else None, state.since if state else None)
-            digest = view_hash(view)
-            if server.message_id and digest == server.content_hash:
+            views[server.id] = render_server_card(server, await card_game(self.bot, server.game_key),
+                                                  state.status if state else None, state.since if state else None)
+        # A new server gets a message at the end first, so there is one message (slot) per server.
+        for server in servers:
+            if not server.message_id:
+                server.message_id = await self._post_or_edit(channel, None, views[server.id])
+                server.content_hash = view_hash(views[server.id])
+                await db.update_server(server.id, message_id=server.message_id, content_hash=server.content_hash)
+        # Then the cards are moved into order by editing the messages in place: no new posts, no pings.
+        slots = sorted(s.message_id for s in servers)
+        for slot, server in zip(slots, self.display_order(servers)):
+            digest = view_hash(views[server.id])
+            if server.message_id == slot and digest == server.content_hash:
                 continue
-            message_id = await self._post_or_edit(channel, server.message_id, view)
+            message_id = await self._post_or_edit(channel, slot, views[server.id])
             await db.update_server(server.id, message_id=message_id, content_hash=digest)
+
+    def display_order(self, servers: list[GameServer]) -> list[GameServer]:
+        """Top to bottom (Dominik): never played first, then by when players were last on it, and the servers with
+        players right now at the bottom (in a fixed order among themselves, so the cards don't swap every check)."""
+        def key(server: GameServer):
+            state = self.states.get(server.id)
+            status = state.status if state else None
+            playing_now = bool(status and status.online and (status.players or 0) > 0)
+            if playing_now:
+                return (2, 0.0, server.id)
+            if server.players_seen_at:
+                return (1, server.players_seen_at, server.id)
+            return (0, 0.0, server.id)
+        return sorted(servers, key=key)
 
     async def _delete_message(self, guild_id: int, message_id: int | None) -> None:
         channel_id = await self.bot.db.get_setting(guild_id, "servers_channel_id")
