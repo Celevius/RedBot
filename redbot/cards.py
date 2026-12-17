@@ -388,10 +388,10 @@ def render_also_played(more: list[tuple[str, str, int, float | None]]) -> ui.Lay
 def render_footer() -> ui.LayoutView:
     """The last board message, right above the message box: "Add a game"."""
     view = ui.LayoutView(timeout=None)
-    # Wording by Dominik (2026-12-17).
+    # Wording by Dominik (2026-12-17, "start the game" instead of "log in").
     view.add_item(ui.Container(ui.TextDisplay(
-        "### Playing something else?\nGames detected on Discord will add automatically so you just need to log in "
-        "for them to appear.\n\nAlternatively you can manually add one to the board by clicking below."),
+        "### Playing something else?\nGames detected on Discord will add automatically so you just need to start "
+        "the game for them to appear.\n\nAlternatively you can manually add one to the board by clicking below."),
                                ui.ActionRow(AddGameButton()), accent_colour=COLOR_RECENT))
     return view
 

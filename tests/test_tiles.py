@@ -166,5 +166,5 @@ def test_add_a_game_wording():
     from redbot.cards import render_footer
 
     text = str(render_footer().to_components())
-    assert "Playing something else?" in text and "Games detected on Discord will add automatically" in text
+    assert "Playing something else?" in text and "you just need to start the game for them to appear" in text
     assert "Alternatively you can manually add one to the board by clicking below." in text

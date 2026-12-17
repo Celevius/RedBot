@@ -15,7 +15,7 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ### Changed
 - New wording for the **Add a game** message (Dominik): "Playing something else? Games detected on Discord will add
-  automatically so you just need to log in for them to appear. Alternatively you can manually add one to the board
+  automatically so you just need to start the game for them to appear. Alternatively you can manually add one to the board
   by clicking below."
 
 ## [0.20.3] - 2026-12-17
