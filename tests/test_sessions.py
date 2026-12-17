@@ -212,6 +212,9 @@ async def test_calendar_lists_who_is_coming():
     assert "✅ <@10> <@11> <@12> <@13> <@14>  ·  🤔 <@15>" in text  # everyone, clickable
     assert "nobody yet" in text and "1 more session later" in text and "Game 4" not in text.split("Who")[1].split("cal:pick")[0]
     assert "attachment://calendar.png" in text
+    # times are Discord timestamps, so every member sees their own time zone
+    assert f"<t:{int(now + 3600)}:t>" in text and "your own time zone" in text
+    assert "(Berlin) · Game 2" in text  # the menu is plain text, so it names the server's zone
     many = {2: {"going": list(range(100, 130)), "maybe": []}}
     assert "+15" in str(render_calendar(sessions, many, now, TZ).to_components())
     empty = str(render_calendar([], {}, now, TZ).to_components())
@@ -311,3 +314,10 @@ async def test_typed_time_error_offers_the_form(setup):
     i = interaction()
     await cog.plan(i, "WoW", "someday", "raid", 4, None)
     assert isinstance(i.response.send_message.await_args.kwargs["view"], FixItView)
+
+
+def test_zone_label():
+    from datetime import datetime
+    from redbot.timeparse import zone_label
+    assert zone_label(TZ, datetime(2026, 12, 17, tzinfo=TZ)) == "Berlin time (CET)"
+    assert zone_label(TZ, datetime(2026, 7, 1, tzinfo=TZ)) == "Berlin time (CEST)"

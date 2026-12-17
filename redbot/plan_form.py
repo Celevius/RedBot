@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo
 import discord
 from discord import ui
 
+from .timeparse import zone_label
+
 FORM_DAYS = 25        # a dropdown holds at most 25 entries
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 # Typical gaming times. Times after midnight belong to the night of the chosen day.
@@ -80,7 +82,7 @@ class PlanModal(ui.Modal, title="Plan a session"):
         self.remind = ui.Checkbox(default=v.remind)
         self.add_item(ui.Label(text="Game", component=self.game))
         self.add_item(ui.Label(text="Day", component=self.day))
-        self.add_item(ui.Label(text="Time", description=f"{cog.tz.key.replace('_', ' ')} time", component=self.time))
+        self.add_item(ui.Label(text="Time", description=f"In {zone_label(cog.tz)}. Everyone else sees it in their own time.", component=self.time))
         self.add_item(ui.Label(text="Note (optional)", component=self.note))
         self.add_item(ui.Label(text="🔔 Reminder", description="DM everyone signed up shortly before it starts",
                                component=self.remind))

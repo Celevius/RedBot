@@ -133,3 +133,11 @@ def check_future(when: datetime, now: datetime) -> datetime:
     if when - now > timedelta(days=MAX_DAYS_AHEAD):
         raise TimeParseError(f"That's more than {MAX_DAYS_AHEAD} days ahead. Please plan something sooner.")
     return when
+
+
+def zone_label(tz: ZoneInfo, when: datetime | None = None) -> str:
+    """Short name of the server's time zone for plain text that can't show each member's own time,
+    e.g. "Berlin time (CET)". Discord timestamps (<t:...>) are used everywhere else."""
+    city = tz.key.split("/")[-1].replace("_", " ")
+    abbr = (when or datetime.now(tz)).astimezone(tz).tzname()
+    return f"{city} time ({abbr})" if abbr and not abbr.startswith(("+", "-")) else f"{city} time"

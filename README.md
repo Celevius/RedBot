@@ -72,6 +72,12 @@ older ones out of sight):
   5 fields, so a player limit is set with `/session ... slots:5`.) If the chosen time has already
   passed, the bot says so with a **Fix it** button that opens the form again, filled in as before.
 
+**Every member sees session times in their own time zone.** The "Who's coming" list, session cards, reminder DMs
+and confirmations use Discord timestamps, so a session planned for 20:00 Berlin time shows as 19:00 for a member in
+Scotland. Two places can't do that and name the server's zone instead: the calendar picture (one picture for
+everyone, labelled e.g. "Berlin time (CET)") and the plain-text session menu ("Thu 17.12. 20:00 (Berlin)").
+Times you *enter* are also server time: the form says so under the time field.
+
 With `/session`, times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
 `tomorrow 19:30`, `morgen 19.30`, `24.12. 18:00`, `20:00` (today, or tomorrow if that's passed), `in 2h`. If the bot
 can't read the time, its answer has a **Fix it** button that opens the form with the dropdowns.
@@ -366,7 +372,7 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `BOARD_REFRESH_SECONDS` | `60` | How often the board is updated. |
 | `DATABASE_PATH` | `redbot.sqlite3` | Where data is stored without Docker. With Docker it is always the data volume (`C:\data` / `/data`), whatever `.env` says. |
 | `LOG_FILE` | empty | Also write the log to this file (rotated at 10 MB). |
-| `TIMEZONE` | `Europe/Berlin` | Time zone for planned sessions (what members type) and the weekly stats. |
+| `TIMEZONE` | `Europe/Berlin` | Server time zone: what members enter when planning, the calendar picture, the session menu and the weekly stats. Everything else shows each member's own time. |
 | `SESSION_REMINDER_MINUTES` | `15` | How many minutes before a planned session the reminder DM goes out (only for sessions with 🔔 Reminder). |
 | `ALERT_WEBHOOK_URL` | empty | Discord webhook for health alerts (bot, watchdog and auto-updater). |
 | `ALERT_MENTION` | empty | Who to ping in alerts, e.g. `<@user id>` or `<@&role id>`. |

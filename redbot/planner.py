@@ -100,7 +100,9 @@ def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str,
             lines.append(f"**{day_label(day, today)}**")
         people = signups.get(s.id, {})
         going, maybe = people.get("going", []), people.get("maybe", [])
-        when = "🔴 now" if s.starts_at <= now else f"`{day:%H:%M}`"
+        # Discord timestamp: every member sees the time in their own time zone (Luna in Scotland sees 19:00
+        # for a 20:00 Berlin session).
+        when = "🔴 now" if s.starts_at <= now else f"<t:{int(s.starts_at)}:t>"
         count = going_text(s, len(going)) + (" · **full**" if s.slots and len(going) >= s.slots else "")
         line = f"{when} **{_esc(s.game_name)}**{' 🔔' if s.remind else ''} · {count} · by <@{s.organizer_id}>"
         if s.note:
@@ -134,7 +136,8 @@ def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str,
     else:
         body += ("\n" if body else "") + ("-# The calendar picture needs the **Attach Files** permission for the bot "
                                           "in this channel.")
-    container.add_item(ui.TextDisplay("### Who's coming\n" + body if sessions else body))
+    container.add_item(ui.TextDisplay("### Who's coming\n-# Times are shown in your own time zone.\n" + body
+                                      if sessions else body))
     container.add_item(ui.Separator())
     pickable = sessions[:25]
     if pickable:
@@ -151,7 +154,10 @@ def _options(sessions: list[PlannedSession], counts: dict[int, tuple[int, int]],
     for s in sessions:
         going, _ = counts.get(s.id, (0, 0))
         when = local(s.starts_at, tz)
-        label = f"{WEEKDAY_NAMES[when.weekday()][:3]} {when:%d.%m. %H:%M} · {s.game_name}" + (" 🔔" if s.remind else "")
+        # Menu entries are plain text (no Discord timestamps), so they name the server's time zone.
+        city = tz.key.split("/")[-1].replace("_", " ")
+        label = (f"{WEEKDAY_NAMES[when.weekday()][:3]} {when:%d.%m. %H:%M} ({city}) · {s.game_name}"
+                 + (" 🔔" if s.remind else ""))
         options.append(discord.SelectOption(label=label[:100], value=str(s.id),
                                             description=(going_text(s, going) + (f" · {s.note}" if s.note else ""))[:100]))
     return options

@@ -8,6 +8,12 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **Session times in each member's own time zone** (Dominik): the "Who's coming" list now uses Discord timestamps
+  like the session cards and reminder DMs already did, so a 20:00 Berlin session shows as 19:00 in Scotland.
+  The calendar picture (one picture for everyone) and the session menu (plain text) now clearly name the server's
+  time zone, e.g. "Berlin time (CET)", and the form says that the time is entered in server time.
+
 ## [0.9.7] - 2026-12-17
 
 ### Changed

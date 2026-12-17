@@ -17,6 +17,8 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .timeparse import zone_label
+
 FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 SCALE = 2            # drawn at twice the size so it stays sharp on high-resolution screens
 WIDTH = 560          # in points; Discord shows images up to about this wide
@@ -108,7 +110,9 @@ def render_calendar_png(entries: list[CalendarEntry], now_ts: float, tz: ZoneInf
 
     end = days[-1]
     text(pad, 14, "This week & next", _font(15, "Bold"))
-    text(WIDTH - pad, 16, f"{MONTHS[start.month - 1]} {start.day} – {MONTHS[end.month - 1]} {end.day}",
+    # One picture for everyone, so it states its time zone. The text list below it shows each member's own time.
+    text(WIDTH - pad, 16, f"{MONTHS[start.month - 1]} {start.day} – {MONTHS[end.month - 1]} {end.day}"
+         f" · {zone_label(tz, now)}",
          _font(11), MUTED, "ra")
 
     y = 44
@@ -146,7 +150,8 @@ def render_calendar_png(entries: list[CalendarEntry], now_ts: float, tz: ZoneInf
                 text(x + cw / 2, cy + 6, f"+{len(todays) - MAX_CHIPS} more", _font(9, "SemiBold"), MUTED, "ma")
         y += rows[week] + gap + 6
 
-    text(WIDTH - pad, height - 10, f"Times: {tz.key.replace('_', ' ')}", _font(10), MUTED, "rs")
+    text(WIDTH - pad, height - 10, f"Times in {zone_label(tz, now)}. Your own time: see the list below.",
+         _font(10), MUTED, "rs")
     out = io.BytesIO()
     img.save(out, "PNG")
     return out.getvalue()
