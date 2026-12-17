@@ -167,4 +167,4 @@ async def test_calendar_errors_never_break_session_commands(bot, monkeypatch, ca
     assert await sessions.sync_calendar(1) is False
     await bot.db.create_planned(1, 10, "wow", "World of Warcraft", None, time.time() + 3600, time.time() + 7200, None)
     assert await sessions.sync_calendar(1) is False
-    assert caplog.text.count("Could not update the session calendar") == 1
+    assert caplog.text.count("Could not update the event calendar") == 1

@@ -8,6 +8,14 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **"Sessions" are now called "events"** (Dominik), everywhere members see it: the commands are now **`/event`**
+  (plan one), **`/events`** (the calendar just for you) and **`/redbot events channel`**; the calendar ("📅 Event
+  calendar"), the **➕ Plan an event** button and form, **🗓️ My events**, the event cards (**Cancel event**), DMs
+  and the Discord Events description. The old `/session`, `/sessions` and `/redbot sessions channel` commands are
+  gone; the channel, planned events and sign-ups stay as they are (nothing to set up again). The setting
+  `SESSION_REMINDER_MINUTES` in `.env` keeps its name.
+
 ## [0.10.3] - 2026-12-17
 
 ### Changed

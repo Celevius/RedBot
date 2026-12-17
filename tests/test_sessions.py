@@ -96,7 +96,7 @@ async def test_plan_needs_a_sessions_channel_and_a_valid_time(setup):
     bot, db, cog = setup
     i = interaction()
     await cog.plan(i, "WoW", "Friday 20:00", None, None, None)
-    assert "/redbot sessions channel" in i.response.send_message.await_args.args[0]
+    assert "/redbot events channel" in i.response.send_message.await_args.args[0]
     await db.set_setting(1, "sessions_channel_id", 55)
     i = interaction()
     await cog.plan(i, "WoW", "someday", None, None, None)
@@ -211,7 +211,7 @@ async def test_calendar_lists_who_is_coming():
     text = str(render_calendar(sessions, signups, now, TZ).to_components())
     assert "🔴 now" in text and "Game 2" in text and "5/5 going · **full**" in text and "raid" in text
     assert "✅ <@10> <@11> <@12> <@13> <@14>  ·  🤔 <@15>" in text  # everyone, clickable
-    assert "nobody yet" in text and "1 more session later" in text and "Game 4" not in text.split("Who")[1].split("cal:pick")[0]
+    assert "nobody yet" in text and "1 more event later" in text and "Game 4" not in text.split("Who")[1].split("cal:pick")[0]
     assert "attachment://calendar.png" in text
     # times are Discord timestamps, so every member sees their own time zone
     assert f"<t:{int(now + 3600)}:t>" in text and "your own time zone" in text
@@ -402,3 +402,12 @@ def test_zone_guess_from_discord_language():
     assert guess_zone(discord.Locale.german, "Europe/Berlin") == "Europe/Berlin"
     assert guess_zone(discord.Locale.british_english, "Europe/Berlin") == "Europe/London"
     assert guess_zone(discord.Locale.american_english, "Europe/Berlin") == "Europe/Berlin"  # says nothing
+
+
+def test_commands_are_called_events():
+    """Dominik renamed sessions to events."""
+    from redbot.cogs.admin import Admin
+    names = {c.name for c in Sessions.__cog_app_commands__}
+    assert {"event", "events", "timezone"} <= names and not names & {"session", "sessions"}
+    groups = {g.name for g in Admin.redbot.commands}
+    assert "events" in groups and "sessions" not in groups

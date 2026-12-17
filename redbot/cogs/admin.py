@@ -77,11 +77,11 @@ class Admin(commands.Cog):
     async def _ignored_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self._playing().ignored_autocomplete(interaction, current)
 
-    # ------------------------------------------------------------------ /redbot sessions ...
-    sessions = app_commands.Group(name="sessions", description="Planned sessions and the session calendar",
+    # ------------------------------------------------------------------ /redbot events ...
+    sessions = app_commands.Group(name="events", description="Planned events and the event calendar",
                                   parent=redbot)
 
-    @sessions.command(name="channel", description="Pick the channel for the session calendar")
+    @sessions.command(name="channel", description="Pick the channel for the event calendar")
     @app_commands.describe(channel="A text channel, ideally one where only the bot can post")
     async def sessions_channel(self, interaction: discord.Interaction,
                                channel: app_commands.Transform[Any, TextChannelOption]) -> None:

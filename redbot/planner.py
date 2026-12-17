@@ -118,21 +118,21 @@ def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str,
     body = ""
     for line in lines:
         if len(body) + len(line) > MAX_CALENDAR_TEXT:
-            body += "\n-# … and more, pick a session from the list below"
+            body += "\n-# … and more, pick an event from the list below"
             break
         body += ("\n" if body else "") + line
     if not sessions:
-        body = "Nothing planned yet. Press **➕ Plan a session** or use `/session` to plan one."
+        body = "Nothing planned yet. Press **➕ Plan an event** or use `/event` to plan one."
     elif not soon:
         body = "Nothing in the next 7 days."
     if later and sessions:
-        body += f"\n-# + {later} more session{'s' if later != 1 else ''} later, see the calendar and the list below"
+        body += f"\n-# + {later} more event{'s' if later != 1 else ''} later, see the calendar and the list below"
 
     container = ui.Container(accent_colour=COLOR_RUNNING if running else COLOR_SESSION)
-    container.add_item(ui.TextDisplay("-# UPCOMING SESSIONS\n## 📅 Session calendar"))
+    container.add_item(ui.TextDisplay("-# UPCOMING EVENTS\n## 📅 Event calendar"))
     if with_image:
         container.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{CALENDAR_FILE}",
-                                                                    description="Session calendar")))
+                                                                    description="Event calendar")))
     else:
         body += ("\n" if body else "") + ("-# The calendar picture needs the **Attach Files** permission for the bot "
                                           "in this channel.")
@@ -183,7 +183,7 @@ def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str,
     elif running:
         state = "HAPPENING NOW"
     else:
-        state = "PLANNED SESSION"
+        state = "PLANNED EVENT"
     title = f"[{_esc(s.game_name)}]({game.store_url})" if game and game.store_url else _esc(s.game_name)
     header = ui.TextDisplay(f"-# {state}\n## {title}\n🗓️ <t:{int(s.starts_at)}:F> · <t:{int(s.starts_at)}:R>")
 
@@ -235,7 +235,7 @@ class PickSession(ui.DynamicItem[ui.Select], template=r"cal:pick"):
     """The dropdown under the calendar. Persistent: works after restarts."""
 
     def __init__(self, options: list[discord.SelectOption] | None = None) -> None:
-        super().__init__(ui.Select(custom_id="cal:pick", placeholder="Pick a session to sign up or see who's coming",
+        super().__init__(ui.Select(custom_id="cal:pick", placeholder="Pick an event to sign up or see who's coming",
                                    options=options or [discord.SelectOption(label="-", value="0")]))
 
     @classmethod
@@ -248,8 +248,8 @@ class PickSession(ui.DynamicItem[ui.Select], template=r"cal:pick"):
 
 
 class CalendarButton(ui.DynamicItem[ui.Button], template=r"cal:(?P<action>new|mine)"):
-    LABELS = {"new": ("Plan a session", "➕", discord.ButtonStyle.success),
-              "mine": ("My sessions", "🗓️", discord.ButtonStyle.secondary)}
+    LABELS = {"new": ("Plan an event", "➕", discord.ButtonStyle.success),
+              "mine": ("My events", "🗓️", discord.ButtonStyle.secondary)}
 
     def __init__(self, action: str) -> None:
         label, emoji, style = self.LABELS[action]
@@ -273,7 +273,7 @@ class SessionButton(ui.DynamicItem[ui.Button], template=r"ps:(?P<action>going|ma
         "going": ("Going", "✅", discord.ButtonStyle.success),
         "maybe": ("Maybe", "🤔", discord.ButtonStyle.secondary),
         "out": ("Can't make it", None, discord.ButtonStyle.secondary),
-        "cancel": ("Cancel session", "🗑️", discord.ButtonStyle.danger),
+        "cancel": ("Cancel event", "🗑️", discord.ButtonStyle.danger),
     }
 
     def __init__(self, action: str, session_id: int) -> None:
