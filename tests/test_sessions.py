@@ -261,18 +261,19 @@ def test_plan_form_has_pickers_and_reopens_filled_in():
     from redbot.plan_form import FormValues, PlanModal
     cog = SimpleNamespace(tz=TZ)
     modal = PlanModal(cog, FormValues(game="WoW", day="2026-12-18", time="21:30", note="raid", slots="5",
-                                      remind=True), today=date(2026, 12, 16))
+                                      remind=True, hours="3"), today=date(2026, 12, 16))
     data = modal.to_components()
     assert len(data) == 5 and all(c["type"] == 18 for c in data)  # five labelled fields
     text = str(data)
     assert "Today (Wednesday, 16.12.)" in text and "Tomorrow (Thursday, 17.12.)" in text
     picked = [o["value"] for c in data if c["component"]["type"] == 3 for o in c["component"]["options"]
               if o.get("default")]
-    assert picked == ["2026-12-18", "21:30"]
+    assert picked == ["2026-12-18", "21:30", "3"]  # day, time, duration
+    assert "Duration" in text and "Note" not in text
     (box,) = [c["component"] for c in data if c["component"]["type"] == 23]  # the Reminder checkbox
     assert box["default"] is True and "Reminder" in text
-    assert modal.values().slots == "5"  # a limit from /session survives "Fix it"
-    assert "'value': 'WoW'" in text and "'value': 'raid'" in text
+    assert modal.values().slots == "5" and modal.values().note == "raid"  # /event values survive "Fix it"
+    assert "'value': 'WoW'" in text
 
 
 def test_start_time_after_midnight_is_the_same_night():
@@ -496,3 +497,28 @@ async def test_journal_rejects_bad_dates(setup):
     i = interaction(admin=True)
     await cog.journal(i, "32.13.", None)
     assert "isn't a real date" in i.response.send_message.await_args.args[0]
+
+
+async def test_form_duration_and_add_note_button(setup):
+    from datetime import datetime, timedelta
+    from redbot.plan_form import AddNoteView, FormValues, NoteModal
+    bot, db, cog = setup
+    await db.set_setting(1, "sessions_channel_id", 55)
+    bot.resolver.resolve = AsyncMock(return_value=MagicMock(game_key="wow", display_name="World of Warcraft"))
+    day = (datetime.now(TZ) + timedelta(days=2)).date().isoformat()
+    i = interaction()
+    await cog.plan_from_form(i, FormValues(game="WoW", day=day, time="20:00", hours="4"))
+    (s,) = await db.upcoming_planned(1)
+    assert s.ends_at - s.starts_at == 4 * 3600 and s.note is None
+    view = i.followup.send.await_args.kwargs["view"]
+    assert isinstance(view, AddNoteView) and view.note.label == "Add a note"
+    b = interaction()
+    await view.note.callback(b)
+    modal = b.response.send_modal.await_args.args[0]
+    assert isinstance(modal, NoteModal)
+    await cog.set_note(interaction(), s.id, "raid, need a healer")
+    assert (await db.get_planned(s.id)).note == "raid, need a healer"
+    other = interaction(user_id=99)
+    await cog.set_note(other, s.id, "hijack")
+    assert "Only the organizer" in other.response.send_message.await_args.args[0]
+    assert (await db.get_planned(s.id)).note == "raid, need a healer"

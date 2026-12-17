@@ -68,8 +68,10 @@ older ones out of sight):
   the organizer and admins),
 - **➕ Plan an event** and **🗓️ My events**. The form asks for the game (typed) and has dropdowns for the
   **day** (today and the next 24 days), the **time** (10:00 to 01:00; 00:00 to 01:00 count as the night after the
-  chosen day), an optional note and a **🔔 Reminder** checkbox. Nothing can be mistyped. (A form holds at most
-  5 fields, so a player limit is set with `/event ... slots:5`.) If the chosen time has already
+  chosen day), the **duration** (1 to 12 hours, 2 by default) and a **🔔 Reminder** checkbox. Nothing can be
+  mistyped. A form holds at most 5 fields, so the optional **note** is added with the **📝 Add a note** button
+  under the "Planned ..." confirmation (organizer and admins; it also updates the calendar and the Discord event),
+  and a player limit is set with `/event ... slots:5`. If the chosen time has already
   passed, the bot says so with a **Fix it** button that opens the form again, filled in as before.
 
 **Every member sees event times in their own time zone.** The "Who's coming" list, event cards, reminder DMs

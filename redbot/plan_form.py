@@ -36,6 +36,15 @@ class FormValues:
     note: str = ""
     slots: str = "none"         # only set from /session (the form has no room for it, see PlanModal)
     remind: bool = False        # DM everyone signed up shortly before the start
+    hours: str = "2"            # duration
+
+
+DURATIONS = ["1", "2", "3", "4", "5", "6", "7", "8", "10", "12"]
+
+
+def duration_options(selected: str) -> list[discord.SelectOption]:
+    return [discord.SelectOption(label=f"{h} hour{'s' if h != '1' else ''}", value=h, default=h == selected)
+            for h in DURATIONS]
 
 
 def day_options(today: date, selected: str | None) -> list[discord.SelectOption]:
@@ -77,24 +86,26 @@ class PlanModal(ui.Modal, title="Plan an event"):
         self.game = ui.TextInput(max_length=100, placeholder="e.g. World of Warcraft", default=v.game or None)
         self.day = ui.Select(options=day_options(today, v.day), placeholder="Pick the day")
         self.time = ui.Select(options=time_options(v.time))
-        self.note = ui.TextInput(required=False, max_length=150, placeholder="e.g. raid, need a healer",
-                                 default=v.note or None)
-        # A form holds at most 5 fields, so the reminder checkbox took the place of "Max. players"
-        # (still available as /session slots). A limit set there survives "Fix it".
+        # A form holds at most 5 fields. Dominik's picks: the reminder checkbox took the place of "Max. players"
+        # (still /event slots), and the duration took the place of the note (added with a button after planning,
+        # or /event note). Values set via /event survive "Fix it".
+        self.hours = ui.Select(options=duration_options(v.hours if v.hours in DURATIONS else "2"))
+        self.note_value = v.note
         self.slots_value = v.slots
         self.remind = ui.Checkbox(default=v.remind)
         self.add_item(ui.Label(text="Game", component=self.game))
         self.add_item(ui.Label(text="Day", component=self.day))
         self.add_item(ui.Label(text="Time", description=(f"In your time zone: {zone_label(tz)}" if tz.key != cog.tz.key
                                             else f"In {zone_label(tz)}. Other zone? Use /timezone"), component=self.time))
-        self.add_item(ui.Label(text="Note (optional)", component=self.note))
+        self.add_item(ui.Label(text="Duration", description="About how long it goes", component=self.hours))
         self.add_item(ui.Label(text="🔔 Reminder", description="DM everyone signed up shortly before it starts",
                                component=self.remind))
 
     def values(self) -> FormValues:
         return FormValues(game=self.game.value.strip(), day=(self.day.values or [None])[0],
-                          time=(self.time.values or [DEFAULT_TIME])[0], note=self.note.value.strip(),
-                          slots=self.slots_value, remind=bool(self.remind.value))
+                          time=(self.time.values or [DEFAULT_TIME])[0], note=self.note_value,
+                          slots=self.slots_value, remind=bool(self.remind.value),
+                          hours=(self.hours.values or ["2"])[0])
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.cog.plan_from_form(interaction, self.values())
@@ -195,3 +206,29 @@ def zone_question(guess: str) -> str:
     return (f"🌍 **Which time zone do you plan in?** Is it **{zone_title(guess)}**?\n"
             "-# I only ask once. Everyone else sees your event in their own time. Change it later with "
             "`/timezone`.")
+
+
+class NoteModal(ui.Modal, title="Note for your event"):
+    def __init__(self, cog: Any, session_id: int, current: str | None) -> None:
+        super().__init__(timeout=900)
+        self.cog, self.session_id = cog, session_id
+        self.note = ui.TextInput(required=False, max_length=150, placeholder="e.g. raid, need a healer",
+                                 default=current or None)
+        self.add_item(ui.Label(text="Note", description="Leave empty to remove it", component=self.note))
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await self.cog.set_note(interaction, self.session_id, self.note.value.strip() or None)
+
+
+class AddNoteView(ui.View):
+    """Under the "Planned ..." confirmation: the note left the form to make room for the duration."""
+
+    def __init__(self, cog: Any, session_id: int, current: str | None) -> None:
+        super().__init__(timeout=900)
+        self.cog, self.session_id, self.current = cog, session_id, current
+        self.note.label = "Edit the note" if current else "Add a note"
+
+    @ui.button(label="Add a note", emoji="📝", style=discord.ButtonStyle.secondary)
+    async def note(self, interaction: discord.Interaction, button: ui.Button) -> None:
+        s = await self.cog.bot.db.get_planned(self.session_id)
+        await interaction.response.send_modal(NoteModal(self.cog, self.session_id, s.note if s else self.current))
