@@ -128,7 +128,9 @@ class Wishlist(commands.Cog):
             await self.bot.db.set_setting(guild_id, "wishlist_hash", digest)
 
     # ------------------------------------------------------------------ adding and editing
-    def _can_edit(self, interaction: discord.Interaction, w: WishGame) -> bool:
+    def _can_remove(self, interaction: discord.Interaction, w: WishGame) -> bool:
+        """Everyone can edit a game (Dominik: dates change and whoever added it may not be around). Removing it,
+        with everyone's sign-ups, stays with whoever added it and admins."""
         if interaction.user.id == w.added_by:
             return True
         perms = getattr(interaction.user, "guild_permissions", None)
@@ -154,9 +156,6 @@ class Wishlist(commands.Cog):
         if wish_id and (old is None or old.guild_id != gid):
             await interaction.followup.send("That game isn't on the wishlist any more.", ephemeral=True)
             return
-        if old and not self._can_edit(interaction, old):
-            await interaction.followup.send("Only whoever added this game and admins can change it.", ephemeral=True)
-            return
         game = await self.bot.resolver.resolve(values.game)
         if not old or old.game_key != game.game_key:
             existing = await self.bot.db.find_wish(gid, game.game_key)
@@ -170,7 +169,7 @@ class Wishlist(commands.Cog):
         if old:
             await self.bot.db.update_wish(old.id, game_key=game.game_key, game_name=game.display_name,
                                           milestones=milestones, platforms=platforms, links=links, note=note,
-                                          steam_checked_at=time.time())
+                                          steam_checked_at=time.time(), edited_by=interaction.user.id)
             wish = await self.bot.db.get_wish(old.id)
             log.info("%s edited wishlist game %s", interaction.user, game.display_name)
         else:
@@ -266,9 +265,10 @@ class Wishlist(commands.Cog):
     # ------------------------------------------------------------------ cards and buttons
     async def _card(self, interaction: discord.Interaction, w: WishGame) -> discord.ui.LayoutView:
         people = await self.bot.db.wish_interest(w.id)
-        names = await display_names(self.bot, w.guild_id, {w.added_by, *(p.user_id for p in people)})
+        ids = {w.added_by, *(p.user_id for p in people)} | ({w.edited_by} if w.edited_by else set())
+        names = await display_names(self.bot, w.guild_id, ids)
         game = await self.bot.db.get_game(w.game_key)
-        return render_wish_card(w, game, people, names, self.today(), self._can_edit(interaction, w))
+        return render_wish_card(w, game, people, names, self.today(), self._can_remove(interaction, w))
 
     async def _get(self, interaction: discord.Interaction, wish_id: int) -> WishGame | None:
         w = await self.bot.db.get_wish(wish_id)
@@ -317,11 +317,11 @@ class Wishlist(commands.Cog):
             await self.set_interest(interaction, w.id, "interested", None)
         elif action == "out":
             await self.set_interest(interaction, w.id, None, None)
-        elif not self._can_edit(interaction, w):
-            await interaction.response.send_message("Only whoever added this game and admins can change it.",
-                                                    ephemeral=True)
         elif action == "edit":
             await interaction.response.send_modal(WishModal(self, WishValues.of(w), w.id))
+        elif not self._can_remove(interaction, w):
+            await interaction.response.send_message("Only whoever added this game and admins can remove it. "
+                                                    "Everyone can **Edit** it.", ephemeral=True)
         elif action == "remove":
             await interaction.response.send_message(
                 f"Remove **{discord.utils.escape_markdown(w.game_name)}** from the wishlist, with everyone's "
@@ -350,7 +350,7 @@ class Wishlist(commands.Cog):
         w = await self._get(interaction, wish_id)
         if w is None:
             return
-        if not self._can_edit(interaction, w):
+        if not self._can_remove(interaction, w):
             await interaction.response.send_message("Only whoever added this game and admins can remove it.",
                                                     ephemeral=True)
             return
