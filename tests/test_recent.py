@@ -124,9 +124,22 @@ async def test_board_folds_extra_games_into_one_card(db):
     client.get_guild.return_value = None
     await BoardManager(client, db, 1).sync(1)
     messages = await db.board_messages(1)
-    assert len(messages) == BOARD_SLOTS == MAX_CARDS + 1
-    more = str(channel.send.await_args_list[-1].kwargs["view"].to_components())
+    assert len(messages) == BOARD_SLOTS == MAX_CARDS + 2
+    sent = [c.kwargs["view"].to_components() for c in channel.send.await_args_list]
+    more = str(sent[0])  # "Also played" is the top message, "Add a game" the bottom one
     assert "Also played" in more and more.count("1 player") == 3
+    assert more.count("board:join:") == 3 and "board:add" in str(sent[-1])
+
+
+def test_also_played_has_join_buttons_and_a_menu_for_the_rest():
+    from redbot.cards import MAX_ALSO_BUTTONS, render_also_played
+
+    games = [(f"g{i}", f"Game {i}", 1, time.time()) for i in range(MAX_ALSO_BUTTONS + 5)]
+    view = render_also_played(games)
+    text = str(view.to_components())
+    assert text.count("board:join:") == MAX_ALSO_BUTTONS and "board:joinpick" in text
+    assert text.count("'value': 'g1") >= 5  # g10..g14 in the menu
+    assert sum(1 for _ in view.walk_children()) <= 40  # Discord's component limit
 
 
 async def test_old_one_message_per_game_board_shrinks_to_fixed_slots(db):

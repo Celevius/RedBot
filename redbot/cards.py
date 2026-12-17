@@ -244,18 +244,54 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
     return view
 
 
-def render_footer(more: list[tuple[str, int, float | None]] | None = None) -> ui.LayoutView:
-    """The last board message: games that don't fit (name, players, last played or None = now) and "Add a game"."""
-    if more:
-        lines = [f"**{discord.utils.escape_markdown(name)}** · {count} player{'s' if count != 1 else ''} · "
-                 + ("🟢 playing now" if last is None else f"<t:{int(last)}:R>") for name, count, last in more]
-        text = "### Also played\n" + "\n".join(lines)
-        if len(text) > MAX_PLAYER_TEXT:
-            text = text[:MAX_PLAYER_TEXT].rsplit("\n", 1)[0] + "\n…"
-    else:
-        text = "### Playing something?\nAdd it to the board, so others can join you."
+MAX_ALSO_BUTTONS = 10   # games with their own Join button on the "Also played" tile (3 components each, limit 40)
+
+
+class JoinPick(ui.DynamicItem[ui.Select], template=r"board:joinpick"):
+    """"Join another game…" menu on the "Also played" tile, for games past the ones with their own button."""
+
+    def __init__(self, options: list[discord.SelectOption] | None = None) -> None:
+        super().__init__(ui.Select(custom_id="board:joinpick", placeholder="Join another game…",
+                                   options=options or [discord.SelectOption(label="-", value="-")]))
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: ui.Select, match: re.Match[str], /):
+        return cls()
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        values = (interaction.data or {}).get("values") or []
+        if values:
+            cog = interaction.client.get_cog("Playing")
+            await cog.handle_board_button(interaction, "join", values[0])
+
+
+def render_also_played(more: list[tuple[str, str, int, float | None]]) -> ui.LayoutView:
+    """Top board message: games that don't fit in the top 10, (key, name, players, last played or None = now),
+    each with a Join button so people can join those as easily as the big cards (Dominik)."""
+    container = ui.Container(ui.TextDisplay("### Also played\n-# Games not in the top 10. Press **Join** if you play "
+                                            "one of them too."), accent_colour=COLOR_RECENT)
+    for key, name, count, last in more[:MAX_ALSO_BUTTONS]:
+        when = "🟢 playing now" if last is None else f"<t:{int(last)}:R>"
+        line = f"**{discord.utils.escape_markdown(name)}**\n-# {count} player{'s' if count != 1 else ''} · {when}"
+        join = BoardButton("join", key)
+        join.item.label, join.item.emoji = "Join", "🎮"
+        container.add_item(ui.Section(ui.TextDisplay(line[:1000]), accessory=join))
+    rest = more[MAX_ALSO_BUTTONS:MAX_ALSO_BUTTONS + 25]
+    if rest:
+        options = [discord.SelectOption(label=name[:100], value=key[:100],
+                                        description=f"{count} player{'s' if count != 1 else ''}")
+                   for key, name, count, _ in rest]
+        container.add_item(ui.ActionRow(JoinPick(options)))
     view = ui.LayoutView(timeout=None)
-    view.add_item(ui.Container(ui.TextDisplay(text), ui.ActionRow(AddGameButton()), accent_colour=COLOR_RECENT))
+    view.add_item(container)
+    return view
+
+
+def render_footer() -> ui.LayoutView:
+    """The last board message, right above the message box: "Add a game"."""
+    view = ui.LayoutView(timeout=None)
+    view.add_item(ui.Container(ui.TextDisplay("### Playing something?\nAdd it to the board, so others can join you."),
+                               ui.ActionRow(AddGameButton()), accent_colour=COLOR_RECENT))
     return view
 
 

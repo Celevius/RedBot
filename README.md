@@ -50,8 +50,9 @@ game while Discord detects another. The **most played game is at the bottom**, r
 opens a channel at the bottom; less played games go further up. "Most played" = most players in the last days
 (all three lists together), then most players right now, then the most recent activity.
 
-The board is a **fixed set of 11 messages**: the top 10 games as big cards and, at the bottom, one compact card
-with **"Also played"** (the games that don't fit) and the **➕ Add a game** button. The bot posts them once (silently) when the board channel is set and from then on only edits
+The board is a **fixed set of 12 messages**: at the top a compact **"Also played"** card for the games that
+don't fit in the top 10, each with a **🎮 Join** button (more than 10 of them: a "Join another game…" menu), then
+the top 10 games as big cards, and at the bottom the **➕ Add a game** button. The bot posts them once (silently) when the board channel is set and from then on only edits
 them, so a game starting never creates a new post, notification or unread badge. Unused messages show a small "·"
 at the top of the board.
 
@@ -602,7 +603,7 @@ contains `Dockerfile.windows` and run `git pull`.
   store's own data, because newer games no longer have the classic `.../steam/apps/<id>/header.jpg` link.
 - **Automatic detection** only sees what members share publicly in their Discord status. If someone hides their
   activity in Discord, or uses `/auto-detect enabled:False`, they're not added automatically.
-- The board's 11 messages are always edited in place and re-sorted on every refresh (most played at the bottom). Games older than the retention window drop off (checked every hour). If someone deletes
+- The board's 12 messages are always edited in place and re-sorted on every refresh (most played at the bottom). Games older than the retention window drop off (checked every hour). If someone deletes
   one of the messages, the bot posts a replacement silently. Leave the board channel to the bot, otherwise other
   messages end up between the cards.
 - "Played recently" comes from the same play-time log as `/stats`, so after updating, the board already shows what

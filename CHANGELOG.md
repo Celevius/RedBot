@@ -8,6 +8,11 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **"Also played" is its own card at the top of the board** (Dominik), and every game on it has a **🎮 Join** button
+  (from the 11th game on, a "Join another game…" menu), so joining a game outside the top 10 is as easy as on the
+  big cards. The board now has 12 messages; the extra one is posted once, silently.
+
 ## [0.15.4] - 2026-12-17
 
 ### Changed
