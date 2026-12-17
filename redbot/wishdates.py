@@ -11,12 +11,12 @@ Announced dates are often vague, so a date has a precision:
     2027                                     -> year
     TBA · TBD · ? · coming soon              -> no date yet
 
-A game has several dates ("milestones"), typed one per line in the form:
+A game has several dates ("milestones"), typed in the second form ("Dates"), one field per kind:
 
-    Beta: 9 Jan 2027
-    Early access: Feb 2027
-    Release: Q3 2027
-    DLC Season 1: 2028
+    Beta / Early access:  Feb 2027          (optionally with a name: "Open beta: 9 Jan 2027")
+    Release:              Q3 2027
+    DLC / Seasons:        Season 1: 2028    (one per line)
+                          Season 2: TBA
 """
 
 from __future__ import annotations
@@ -27,9 +27,10 @@ from dataclasses import asdict, dataclass
 from datetime import date
 from urllib.parse import urlparse
 
-KINDS = ("beta", "early_access", "release", "dlc")
-KIND_LABELS = {"beta": "Beta", "early_access": "Early access", "release": "Release", "dlc": "DLC"}
-KIND_EMOJI = {"beta": "🧪", "early_access": "🚪", "release": "🚀", "dlc": "➕"}
+# Beta and early access are one kind (Dominik): for buying and planning they mean the same, "play before release".
+KINDS = ("early_access", "release", "dlc")
+KIND_LABELS = {"early_access": "Beta / Early access", "release": "Release", "dlc": "DLC"}
+KIND_EMOJI = {"early_access": "🧪", "release": "🚀", "dlc": "➕"}
 MAX_MILESTONES = 8
 MAX_PLATFORMS = 8
 MAX_LINKS = 5
@@ -58,7 +59,7 @@ class DateError(ValueError):
 
 @dataclass
 class Milestone:
-    kind: str                 # beta | early_access | release | dlc
+    kind: str                 # early_access (beta or early access) | release | dlc
     label: str | None         # e.g. "Open beta", "Season 1" (None: just the kind)
     start: str | None         # ISO date, None = TBA
     end: str | None
@@ -89,7 +90,9 @@ class Milestone:
 
     @classmethod
     def from_dict(cls, d: dict) -> "Milestone":
-        return cls(d["kind"], d.get("label"), d.get("start"), d.get("end"), d.get("precision", "tba"),
+        kind = "early_access" if d["kind"] == "beta" else d["kind"]  # before 0.14: beta was its own kind
+        label = d.get("label") or ("Beta" if d["kind"] == "beta" else None)
+        return cls(kind, label, d.get("start"), d.get("end"), d.get("precision", "tba"),
                    d.get("source", "typed"))
 
 
@@ -192,65 +195,38 @@ def date_text(m: Milestone, short: bool = False) -> str:
     return f"{s.year}"
 
 
-# ---------------------------------------------------------------- milestone lines
-_KIND_WORDS = [
-    # (regex on the part before the colon, kind). Checked in this order.
-    (r"\b(dlc|season|seasons|saison|expansion|erweiterung|add-?on|update|patch|chapter|kapitel)\b", "dlc"),
-    (r"\b(early access|ea|vorabzugang)\b", "early_access"),
-    (r"\b(beta|alpha|playtest|test|demo)\b", "beta"),
-    (r"\b(release|released|launch|full release|1\.0|full|vollversion|erscheint|veröffentlichung|date)\b", "release"),
-]
-
-
-def _kind_of(head: str) -> tuple[str, str | None] | None:
-    h = head.strip().lower()
-    for pattern, kind in _KIND_WORDS:
-        if re.search(pattern, h):
-            label = head.strip()
-            if kind == "dlc":
-                # "DLC Season 1" -> "Season 1", "DLC" -> None
-                label = re.sub(r"(?i)^\s*dlc\b[\s:-]*", "", label).strip() or None
-            elif label.lower() in (KIND_LABELS[kind].lower(), "ea", "release date", "launch", "full release"):
-                label = None
-            return kind, (label[:40] if label else None)
-    return None
-
-
-def parse_milestones(text: str, today: date) -> list[Milestone]:
-    """The form's "Dates" field, one milestone per line ("Beta: 9 Jan 2027"). A single line without a name
-    ("Q3 2027") is the release date. Raises DateError listing every line that's wrong."""
-    lines = [line.strip(" •-*\t") for line in (text or "").splitlines()]
-    lines = [line for line in lines if line]
-    if not lines:
-        return []
-    out: list[Milestone] = []
-    problems: list[str] = []
-    for line in lines:
-        head, sep, value = line.partition(":")
-        if not sep:
-            head, sep, value = line.partition("=")
-        if not sep:
-            m = re.fullmatch(r"(.*?\D)\s+[-–]\s+(.+)", line)
-            if m:
-                head, value, sep = m[1], m[2], "-"
-        if not sep:
-            if len(lines) == 1:
-                head, value = "Release", line
-            else:
-                problems.append(f"`{line}`: write it as `Release: Q3 2027`")
-                continue
-        found = _kind_of(head)
-        if not found:
-            problems.append(f"`{line}`: start the line with **Beta**, **Early access**, **Release** or **DLC**")
+# ---------------------------------------------------------------- the "Dates" form
+def _field(text: str, kind: str, today: date, problems: list[str], field: str) -> list[Milestone]:
+    """One form field: one date per line, each optionally named ("Open beta: 9 Jan 2027", "Season 1: Q3 2027")."""
+    out = []
+    for line in (text or "").splitlines():
+        line = line.strip(" •-*\t")
+        if not line:
             continue
+        head, sep, value = line.partition(":")
+        label = head.strip() if sep else None
+        if not sep:
+            value = line
+        if label and kind == "dlc":
+            label = re.sub(r"(?i)^\s*dlc\b[\s:-]*", "", label).strip() or None  # "DLC Season 1" -> "Season 1"
+        if label and label.lower() in ("beta / early access", "early access", "release", "release date", "dlc"):
+            label = None
         try:
             start, end, precision = parse_date(value, today)
         except DateError as e:
-            problems.append(str(e))
+            problems.append(f"{field}: {e}")
             continue
-        kind, label = found
-        out.append(Milestone(kind, label, start.isoformat() if start else None, end.isoformat() if end else None,
-                             precision))
+        out.append(Milestone(kind, label[:40] if label else None, start.isoformat() if start else None,
+                             end.isoformat() if end else None, precision))
+    return out
+
+
+def parse_date_fields(early: str, release: str, dlc: str, today: date) -> list[Milestone]:
+    """The three fields of the "Dates" form. Empty fields are fine. Raises DateError listing every problem."""
+    problems: list[str] = []
+    out = (_field(early, "early_access", today, problems, "Beta / Early access")
+           + _field(release, "release", today, problems, "Release")
+           + _field(dlc, "dlc", today, problems, "DLC / Seasons"))
     if problems:
         raise DateError("\n".join(f"• {p}" for p in problems))
     if len(out) > MAX_MILESTONES:
@@ -258,15 +234,18 @@ def parse_milestones(text: str, today: date) -> list[Milestone]:
     return sort_milestones(out)
 
 
+def date_fields(ms: list[Milestone]) -> tuple[str, str, str]:
+    """Back into the "Dates" form's three fields, for editing. Dates that came from Steam are left out (they are
+    filled in again if the release field stays empty)."""
+    def lines(kind: str) -> str:
+        return "\n".join(f"{m.label}: {m.text}" if m.label else m.text
+                         for m in ms if m.kind == kind and m.source == "typed")
+    return lines("early_access"), lines("release"), lines("dlc")
+
+
 def sort_milestones(ms: list[Milestone]) -> list[Milestone]:
-    """By date, dates not announced yet last (in beta, early access, release, DLC order)."""
+    """By date, dates not announced yet last (in beta / early access, release, DLC order)."""
     return sorted(ms, key=lambda m: (m.start is None, m.start or "", KINDS.index(m.kind)))
-
-
-def milestones_text(ms: list[Milestone]) -> str:
-    """Back into the form's format, for editing."""
-    return "\n".join(f"{m.name if m.kind != 'dlc' else ('DLC ' + m.label if m.label else 'DLC')}: {m.text}"
-                     for m in ms if m.source == "typed")
 
 
 def next_milestone(ms: list[Milestone], today: date) -> Milestone | None:

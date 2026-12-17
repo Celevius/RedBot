@@ -16,8 +16,9 @@ The wishlist channel holds ONE message that the bot edits in place:
     │ [➕ Add a game] [📋 My wishlist]                   │
     └────────────────────────────────────────────────────┘
 
-Picking a game opens its card just for you, with 🛒 I'll buy it / ⭐ Interested / Not for me and ✏️ Edit (everyone),
-plus 🗑️ Remove for whoever added it and admins.
+Picking a game opens its card just for you, with 🛒 I'll buy it / ⭐ Interested / Not for me, ✏️ Edit info and
+📅 Edit dates (everyone), plus 🗑️ Remove for whoever added it and admins. Adding a game takes two forms: game info
+(name, platforms, links, note), then dates (beta / early access, release, DLC / seasons).
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ import discord
 from discord import ui
 
 from .db import Game, WishGame, WishInterest
-from .wishdates import KIND_EMOJI, Milestone, links_text, milestones_text, next_milestone
+from .wishdates import KIND_EMOJI, Milestone, date_fields, links_text, next_milestone
 
 COLOR_WISHLIST = 0xFF4B55
 COLOR_SOON = 0x3DDC84     # something comes out within the next 4 weeks
@@ -105,7 +106,7 @@ def render_wishlist(wishes: list[WishGame], people: dict[int, list[WishInterest]
     if wishes:
         text = "### Who will buy what\n" + body
     else:
-        text = ("Nothing here yet. Press **➕ Add a game** for a game you're waiting for: its beta, early access, "
+        text = ("Nothing here yet. Press **➕ Add a game** for a game you're waiting for: its beta / early access, "
                 "release or DLC dates, platforms and links. Then everyone can say if they'll buy it.")
     if not with_image:
         text += "\n-# The timeline picture needs the **Attach Files** permission for the bot in this channel."
@@ -189,7 +190,7 @@ def render_wish_card(w: WishGame, game: Game | None, people: list[WishInterest],
     container.add_item(ui.Separator())
     container.add_item(ui.ActionRow(WishButton("buy", w.id), WishButton("interested", w.id),
                                     WishButton("out", w.id)))
-    buttons = [WishButton("edit", w.id)] + ([WishButton("remove", w.id)] if can_remove else [])
+    buttons = [WishButton("edit", w.id), WishButton("dates", w.id)] + ([WishButton("remove", w.id)] if can_remove else [])
     container.add_item(ui.ActionRow(*buttons))
     view = ui.LayoutView(timeout=None)
     view.add_item(container)
@@ -197,7 +198,7 @@ def render_wish_card(w: WishGame, game: Game | None, people: list[WishInterest],
 
 
 def buy_options(w: WishGame, today: date, current: str | None) -> list[discord.SelectOption]:
-    """What a member can say they'll buy: each date of the game (beta, early access, ...), or "not sure yet"."""
+    """What a member can say they'll buy: each date of the game (beta / early access, release, DLC), or "not sure yet"."""
     options, seen = [], set()
     for m in w.milestones:
         if m.name in seen:
@@ -209,31 +210,39 @@ def buy_options(w: WishGame, today: date, current: str | None) -> list[discord.S
     return options[:25]
 
 
-# ---------------------------------------------------------------- form
+# ---------------------------------------------------------------- the two forms
+# Discord forms hold 5 fields, and one form for everything was crowded (Dominik). So adding a game is two steps:
+# 1. "Game info": game, platforms, links, note.  2. "Dates": beta / early access, release, DLC / seasons.
 @dataclass
-class WishValues:
-    """What a member typed in the form, so it can be reopened filled in."""
+class InfoValues:
+    """What a member typed in the info form, so it can be reopened filled in."""
     game: str = ""
-    dates: str = ""
     platforms: str = ""
     links: str = ""
     note: str = ""
 
     @classmethod
-    def of(cls, w: WishGame) -> "WishValues":
-        return cls(w.game_name, milestones_text(w.milestones), ", ".join(w.platforms), links_text(w.links),
-                   w.note or "")
+    def of(cls, w: WishGame) -> "InfoValues":
+        return cls(w.game_name, ", ".join(w.platforms), links_text(w.links), w.note or "")
 
 
-class WishModal(ui.Modal):
-    def __init__(self, cog: Any, values: WishValues | None = None, wish_id: int | None = None) -> None:
-        super().__init__(title="Edit wishlist game" if wish_id else "Add a game to the wishlist")
-        v = values or WishValues()
+@dataclass
+class DateValues:
+    early: str = ""
+    release: str = ""
+    dlc: str = ""
+
+    @classmethod
+    def of(cls, w: WishGame) -> "DateValues":
+        return cls(*date_fields(w.milestones))
+
+
+class InfoModal(ui.Modal):
+    def __init__(self, cog: Any, values: InfoValues | None = None, wish_id: int | None = None) -> None:
+        super().__init__(title="Edit game info" if wish_id else "Add a game (step 1 of 2)")
+        v = values or InfoValues()
         self.cog, self.wish_id = cog, wish_id
         self.game = ui.TextInput(max_length=100, placeholder="e.g. Subnautica 2", default=v.game or None)
-        self.dates = ui.TextInput(style=discord.TextStyle.paragraph, required=False, max_length=500,
-                                  placeholder="Beta: 9 Jan 2027\nEarly access: Feb 2027\nRelease: Q3 2027\n"
-                                              "DLC Season 1: 2028", default=v.dates or None)
         self.platforms = ui.TextInput(required=False, max_length=120, placeholder="e.g. PC, PS5, Xbox",
                                       default=v.platforms or None)
         self.links = ui.TextInput(style=discord.TextStyle.paragraph, required=False, max_length=800,
@@ -242,31 +251,69 @@ class WishModal(ui.Modal):
         self.note = ui.TextInput(required=False, max_length=150, placeholder="e.g. Deluxe edition gets 3 days early "
                                  "access", default=v.note or None)
         self.add_item(ui.Label(text="Game", component=self.game))
-        self.add_item(ui.Label(text="Dates", description="One per line. Rough is fine: Feb 2027, Q3 2027, Summer, "
-                               "2028, TBA. Steam fills in missing ones.", component=self.dates))
-        self.add_item(ui.Label(text="Platforms", component=self.platforms))
+        self.add_item(ui.Label(text="Platforms", description="Steam fills in PC/Mac/Linux if empty",
+                               component=self.platforms))
         self.add_item(ui.Label(text="Links", description="Store page, trailer, website (Steam is added "
                                "automatically)", component=self.links))
         self.add_item(ui.Label(text="Note", component=self.note))
 
-    def values(self) -> WishValues:
-        return WishValues(self.game.value.strip(), self.dates.value or "", self.platforms.value or "",
-                          self.links.value or "", (self.note.value or "").strip())
+    def values(self) -> InfoValues:
+        return InfoValues(self.game.value.strip(), self.platforms.value or "", self.links.value or "",
+                          (self.note.value or "").strip())
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
-        await self.cog.save_wish(interaction, self.values(), self.wish_id)
+        await self.cog.save_info(interaction, self.values(), self.wish_id)
 
 
-class FixWishView(ui.View):
+ROUGH = "Rough is fine: 9 Jan 2027, Feb 2027, Q3 2027, Summer 2027, 2028, TBA"
+
+
+class DatesModal(ui.Modal):
+    def __init__(self, cog: Any, wish_id: int, game_name: str, values: DateValues | None = None,
+                 first_time: bool = False) -> None:
+        title = f"{'Step 2 of 2: ' if first_time else ''}Dates for {game_name}"
+        super().__init__(title=title[:45])
+        v = values or DateValues()
+        self.cog, self.wish_id = cog, wish_id
+        self.early = ui.TextInput(required=False, max_length=200, placeholder="e.g. Feb 2027  or  Open beta: 9 Jan 2027",
+                                  default=v.early or None)
+        self.release = ui.TextInput(required=False, max_length=100, placeholder="e.g. Q3 2027",
+                                    default=v.release or None)
+        self.dlc = ui.TextInput(style=discord.TextStyle.paragraph, required=False, max_length=400,
+                                placeholder="One per line, e.g.\nSeason 1: Q1 2028\nBig expansion: TBA",
+                                default=v.dlc or None)
+        self.add_item(ui.Label(text="🧪 Beta / Early access", description=ROUGH, component=self.early))
+        self.add_item(ui.Label(text="🚀 Release", description="Leave empty to use Steam's date (if it's on Steam)",
+                               component=self.release))
+        self.add_item(ui.Label(text="➕ DLC / Seasons", description="Name: date, one per line", component=self.dlc))
+
+    def values(self) -> DateValues:
+        return DateValues(self.early.value or "", self.release.value or "", self.dlc.value or "")
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await self.cog.save_dates(interaction, self.wish_id, self.values())
+
+
+class FixItView(ui.View):
     """"Fix it": opens the form again, filled in as before, so nothing has to be typed twice."""
 
-    def __init__(self, cog: Any, values: WishValues, wish_id: int | None) -> None:
+    def __init__(self, modal_factory) -> None:
         super().__init__(timeout=900)
-        self.cog, self.values, self.wish_id = cog, values, wish_id
+        self.modal_factory = modal_factory
 
     @ui.button(label="Fix it", emoji="✏️", style=discord.ButtonStyle.primary)
     async def fix(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        await interaction.response.send_modal(WishModal(self.cog, self.values, self.wish_id))
+        await interaction.response.send_modal(self.modal_factory())
+
+
+def step_two(wish: WishGame, text: str) -> ui.LayoutView:
+    """After the info form: step 2, the dates."""
+    container = ui.Container(accent_colour=COLOR_WISHLIST)
+    container.add_item(ui.TextDisplay(text + "\n**Step 2 of 2:** add its dates (beta / early access, release, DLC)."))
+    container.add_item(ui.ActionRow(WishButton("dates", wish.id, label="Add the dates")))
+    view = ui.LayoutView(timeout=None)
+    view.add_item(container)
+    return view
 
 
 class BuyPartView(ui.View):
@@ -332,23 +379,25 @@ class WishlistButton(ui.DynamicItem[ui.Button], template=r"wl:(?P<action>add|min
     async def callback(self, interaction: discord.Interaction) -> None:
         cog = _cog(interaction)
         if self.action == "add":
-            await interaction.response.send_modal(WishModal(cog))
+            await interaction.response.send_modal(InfoModal(cog))
         else:
             await cog.show_mine(interaction)
 
 
 class WishButton(ui.DynamicItem[ui.Button],
-                 template=r"wi:(?P<action>buy|interested|out|edit|remove):(?P<id>\d+)"):
+                 template=r"wi:(?P<action>buy|interested|out|edit|dates|remove):(?P<id>\d+)"):
     LABELS = {
         "buy": ("I'll buy it", "🛒", discord.ButtonStyle.success),
         "interested": ("Interested", "⭐", discord.ButtonStyle.primary),
         "out": ("Not for me", None, discord.ButtonStyle.secondary),
-        "edit": ("Edit", "✏️", discord.ButtonStyle.secondary),
+        "edit": ("Edit info", "✏️", discord.ButtonStyle.secondary),
+        "dates": ("Edit dates", "📅", discord.ButtonStyle.secondary),
         "remove": ("Remove", "🗑️", discord.ButtonStyle.danger),
     }
 
-    def __init__(self, action: str, wish_id: int) -> None:
-        label, emoji, style = self.LABELS[action]
+    def __init__(self, action: str, wish_id: int, label: str | None = None) -> None:
+        default_label, emoji, style = self.LABELS[action]
+        label = label or default_label
         super().__init__(ui.Button(label=label, emoji=emoji, style=style, custom_id=f"wi:{action}:{wish_id}"))
         self.action = action
         self.wish_id = wish_id

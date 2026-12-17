@@ -133,31 +133,29 @@ Games members are **waiting for** (not out yet, early access, or a DLC coming) l
 one message that the bot edits in place (no new posts, no pings):
 
 - a **release timeline** picture: one row per game, the next 12 months as columns, a coloured dot for each date
-  (🟣 beta, 🟠 early access, 🟢 release, 🔵 DLC/season), a red "today" line, and how many will buy it. Rough dates
+  (🟠 beta / early access, 🟢 release, 🔵 DLC/season), a red "today" line, and how many will buy it. Rough dates
   ("Q3 2027", "Summer") get a soft bar over the months they could fall in; dates further away and "TBA" go into
   the **Later** column,
 - **Who will buy what** under it, with clickable names and what each person will buy
   (`🛒 @Luna (Early access) @Dominik · ⭐ @Seraneri`),
 - a menu to **open a game** (just for you): all its dates (with "in 3 weeks" for exact days), platforms, links, a note,
-  who will buy and who is interested, and the buttons **🛒 I'll buy it** (asks which part: beta, early access,
-  release, a DLC), **⭐ Interested** and **Not for me**. **Everyone** can **✏️ Edit** a game (dates move,
+  who will buy and who is interested, and the buttons **🛒 I'll buy it** (asks which part: beta / early access,
+  release, a DLC), **⭐ Interested** and **Not for me**. **Everyone** can **✏️ Edit info** and **📅 Edit dates** (dates move,
   and whoever added it may not be around); the card shows who changed it last. **🗑️ Remove** (the game and
   everyone's sign-ups) is only for whoever added it and admins,
 - **➕ Add a game** and **📋 My wishlist**.
 
-The **Add a game** form has the game, its **dates** (one per line), platforms, links and a note:
+**➕ Add a game** takes two short forms:
 
-```
-Open beta: 9 Jan 2027
-Early access: Feb 2027
-Release: Q3 2027
-DLC Season 1: 2028
-```
+1. **Game info**: the game, platforms, links (one per line, e.g. `Trailer: https://youtu.be/…`) and a note.
+2. **Dates** (the **Add the dates** button right after step 1): one field each for **🧪 Beta / Early access**,
+   **🚀 Release** and **➕ DLC / Seasons**. All are optional. A date can carry a name (`Open beta: 9 Jan 2027`,
+   `Season 1: Q3 2027`); DLC / Seasons takes one per line.
+
+Beta and early access are one kind of date: both mean "play it before the release".
 
 Dates can be exact (`9 Jan 2027`, `09.01.2027`) or rough: a month (`Feb 2027`), quarter (`Q3 2027`), half
-(`H2 2027`), season (`Summer 2027`), `early/mid/late 2027`, a year, or `TBA`. German month names work too. A line
-starts with Beta (also alpha, playtest), Early access, Release (also launch) or DLC (also season, expansion,
-update). A single date without a name is the release.
+(`H2 2027`), season (`Summer 2027`), `early/mid/late 2027`, a year, or `TBA`. German month names work too.
 
 **Steam fills the gaps** (no API key needed): if the game is on Steam, the bot adds the store link, the artwork and,
 if no release date was typed (or it was typed as TBA), Steam's release date, marked "from Steam" and checked again

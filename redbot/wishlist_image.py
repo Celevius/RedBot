@@ -1,5 +1,5 @@
 """Draws the game wishlist as a release timeline (design B): one row per game, the next 12 months as columns,
-and a dot for each date (beta, early access, release, DLC). Vague dates ("Q3 2027", "Summer") get a soft bar over
+and a dot for each date (beta / early access, release, DLC). Vague dates ("Q3 2027", "Summer") get a soft bar over
 the months they could fall in; dates further out and "TBA" go into the "Later" column.
 
 Discord can't draw this itself, so the bot renders a PNG and puts it into the wishlist message. The text under the
@@ -32,7 +32,7 @@ TXT = (242, 243, 245)
 MUTED = (148, 155, 164)
 RED = (255, 75, 85)
 GREEN = (61, 220, 132)
-KIND_COLOURS = {"beta": (170, 110, 240), "early_access": (245, 150, 50), "release": GREEN, "dlc": (60, 160, 250)}
+KIND_COLOURS = {"early_access": (245, 150, 50), "release": GREEN, "dlc": (60, 160, 250)}
 
 
 @dataclass
