@@ -6,9 +6,9 @@ How it works:
     next to the database, i.e. inside the Docker volume). The newest BACKUP_KEEP_DAYS daily backups are kept.
   * The Windows auto-updater also makes one right before it installs a new version ("before-update"), so a
     rollback can also take the data back to how it was before that update (scripts/windows/rollback.ps1).
-  * The watchdog copies the zips out of the Docker volume to BACKUP_COPY_DIR on the host (see the README), and
-    BACKUP_WEBHOOK_URL optionally posts the daily backup to a private Discord channel, so a broken disk on the
-    server doesn't take the backups with it.
+  * Off the server (Dominik 2026-12-18: a broken disk must not take the backups along): the daily backup is posted
+    to a private Discord channel picked with /redbot backup channel (and/or BACKUP_WEBHOOK_URL). The watchdog also
+    copies the zips out of the Docker volume to BACKUP_COPY_DIR on the host (best another disk).
 
 The game-server password key (redbot-secret.key) is in the zips kept on the server, but never in the one posted to
 Discord: whoever reads that channel must not be able to read the passwords.
@@ -49,6 +49,7 @@ KINDS = ("daily", "before-update", "manual")
 KEEP_OTHER = 5                       # before-update and manual backups: the newest 5 of each are kept
 CHECK_EVERY = 600                    # the bot looks every 10 minutes whether today's backup is due
 DISCORD_FILE_LIMIT = 10 * 1024 * 1024  # bots and webhooks may upload 10 MB per message
+CHANNEL_META = "backup_channel"        # "<guild id>:<channel id>" set with /redbot backup channel
 _NAME = re.compile(r"^redbot-(daily|before-update|manual)-(\d{4}-\d{2}-\d{2}_\d{6})(?:-([\w.\-]+))?\.zip$")
 
 
@@ -223,6 +224,7 @@ class BackupManager:
         self._task: asyncio.Task | None = None
         self._failed_alerted = False
         self.last_error: str | None = None
+        self.last_offsite: dt.datetime | None = None
 
     def start(self) -> None:
         if self.keep_days <= 0:
@@ -265,15 +267,27 @@ class BackupManager:
             await self.bot.health.alert("✅ The daily database backup works again.")
         self._failed_alerted = False
         self.last_error = None
-        if self.webhook_url:
-            await self.send_offsite(now)
+        await self.send_offsite(now)
         return path
 
-    async def send_offsite(self, now: dt.datetime) -> bool:
-        """Post a copy (without the password key) to BACKUP_WEBHOOK_URL. Never raises."""
-        session = getattr(self.bot, "http_session", None)
-        if session is None:
-            return False
+    # ---- copy off the server: a private Discord channel (/redbot backup channel) and/or BACKUP_WEBHOOK_URL ----
+    async def offsite_channel(self) -> tuple[int, int] | None:
+        """(guild id, channel id) set with /redbot backup channel, or None."""
+        value = await self.bot.db.get_meta(CHANNEL_META)
+        if not value or ":" not in value:
+            return None
+        guild_id, channel_id = value.split(":", 1)
+        return int(guild_id), int(channel_id)
+
+    async def set_offsite_channel(self, guild_id: int | None, channel_id: int | None) -> None:
+        await self.bot.db.set_meta(CHANNEL_META, f"{guild_id}:{channel_id}" if guild_id and channel_id else "")
+
+    async def send_offsite(self, now: dt.datetime, *, reason: str = "daily") -> list[str]:
+        """Post a copy (without the password key) to the backup channel and BACKUP_WEBHOOK_URL. Returns where it
+        went. Never raises: problems are reported to the alert channel."""
+        target = await self.offsite_channel()
+        if not target and not self.webhook_url:
+            return []
         try:
             with tempfile.TemporaryDirectory(prefix="redbot-offsite-") as tmp:
                 path = await asyncio.to_thread(create_backup, self.database_path, tmp, "daily", "",
@@ -281,27 +295,55 @@ class BackupManager:
                 data = path.read_bytes()
                 name = path.name
         except Exception as exc:
-            log.warning("Could not prepare the backup for BACKUP_WEBHOOK_URL: %s", exc)
-            return False
+            log.warning("Could not prepare the backup for Discord: %s", exc)
+            await self.bot.health.alert(f"⚠️ Could not prepare the backup copy for Discord: {exc}"[:500], mention=True)
+            return []
         if len(data) > DISCORD_FILE_LIMIT:
             await self.bot.health.alert(
-                f"⚠️ Today's backup is {len(data) / 1e6:.1f} MB, too big for Discord (10 MB), so it was only "
-                "saved on the server. Use BACKUP_COPY_DIR for a copy elsewhere.")
-            return False
+                f"⚠️ The backup is {len(data) / 1e6:.1f} MB, too big for Discord (10 MB), so it was only saved on "
+                "the server. Use BACKUP_COPY_DIR on another disk instead.", mention=True)
+            return []
         import discord  # only inside the running bot
 
-        try:
-            webhook = discord.Webhook.from_url(self.webhook_url, session=session)
-            await webhook.send(
-                f"🗄️ RedBot daily backup, {now.astimezone(self.tz):%Y-%m-%d %H:%M} ({len(data) / 1e6:.2f} MB). "
-                "Game server passwords are not readable from this copy.",
-                file=discord.File(io.BytesIO(data), filename=name), username="RedBot backups",
-                allowed_mentions=discord.AllowedMentions.none())
-            return True
-        except Exception as exc:
-            log.warning("Could not post the backup to BACKUP_WEBHOOK_URL: %s", exc)
-            await self.bot.health.alert(f"⚠️ Could not post today's backup to Discord: {exc}"[:500])
-            return False
+        text = (f"🗄️ RedBot {'daily ' if reason == 'daily' else ''}backup, {now.astimezone(self.tz):%Y-%m-%d %H:%M} "
+                f"({len(data) / 1e6:.2f} MB). To restore it, download the file to the server and run "
+                "`restore-backup.ps1 -File <path>`. Game server passwords are not readable from this copy.")
+        sent: list[str] = []
+        if target:
+            channel = self.bot.get_channel(target[1])
+            try:
+                if channel is None:
+                    channel = await self.bot.fetch_channel(target[1])
+                await channel.send(text, file=discord.File(io.BytesIO(data), filename=name),
+                                   allowed_mentions=discord.AllowedMentions.none(), silent=True)
+                sent.append(f"<#{target[1]}>")
+            except Exception as exc:
+                log.warning("Could not post the backup to channel %s: %s", target[1], exc)
+                await self.bot.health.alert(
+                    f"⚠️ Could not post the backup to <#{target[1]}>: {exc}. The bot needs View Channel, Send "
+                    "Messages and Attach Files there (or pick another channel with `/redbot backup channel`)."[:600],
+                    mention=True)
+        if self.webhook_url:
+            session = getattr(self.bot, "http_session", None)
+            try:
+                webhook = discord.Webhook.from_url(self.webhook_url, session=session)
+                await webhook.send(text, file=discord.File(io.BytesIO(data), filename=name),
+                                   username="RedBot backups", allowed_mentions=discord.AllowedMentions.none())
+                sent.append("BACKUP_WEBHOOK_URL")
+            except Exception as exc:
+                log.warning("Could not post the backup to BACKUP_WEBHOOK_URL: %s", exc)
+                await self.bot.health.alert(f"⚠️ Could not post the backup to BACKUP_WEBHOOK_URL: {exc}"[:500],
+                                            mention=True)
+        if sent:
+            self.last_offsite = now
+        return sent
+
+    async def backup_now(self) -> tuple[Path, list[str]]:
+        """Backup on request (/redbot backup now): saved on the server and posted off it. Raises if saving fails."""
+        now = dt.datetime.now(dt.timezone.utc)
+        path = await asyncio.to_thread(create_backup, self.database_path, self.backup_dir, "manual", "", now=now)
+        await asyncio.to_thread(prune, self.backup_dir, self.keep_days)
+        return path, await self.send_offsite(now, reason="manual")
 
 
 def _cli(argv: list[str] | None = None) -> int:

@@ -12,8 +12,11 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 - **Daily database backups** (Dominik). Every day after 4:00 the bot saves a checked copy of everything (board,
   stats, events, recaps, wishlist, game servers) into `backups` in the data volume and keeps 14 days. The Windows
   auto-updater also makes one right before every update. The watchdog copies them out of Docker to
-  `BACKUP_COPY_DIR` (best another disk), and `BACKUP_WEBHOOK_URL` can post the daily one to a private Discord channel
-  (without the password key). A failed backup is reported to the alert channel. See "Backups" in the README.
+  `BACKUP_COPY_DIR`. A failed backup is reported to the alert channel. See "Backups" in the README.
+- **Backups off the server** (Dominik: the backups must survive a broken disk). `/redbot backup channel #channel`
+  posts the daily backup to a private Discord channel (only channels @everyone can't see; without the game server
+  password key). `/redbot backup now` makes one on request, `/redbot backup status` shows the last backups and
+  warns when nothing is copied off the server. Hosts can use `BACKUP_WEBHOOK_URL` instead.
 - **`rollback.ps1`**: Luna can go back to the previous version in under a minute when an update breaks something,
   optionally with the data from before that update (`-RestoreDatabase`). The version left behind isn't installed
   again; the next release is. `-PauseUpdates` stops updates until `auto-update.ps1 -Resume`.

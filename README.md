@@ -308,6 +308,9 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot servers host-role [role]` | Manage Server | Members with this role can add their own game servers. Without a role: only admins. |
 | `/redbot servers list` | Manage Server | Show every saved game server (also dead ones) with status and since when, when players were last on it, status check address and host, and pick one to change, check or remove. |
 | `/redbot servers remove server` | Manage Server | Remove a saved game server, e.g. one that doesn't exist any more. Pick it from the list Discord suggests. |
+| `/redbot backup channel [channel]` | Manage Server | Private channel (only admins can see it) that gets the daily database backup, so it survives a broken disk on the server. Posts one right away. Empty: stop posting. |
+| `/redbot backup now` | Manage Server | Back up the database now (saved on the server and posted to the backup channel). |
+| `/redbot backup status` | Manage Server | When the last backups were made, how many are kept, and whether a copy goes off the server. |
 | `/redbot private-replies minutes` | Manage Server | How many minutes the bot's private replies ("Only you can see this") stay before they disappear (default 5, `0` = never, max 14). |
 | `/redbot board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
@@ -546,7 +549,8 @@ A backup is a zip with the database (checked with SQLite's integrity check) and 
 | --- | --- |
 | `backups` folder in the data volume (`C:\data\backups` in the container) | The newest `BACKUP_KEEP_DAYS` daily backups (default 14) and the last 5 from before updates. |
 | `BACKUP_COPY_DIR` on the host (default: the `backups` folder in the RedBot folder) | The Windows watchdog copies every new backup there within 5 minutes and keeps copies for 30 days. Survives the Docker volume being deleted. **Point it to another disk or a network share** (e.g. `BACKUP_COPY_DIR=D:\RedBot-backups`) so a broken disk doesn't take the backups with it. |
-| `BACKUP_WEBHOOK_URL` (optional) | A Discord webhook of a private admin channel: the daily backup is posted there too, off the server. This copy leaves out the password key, so saved game server passwords can't be read from it. Up to 10 MB. |
+| **Backup channel in Discord** (`/redbot backup channel #channel`, recommended) | The daily backup is also posted to a private channel, **off the server**, so a broken disk doesn't take it along (Dominik's choice). Only a channel @everyone can't see is accepted, and only while the bot is in one server (the file holds every server's data). This copy leaves out the password key, so saved game server passwords can't be read from it. Up to 10 MB. |
+| `BACKUP_WEBHOOK_URL` (optional, host) | Same, to a Discord webhook set in `.env`. |
 
 Keep a copy of `.env` somewhere safe as well (it has the bot token and, if set, `SERVER_SECRET_KEY`).
 
@@ -557,6 +561,9 @@ Restore (Windows with Docker, elevated PowerShell in the RedBot folder):
 .\scripts\windows\restore-backup.ps1                                               # the newest one
 .\scripts\windows\restore-backup.ps1 -File redbot-daily-2026-12-18_030000.zip      # a specific one
 ```
+
+A backup from the Discord channel: download the zip, copy it to the server, then
+`restore-backup.ps1 -File C:\path\to\redbot-daily-....zip`.
 
 It backs up the current state first, stops the bot, puts the backup in place (the replaced database is kept as
 `redbot.sqlite3.before-restore-<time>`), starts the bot and waits until it's healthy. Everything after the backup is
@@ -766,7 +773,7 @@ and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (S
 `redbot/recap_image.py` (activity recap: schedule, numbers, poster picture), `redbot/members.py` (member name lookup),
 `redbot/cogs/wishlist.py` + `redbot/wishlist.py` + `redbot/wishdates.py` + `redbot/wishlist_image.py` (game wishlist:
 message and card, date parsing, timeline picture).
-`redbot/backup.py` (daily database backups, `python -m redbot.backup`).
+`redbot/backup.py` + `redbot/cogs/backup.py` (daily database backups, `/redbot backup`, `python -m redbot.backup`).
 `tests/test_integration.py` runs the features together on a real bot; features must only use each other's public
 functions.
 

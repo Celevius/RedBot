@@ -186,6 +186,23 @@ class Admin(commands.Cog):
                                channel: app_commands.Transform[Any, TextChannelOption]) -> None:
         await self.bot.get_cog("Wishlist").configure_channel(interaction, channel)
 
+    # ------------------------------------------------------------------ /redbot backup ...
+    backup = app_commands.Group(name="backup", description="Database backups", parent=redbot)
+
+    @backup.command(name="channel", description="Private channel that gets the daily database backup (off the server)")
+    @app_commands.describe(channel="A channel only admins can see. Leave empty to stop posting backups")
+    async def backup_channel(self, interaction: discord.Interaction,
+                             channel: app_commands.Transform[Any, TextChannelOption] | None = None) -> None:
+        await self.bot.get_cog("Backup").set_channel(interaction, channel)
+
+    @backup.command(name="now", description="Back up the database right now")
+    async def backup_now(self, interaction: discord.Interaction) -> None:
+        await self.bot.get_cog("Backup").now(interaction)
+
+    @backup.command(name="status", description="When the last backups were made and where they go")
+    async def backup_status(self, interaction: discord.Interaction) -> None:
+        await self.bot.get_cog("Backup").status(interaction)
+
     # ------------------------------------------------------------------ /redbot private-replies
     @redbot.command(name="private-replies",
                     description="Delete the bot's \"Only you can see this\" replies after some minutes")

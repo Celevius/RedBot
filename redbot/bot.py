@@ -71,6 +71,7 @@ class RedBot(commands.Bot):
         await self.load_extension("redbot.cogs.recap")
         await self.load_extension("redbot.cogs.servers")
         await self.load_extension("redbot.cogs.wishlist")
+        await self.load_extension("redbot.cogs.backup")
         await self.load_extension("redbot.cogs.admin")
         # Buttons and menus keep working after restarts.
         self.add_dynamic_items(BoardButton, AddGameButton, JoinPick, StillPlayingButton, CalendarButton, PickSession,
