@@ -433,13 +433,21 @@ cmd /c "docker logs -f redbot 2>&1"                                            #
 The deploy script waits until the bot is logged in and healthy. If the new build doesn't get there, it starts
 the version that ran before again. The data lives in the `redbot-data` volume and is kept on every update.
 
-Then set up automatic updates and health alerts once (see [Automatic updates and health alerts](#automatic-updates-and-health-alerts)):
+Then set up health alerts once (see [Automatic updates and health alerts](#automatic-updates-and-health-alerts)).
+`-NoAutoUpdate` installs only the watchdog, so nothing is updated without a person:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\windows\install-host-tasks.ps1   # elevated PowerShell
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\install-host-tasks.ps1 -NoAutoUpdate   # elevated PowerShell
 ```
 
-After that, new releases are installed by themselves. Run the deploy script by hand only after changing `.env`.
+**Updates are installed by hand.** To install a new release, run in the RedBot folder:
+
+```powershell
+git pull
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\docker-deploy.ps1
+```
+
+Also run the deploy script after changing `.env`.
 Don't start the bot with any other script or task: Docker starts it again after a reboot by itself.
 
 Good to know:
@@ -559,6 +567,8 @@ database. `python -m redbot.health` reads it and says *unhealthy* if the bot has
 (`HEALTHCHECK` in the Dockerfiles), so `docker ps` shows `(healthy)` or `(unhealthy)` next to the bot.
 
 ### Automatic updates (Windows with Docker)
+
+*Optional, and not used on the Redemption server, where updates are installed by hand (see above).*
 
 `scripts\windows\install-host-tasks.ps1` (elevated PowerShell) registers two scheduled tasks that run as SYSTEM,
 also when nobody is logged in: **RedBot Auto-Update** (every 15 minutes) and **RedBot Watchdog** (every
