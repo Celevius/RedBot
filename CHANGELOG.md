@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.23.3] - 2026-12-18
+
 ### Changed
 - **A game picture set by an admin is used everywhere** (Dominik). Before, only the board card used the picture set
   with `/redbot board game-icon`; the game server cards, event cards, wishlist cards, Discord events and the recap
