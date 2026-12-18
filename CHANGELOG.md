@@ -16,6 +16,9 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 - **Blackboard notes are all the same width** (Dominik picked design B): every note gets a flat 1200x300 picture
   strip of the game, with a red "-50%" badge during a Steam sale. The blackboard channel now also needs the
   **Attach Files** permission (already in the invite link); without it notes show the small picture as before.
+- **`/nice`: the Nice hall of fame** (Dominik picked design A from the mockups): a private gold leaderboard of
+  every member's nice awards, most first, with each member's latest award and your own count. Says "Nothing to
+  see here." when an admin switched the easter eggs off.
 
 ## [0.25.1] - 2026-12-18
 
