@@ -80,9 +80,7 @@ def card_picture(game: Game | None) -> str | None:
     artwork, then the icon."""
     if game is None:
         return None
-    if game.icon_locked and game.icon_url:
-        return game.icon_url
-    return game.banner_url or game.icon_url
+    return game.wide_picture or game.icon_url
 
 
 async def get_text_channel(client: discord.Client, channel_id: int) -> discord.TextChannel | None:

@@ -319,11 +319,10 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
     if banner:
         container.add_item(header)
         container.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{banner}", description=title[:100])))
-    elif game and (game.banner_url or (game.icon_locked and game.icon_url)):
+    elif game and game.wide_picture:
         # An admin's picture (/redbot board game-icon) wins over the automatic artwork.
-        picture = game.icon_url if game.icon_locked and game.icon_url else game.banner_url
         container.add_item(header)
-        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(picture, description=title[:100])))
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.wide_picture, description=title[:100])))
     elif game and game.icon_url:
         container.add_item(ui.Section(header, accessory=ui.Thumbnail(game.icon_url)))
     else:

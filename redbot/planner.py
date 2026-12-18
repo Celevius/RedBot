@@ -189,9 +189,9 @@ def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str,
     header = ui.TextDisplay(f"-# {state}\n## {title}\n🗓️ <t:{int(s.starts_at)}:F> · <t:{int(s.starts_at)}:R>")
 
     container = ui.Container(accent_colour=COLOR_RUNNING if running else COLOR_SESSION)
-    if game and game.banner_url:
+    if game and game.wide_picture:  # an admin's picture (/redbot board game-icon) wins
         container.add_item(header)
-        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.banner_url, description=s.game_name[:100])))
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.wide_picture, description=s.game_name[:100])))
     elif game and game.icon_url:
         container.add_item(ui.Section(header, accessory=ui.Thumbnail(game.icon_url)))
     else:

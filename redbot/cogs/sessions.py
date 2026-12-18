@@ -516,8 +516,8 @@ class Sessions(commands.Cog):
         location = f"Sign up in #{channel.name}" if channel else "Discord"
         description = self._event_description(s)
         kwargs: dict[str, Any] = {}
-        game = await self.bot.db.get_game(s.game_key)
-        image = await self._fetch_image(game.banner_url if game else None)
+        game = await card_game(self.bot, s.game_key)
+        image = await self._fetch_image(game.wide_picture if game else None)
         if image:
             kwargs["image"] = image
         try:
@@ -557,6 +557,27 @@ class Sessions(commands.Cog):
             await event.edit(description=self._event_description(s)[:1000])
         except discord.HTTPException:
             log.info("Could not update Discord event %s", s.event_id)
+
+    async def refresh_event_pictures(self, guild_id: int, game_key: str) -> int:
+        """After an admin sets a game's picture (/redbot board game-icon): put it on the Discord events already
+        planned for that game. Returns how many events were updated."""
+        guild = self.bot.get_guild(guild_id)
+        planned = [s for s in await self.bot.db.upcoming_planned(guild_id) if s.game_key == game_key and s.event_id]
+        if guild is None or not planned:
+            return 0
+        game = await card_game(self.bot, game_key)
+        image = await self._fetch_image(game.wide_picture if game else None)
+        if not image:
+            return 0
+        done = 0
+        for s in planned:
+            try:
+                event = guild.get_scheduled_event(s.event_id) or await guild.fetch_scheduled_event(s.event_id)
+                await event.edit(image=image)
+                done += 1
+            except discord.HTTPException:
+                log.info("Could not change the picture of Discord event %s", s.event_id)
+        return done
 
     async def _move_event(self, s: PlannedSession) -> None:
         guild = self.bot.get_guild(s.guild_id)

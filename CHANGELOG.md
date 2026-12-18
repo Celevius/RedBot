@@ -8,6 +8,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **A game picture set by an admin is used everywhere** (Dominik). Before, only the board card used the picture set
+  with `/redbot board game-icon`; the game server cards, event cards, wishlist cards, Discord events and the recap
+  still showed the automatic Steam/Discord artwork. All of them now prefer the hand-set picture (one shared rule,
+  `Game.wide_picture`). Setting a picture also updates the Discord events already planned for that game; the other
+  places pick it up the next time they're drawn (server cards at the next status check).
+
 ## [0.23.2] - 2026-12-18
 
 ### Changed

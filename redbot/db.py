@@ -331,6 +331,14 @@ class Game:
     banner_url: str | None = None
     link_locked: bool = False  # store_url was set by an admin (/redbot board game-link)
 
+    @property
+    def wide_picture(self) -> str | None:
+        """The picture shown big (cards, events, recap): a picture an admin set (/redbot board game-icon) always wins,
+        then the automatic wide artwork. None means: show `icon_url` small, if there is one."""
+        if self.icon_locked and self.icon_url:
+            return self.icon_url
+        return self.banner_url
+
 
 @dataclass
 class WishGame:

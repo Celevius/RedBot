@@ -153,9 +153,9 @@ def render_wish_card(w: WishGame, game: Game | None, people: list[WishInterest],
     title = f"[{_esc(w.game_name)}]({game.store_url})" if game and game.store_url else _esc(w.game_name)
     header = ui.TextDisplay(f"-# {state}\n## {title}")
     container = ui.Container(accent_colour=COLOR_WISHLIST)
-    if game and game.banner_url:
+    if game and game.wide_picture:  # an admin's picture (/redbot board game-icon) wins
         container.add_item(header)
-        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.banner_url, description=w.game_name[:100])))
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.wide_picture, description=w.game_name[:100])))
     elif game and game.icon_url:
         container.add_item(ui.Section(header, accessory=ui.Thumbnail(game.icon_url)))
     else:
