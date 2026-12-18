@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-18
+
 ### Added
 - **69 easter eggs ("nice.")** for the Redemption vibe (Dominik picked design C from the mockups):
   - **Nice award in the recap:** a gold card with a 69 medal under the poster lists members who played exactly
