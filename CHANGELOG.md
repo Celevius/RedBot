@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-18
+
 ### Added
 - **`/nice`: the Nice hall of fame** (Dominik picked design A from the mockups): a private gold leaderboard of
   every member's nice awards, most first, with each member's latest award and your own count. Says "Nothing to
