@@ -168,3 +168,29 @@ def test_add_a_game_wording():
     text = str(render_footer().to_components())
     assert "Playing something else?" in text and "you just need to start the game for them to appear" in text
     assert "Alternatively you can manually add one to the board by clicking below." in text
+
+
+def test_games_without_art_get_the_animated_confused_gif():
+    """Dominik: a game without any art shows the confused Travolta GIF, still moving and as wide as the other cards."""
+    from redbot.banner_image import STRIP_HEIGHT, strip, with_badge
+    gif = compose(None, "Some Indie Game")
+    img = Image.open(io.BytesIO(gif))
+    assert img.format == "GIF" and img.n_frames > 10 and img.size == (WIDTH, HEIGHT)
+    assert len(gif) < 3 * 1024 * 1024  # far below Discord's upload limit
+    assert file_name(gif).endswith(".gif") and file_name(png(10, 10)).endswith(".png")
+    assert compose(b"not a picture", "Broken") == gif and compose(None, "Another game") == gif
+    for changed, height in ((strip(gif, "-50%"), STRIP_HEIGHT), (with_badge(gif, "-50% on Steam"), HEIGHT)):
+        img = Image.open(io.BytesIO(changed))  # a sale badge or the Blackboard strip keeps it animated
+        assert img.format == "GIF" and img.n_frames > 10 and img.size == (WIDTH, height)
+        assert len(changed) < 3 * 1024 * 1024
+
+
+def test_name_banner_if_the_gif_file_is_missing(monkeypatch, tmp_path):
+    from redbot import banner_image
+    monkeypatch.setattr(banner_image, "NO_ART_GIF", tmp_path / "gone.gif")
+    banner_image._no_art_gif.cache_clear()
+    try:
+        picture = compose(None, "Valheim")
+        assert picture.startswith(b"\x89PNG") and size(picture) == (WIDTH, HEIGHT)
+    finally:
+        banner_image._no_art_gif.cache_clear()

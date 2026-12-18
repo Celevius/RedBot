@@ -5,7 +5,8 @@ made narrow ones. So the bot redraws every game's artwork onto one fixed canvas 
 
 - wide art (Steam headers) is cropped to fill the canvas,
 - tall or square art (Discord covers, icons) sits in the middle on a blurred, darkened copy of itself,
-- a game without any art gets a dark banner with its name.
+- a game without any art gets the "confused Travolta" GIF (Dominik), animated, between plain dark sides; the
+  game's name is already in the card's heading. If that GIF file is missing, a dark banner with the name is drawn.
 
 Pictures are cached in memory, keyed by their source, so a card only downloads its art once.
 """
@@ -21,7 +22,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import aiohttp
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageSequence
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ CACHE_SIZE = 60
 RETRY_AFTER = 30 * 60             # a picture that didn't download is tried again after this
 VERSION = "1"                      # bump to redraw every banner after changing the drawing
 FONT_DIR = Path(__file__).parent / "assets" / "fonts"
+NO_ART_GIF = Path(__file__).parent / "assets" / "no-art-confused.gif"  # Dominik: shown for games without any art
 BG = (43, 45, 49)
 
 
@@ -41,7 +43,7 @@ def _font(size: int) -> ImageFont.FreeTypeFont:
 
 
 def compose(art: bytes | None, title: str) -> bytes:
-    """The banner as PNG bytes. Falls back to the name-only banner if the art can't be read."""
+    """The banner as PNG bytes, or as an animated GIF for a game without (readable) art (no_art_picture)."""
     canvas = None
     if art:
         try:
@@ -49,10 +51,29 @@ def compose(art: bytes | None, title: str) -> bytes:
         except Exception:  # broken or unsupported file: the name banner below is fine
             log.info("Could not read the artwork for %s", title)
     if canvas is None:
-        canvas = _name_banner(title)
-    out = io.BytesIO()
-    canvas.save(out, format="PNG")
-    return out.getvalue()
+        return no_art_picture(title)
+    return _png(canvas)
+
+
+def no_art_picture(title: str) -> bytes:
+    """The picture for a game without art: the confused GIF, else (file missing or broken) the name banner."""
+    return _no_art_gif() or _png(_name_banner(title))
+
+
+@lru_cache(maxsize=1)
+def _no_art_gif() -> bytes | None:
+    """NO_ART_GIF redrawn onto the board's fixed canvas (so the card is as wide as the others), still animated.
+    Drawn once. Plain dark sides and a pixel-doubling (nearest) zoom keep it near 1 MB; a blurred backdrop and a
+    smooth zoom made it 10 MB, over Discord's upload limit. The source is only 220 px wide, so it looks the same."""
+    try:
+        with Image.open(NO_ART_GIF) as gif:
+            frames = [(f.convert("RGB"), f.info.get("duration", gif.info.get("duration", 80)))
+                      for f in ImageSequence.Iterator(gif)]
+    except Exception:
+        log.warning("Could not read %s, games without art get the name banner", NO_ART_GIF)
+        return None
+    backdrop = Image.new("RGB", (WIDTH, HEIGHT), BG)
+    return _gif([_centred(backdrop, img, Image.NEAREST) for img, _ in frames], [d for _, d in frames])
 
 
 def _cover(img: Image.Image, w: int, h: int) -> Image.Image:
@@ -65,12 +86,21 @@ def _cover(img: Image.Image, w: int, h: int) -> Image.Image:
 def _from_art(img: Image.Image) -> Image.Image:
     if img.width / img.height >= CROP_ABOVE:
         return _cover(img, WIDTH, HEIGHT)
-    # Blurred background at quarter size (cheap), then the whole picture in the middle.
+    return _centred(_backdrop(img), img)
+
+
+def _backdrop(img: Image.Image) -> Image.Image:
+    """A blurred, darkened copy of the art filling the canvas (blurred at quarter size, which is cheap)."""
     small = _cover(img, WIDTH // 4, HEIGHT // 4).filter(ImageFilter.GaussianBlur(6))
     canvas = small.resize((WIDTH, HEIGHT), Image.BILINEAR)
-    canvas = Image.blend(canvas, Image.new("RGB", canvas.size, (0, 0, 0)), 0.45)
+    return Image.blend(canvas, Image.new("RGB", canvas.size, (0, 0, 0)), 0.45)
+
+
+def _centred(backdrop: Image.Image, img: Image.Image, resample=Image.LANCZOS) -> Image.Image:
+    """The whole picture, full height, in the middle of a copy of the backdrop."""
+    canvas = backdrop.copy()
     scale = HEIGHT / img.height
-    fg = img.resize((max(1, round(img.width * scale)), HEIGHT), Image.LANCZOS)
+    fg = img.resize((min(WIDTH, max(1, round(img.width * scale))), HEIGHT), resample)
     canvas.paste(fg, ((WIDTH - fg.width) // 2, 0))
     return canvas
 
@@ -113,28 +143,53 @@ def _png(img: Image.Image) -> bytes:
     return out.getvalue()
 
 
+def _gif(frames: list[Image.Image], durations: list[int]) -> bytes:
+    """Animated GIF with one shared palette and no dithering: per-frame palettes made the dither noise change from
+    frame to frame (e.g. after drawing a sale badge), which tripled the file."""
+    first = frames[0].quantize(256, dither=Image.Dither.NONE)
+    indexed = [first] + [f.quantize(palette=first, dither=Image.Dither.NONE) for f in frames[1:]]
+    for f in indexed:
+        f.info.pop("transparency", None)
+    out = io.BytesIO()
+    indexed[0].save(out, format="GIF", save_all=True, append_images=indexed[1:], duration=durations, loop=0)
+    return out.getvalue()
+
+
+def _each_frame(banner: bytes, change) -> bytes:
+    """Applies change(RGB image) -> image to the picture, to every frame of an animated GIF so it keeps moving."""
+    with Image.open(io.BytesIO(banner)) as img:
+        if getattr(img, "n_frames", 1) > 1:
+            frames = [(change(f.convert("RGB")), f.info.get("duration", 80)) for f in ImageSequence.Iterator(img)]
+            return _gif([f for f, _ in frames], [d for _, d in frames])
+        return _png(change(img.convert("RGB")))
+
+
 def with_badge(banner: bytes, text: str) -> bytes:
     """A board banner with a sale label ("-50% on Steam", Dominik picked sale design 2)."""
-    img = Image.open(io.BytesIO(banner)).convert("RGB")
-    _draw_badge(img, text, 56)
-    return _png(img)
+    def change(img: Image.Image) -> Image.Image:
+        _draw_badge(img, text, 56)
+        return img
+    return _each_frame(banner, change)
 
 
 def strip(banner: bytes, badge: str | None = None) -> bytes:
     """The middle of a board banner as a flat strip, so every Blackboard note is equally wide and stays short.
     badge: e.g. "-50%" during a Steam sale, drawn as a red label in the top right corner."""
-    img = Image.open(io.BytesIO(banner)).convert("RGB")
-    top = max(0, (img.height - STRIP_HEIGHT) // 2)
-    img = img.crop((0, top, img.width, top + STRIP_HEIGHT))
-    if badge:
-        _draw_badge(img, badge, 52)
-    return _png(img)
+    def change(img: Image.Image) -> Image.Image:
+        top = max(0, (img.height - STRIP_HEIGHT) // 2)
+        img = img.crop((0, top, img.width, top + STRIP_HEIGHT))
+        if badge:
+            _draw_badge(img, badge, 52)
+        return img
+    return _each_frame(banner, change)
 
 
 def file_name(png: bytes) -> str:
     """Attachment file name, from the picture's content: a card is edited exactly when its picture changed.
-    (0.20.0/0.20.1 named it after the art's link, so a card stuck on the name banner was never redrawn.)"""
-    return f"banner-{hashlib.sha1(png).hexdigest()[:12]}.png"
+    (0.20.0/0.20.1 named it after the art's link, so a card stuck on the name banner was never redrawn.)
+    Animated pictures (the no-art GIF) end in .gif, so Discord plays them."""
+    ext = "gif" if png[:6] in (b"GIF87a", b"GIF89a") else "png"
+    return f"banner-{hashlib.sha1(png).hexdigest()[:12]}.{ext}"
 
 
 def readable(data: bytes) -> bool:
