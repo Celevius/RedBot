@@ -104,6 +104,13 @@ class Config:
     # Private bot replies ("Only you can see this") are deleted after this many minutes (0 = never, max 14).
     # Admins can change it per server with /redbot private-replies.
     private_reply_minutes: int = 5
+    # Daily database backups (redbot/backup.py). Folder (default: "backups" next to the database), how many daily
+    # backups to keep (0 = no backups), the local hour after which the day's backup is made, and an optional
+    # Discord webhook that gets a copy (off the server, without the password key).
+    backup_dir: str | None = None
+    backup_keep_days: int = 14
+    backup_hour: int = 4
+    backup_webhook_url: str | None = None
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -128,4 +135,8 @@ class Config:
             server_check_seconds=max(30, int(os.environ.get("SERVER_CHECK_SECONDS", "") or "60")),
             server_secret_key=os.environ.get("SERVER_SECRET_KEY", "").strip() or None,
             private_reply_minutes=max(0, min(14, int(os.environ.get("PRIVATE_REPLY_DELETE_MINUTES", "") or "5"))),
+            backup_dir=os.environ.get("BACKUP_DIR", "").strip() or None,
+            backup_keep_days=max(0, int(os.environ.get("BACKUP_KEEP_DAYS", "") or "14")),
+            backup_hour=max(0, min(23, int(os.environ.get("BACKUP_HOUR", "") or "4"))),
+            backup_webhook_url=os.environ.get("BACKUP_WEBHOOK_URL", "").strip() or None,
         )

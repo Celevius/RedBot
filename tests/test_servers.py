@@ -109,7 +109,12 @@ async def test_tcp_check_and_offline():
         server.close()
         await server.wait_closed()
     status = await probe("auto", "127.0.0.1", port, timeout=0.3)
-    assert not status.online and f"TCP connection to 127.0.0.1:{port}: connection refused" in status.error
+    assert not status.online
+    if sys.platform == "win32":
+        # Windows retries a refused connection for about 2 s before giving up, so a 0.3 s check sees no answer.
+        assert f"TCP connection to 127.0.0.1:{port}:" in status.error
+    else:
+        assert f"TCP connection to 127.0.0.1:{port}: connection refused" in status.error
 
 
 def test_host_alias(monkeypatch):

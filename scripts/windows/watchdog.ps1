@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Checks every few minutes (scheduled task, see install-host-tasks.ps1) that RedBot is running and healthy,
   and posts to ALERT_WEBHOOK_URL from .env when it goes down and when it is back.
@@ -7,6 +7,7 @@
   If the bot stays unhealthy for -RestartAfterMinutes, the container is restarted once.
   While it stays down, a reminder is sent every -RemindHours.
   It can't report when the whole server is down; use HEARTBEAT_URL (README) for that.
+  It also copies new database backups out of the Docker volume to BACKUP_COPY_DIR (see README, "Backups").
 #>
 param(
     [string]$Name = "redbot",
@@ -66,3 +67,10 @@ if ($problem) {
     Set-StateValue $state "status" "ok"
 }
 Write-State "watchdog-state.json" $state
+
+# Copy new database backups out of the Docker volume (to another disk, if BACKUP_COPY_DIR points there).
+try {
+    Sync-RedBotBackups | Out-Null
+} catch {
+    Write-Log "Copying the backups failed: $_"
+}

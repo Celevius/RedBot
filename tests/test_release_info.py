@@ -20,10 +20,10 @@ def repo(tmp_path):
 
 def set_unreleased(root, body):
     path = root / "CHANGELOG.md"
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     start = text.index("## [Unreleased]")
     end = text.index("\n## [", start + 1)
-    path.write_text(text[:start] + "## [Unreleased]\n\n" + body + "\n" + text[end:])
+    path.write_text(text[:start] + "## [Unreleased]\n\n" + body + "\n" + text[end:], encoding="utf-8")
 
 
 def test_repository_is_consistent():
@@ -50,9 +50,9 @@ def test_prepare_moves_notes_and_bumps_everything(repo):
     assert new == f"{major}.{int(minor) + 1}.0"
     assert release_info.version(repo) == new
     assert release_info.package_version(repo) == new
-    assert f"Current version: **{new}**" in (repo / "README.md").read_text()
+    assert f"Current version: **{new}**" in (repo / "README.md").read_text(encoding="utf-8")
     assert release_info.notes(new, repo) == "### Added\n- Something new."
-    changelog = (repo / "CHANGELOG.md").read_text()
+    changelog = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
     # An empty Unreleased section stays on top for the next pull request.
     assert changelog.index("## [Unreleased]") < changelog.index(f"## [{new}] - 2027-01-02")
     assert release_info.unreleased_notes(changelog) == ""
@@ -61,12 +61,12 @@ def test_prepare_moves_notes_and_bumps_everything(repo):
 
 def test_prepare_without_notes_does_nothing(repo):
     set_unreleased(repo, "")
-    before = (repo / "CHANGELOG.md").read_text()
+    before = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
     assert release_info.prepare(root=repo) is None
-    assert (repo / "CHANGELOG.md").read_text() == before
+    assert (repo / "CHANGELOG.md").read_text(encoding="utf-8") == before
 
 
 def test_missing_unreleased_section_is_reported(repo):
     path = repo / "CHANGELOG.md"
-    path.write_text(path.read_text().replace("## [Unreleased]", "## Unreleased"))
+    path.write_text(path.read_text(encoding="utf-8").replace("## [Unreleased]", "## Unreleased"), encoding="utf-8")
     assert any("Unreleased" in p for p in release_info.problems(repo))

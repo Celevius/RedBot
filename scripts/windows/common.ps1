@@ -1,4 +1,4 @@
-<#
+﻿<#
   Shared helpers for the Windows host scripts (docker-deploy.ps1, auto-update.ps1, watchdog.ps1).
   Dot-source it:  . "$PSScriptRoot\common.ps1"
   Written for Windows PowerShell 5.1, which is what Windows Server 2019 has.
@@ -93,7 +93,7 @@ function New-DockerEnvFile {
     # redbot-data volume at C:\data, otherwise it is lost every time the container is replaced (that's how the
     # board channel kept getting "forgotten" after updates up to 0.6.2). So never pass these on, and pin the
     # database to the volume.
-    foreach ($k in @("DATABASE_PATH", "HEALTH_FILE", "LOG_FILE")) {
+    foreach ($k in @("DATABASE_PATH", "HEALTH_FILE", "LOG_FILE", "BACKUP_DIR")) {
         if ($values.ContainsKey($k)) {
             if ($k -eq "DATABASE_PATH" -and $values[$k] -and $values[$k] -ne "C:\data\redbot.sqlite3") {
                 Write-Log "Ignoring DATABASE_PATH=$($values[$k]) from .env: in Docker the database is always C:\data\redbot.sqlite3 (the redbot-data volume)."
@@ -212,18 +212,19 @@ function Start-RedBotContainer([string]$Image, [string]$Name, [string]$Volume) {
     }
 }
 
-function Invoke-RedBotDeploy {
-    <#
-      Builds the code in this folder and replaces the running bot with it, keeping .env and the data volume.
-      If the new version doesn't become healthy, the previous one is started again.
-      Returns @{ Ok; Version; Reason; RolledBack; Offline }.
-    #>
-    param([string]$Name = "redbot", [string]$Volume = "redbot-data", [string]$WindowsTag = "",
-          [switch]$SkipHealthCheck)
+function Get-ImageVersion([string]$Image) {
+    # The RedBot version an image was built from (its label), or $null if the image doesn't exist.
+    $out = Invoke-Docker @("image", "inspect", "--format", "{{ index .Config.Labels `"$VersionLabel`" }}", $Image) -AllowFail
+    if ($LASTEXITCODE -ne 0) { return $null }
+    $v = ($out | Select-Object -First 1)
+    if ($v -and $v -ne "<no value>") { return $v.Trim() }
+    return $null
+}
+
+function Build-RedBotImage([string]$WindowsTag = "") {
+    # Builds the code in this folder as image redbot:<version>. Returns @{ Ok; Version; Reason }.
     $version = Get-SourceVersion
     if (-not $WindowsTag) { $WindowsTag = Get-WindowsTag }
-    New-DockerEnvFile | ForEach-Object { Remove-Item $_ }   # fail early if the token is missing
-
     Write-Log "Building RedBot $version (base image $WindowsTag). The first build takes a while."
     $buildLog = New-Object System.Collections.Generic.List[string]
     $old = $ErrorActionPreference
@@ -237,54 +238,203 @@ function Invoke-RedBotDeploy {
         $ErrorActionPreference = $old
     }
     if ($buildExit -ne 0) {
-        # Nothing was touched yet: the old container keeps running.
         Write-Log ("docker build failed. Last lines:`n" + (($buildLog | Select-Object -Last 20) -join "`n"))
-        return @{ Ok = $false; Version = $version; Reason = "docker build failed (exit code $buildExit)"; RolledBack = $false; Offline = $false }
+        return @{ Ok = $false; Version = $version; Reason = "docker build failed (exit code $buildExit)" }
     }
+    return @{ Ok = $true; Version = $version; Reason = "" }
+}
 
+function Backup-RedBotDatabase([string]$Name, [string]$Kind = "before-update", [string]$Note = "") {
+    # Asks the running bot to back up its database (redbot/backup.py) into the data volume. Returns $true if it did.
+    # Never throws: a missing backup must not block an update (images before 0.21 can't do it yet).
+    $info = Get-ContainerInfo $Name
+    if (-not $info -or -not $info.State.Running) {
+        Write-Log "No backup before this step: the bot isn't running."
+        return $false
+    }
+    $out = Invoke-Docker @("exec", $Name, "C:\Python\python.exe", "-m", "redbot.backup", "create", "--kind", $Kind,
+                           "--note", $Note) -AllowFail
+    if ($LASTEXITCODE -eq 0) {
+        Write-Log "Database backed up: $(($out | Select-Object -Last 1))"
+        return $true
+    }
+    Write-Log "Could not back up the database first (the running version may be too old for backups): $($out -join ' ')"
+    return $false
+}
+
+function Invoke-RedBotDeploy {
+    <#
+      Builds the code in this folder and replaces the running bot with it, keeping .env and the data volume.
+      The database is backed up first. If the new version doesn't become healthy, the previous one is started again.
+      Returns @{ Ok; Version; Reason; RolledBack; Offline }.
+    #>
+    param([string]$Name = "redbot", [string]$Volume = "redbot-data", [string]$WindowsTag = "",
+          [switch]$SkipHealthCheck)
+    New-DockerEnvFile | ForEach-Object { Remove-Item $_ }   # fail early if the token is missing
+    $build = Build-RedBotImage $WindowsTag
+    if (-not $build.Ok) {
+        # Nothing was touched yet: the old container keeps running.
+        return @{ Ok = $false; Version = $build.Version; Reason = $build.Reason; RolledBack = $false; Offline = $false }
+    }
+    $running = Get-DeployedVersion $Name
+    if ($running -and $running -ne $build.Version) {
+        Backup-RedBotDatabase $Name "before-update" "from-$running-to-$($build.Version)" | Out-Null
+    }
+    return Switch-RedBotContainer -Image "redbot:$($build.Version)" -Version $build.Version -Name $Name -Volume $Volume `
+        -SkipHealthCheck:$SkipHealthCheck
+}
+
+function Switch-RedBotContainer {
+    <#
+      Replaces the running bot with the given image, keeping .env and the data volume. The replaced image is kept as
+      redbot:previous. If the new one doesn't become healthy, the replaced one is started again.
+      Returns @{ Ok; Version; Reason; RolledBack; Offline }.
+    #>
+    param([string]$Image, [string]$Version, [string]$Name = "redbot", [string]$Volume = "redbot-data",
+          [switch]$SkipHealthCheck)
     $previous = Get-ContainerInfo $Name
     $previousImage = $null
     if ($previous) {
-        $previousImage = $previous.Image
-        Invoke-Docker @("tag", $previousImage, "redbot:previous") | Out-Null
+        $previousImage = $previous.Image   # the image ID, so re-tagging redbot:previous below doesn't change it
+        $newId = (Invoke-Docker @("image", "inspect", "--format", "{{.Id}}", $Image) -AllowFail | Select-Object -First 1)
+        if ($newId -ne $previousImage) {
+            Invoke-Docker @("tag", $previousImage, "redbot:previous") | Out-Null
+        }
         Write-Log "Stopping the running bot (it is kept as image redbot:previous for a rollback)"
         Invoke-Docker @("rm", "-f", $Name) | Out-Null
     }
 
     $reason = $null
     try {
-        Start-RedBotContainer "redbot:$version" $Name $Volume
+        Start-RedBotContainer $Image $Name $Volume
     } catch {
         $reason = "docker run failed: $_"
     }
     if (-not $reason) {
         if ($SkipHealthCheck) {
-            Invoke-Docker @("tag", "redbot:$version", "redbot:latest") | Out-Null
-            return @{ Ok = $true; Version = $version; Reason = "health check skipped"; RolledBack = $false; Offline = $false }
+            Invoke-Docker @("tag", $Image, "redbot:latest") | Out-Null
+            return @{ Ok = $true; Version = $Version; Reason = "health check skipped"; RolledBack = $false; Offline = $false }
         }
-        Write-Log "Waiting until RedBot $version is logged in and healthy (up to 7 minutes)"
+        Write-Log "Waiting until RedBot $Version is logged in and healthy (up to 7 minutes)"
         $health = Wait-RedBotHealthy $Name
         if ($health.Ok) {
-            Invoke-Docker @("tag", "redbot:$version", "redbot:latest") | Out-Null
-            Remove-OldImages $version
-            return @{ Ok = $true; Version = $version; Reason = $health.Reason; RolledBack = $false; Offline = $false }
+            Invoke-Docker @("tag", $Image, "redbot:latest") | Out-Null
+            Remove-OldImages $Version
+            return @{ Ok = $true; Version = $Version; Reason = $health.Reason; RolledBack = $false; Offline = $false }
         }
         $reason = $health.Reason
         $logs = Invoke-Docker @("logs", "--tail", "15", $Name) -AllowFail
-        Write-Log "RedBot $version is not healthy: $reason. Last log lines:`n$($logs -join "`n")"
+        Write-Log "RedBot $Version is not healthy: $reason. Last log lines:`n$($logs -join "`n")"
     }
 
     # --- Roll back ---
     Invoke-Docker @("rm", "-f", $Name) -AllowFail | Out-Null
     if (-not $previousImage) {
-        return @{ Ok = $false; Version = $version; Reason = $reason; RolledBack = $false; Offline = $true }
+        return @{ Ok = $false; Version = $Version; Reason = $reason; RolledBack = $false; Offline = $true }
     }
     Write-Log "Rolling back to the previous version"
     try {
-        Start-RedBotContainer "redbot:previous" $Name $Volume
-        return @{ Ok = $false; Version = $version; Reason = $reason; RolledBack = $true; Offline = $false }
+        Start-RedBotContainer $previousImage $Name $Volume
+        return @{ Ok = $false; Version = $Version; Reason = $reason; RolledBack = $true; Offline = $false }
     } catch {
-        return @{ Ok = $false; Version = $version; Reason = "$reason. The rollback failed too: $_"; RolledBack = $false; Offline = $true }
+        return @{ Ok = $false; Version = $Version; Reason = "$reason. The rollback failed too: $_"; RolledBack = $false; Offline = $true }
+    }
+}
+
+# --- Backups ---------------------------------------------------------------------------------------------------
+
+function Get-VolumeFolder([string]$Volume = "redbot-data") {
+    # Where Docker keeps the data volume on this server (e.g. C:\ProgramData\docker\volumes\redbot-data\_data).
+    $out = Invoke-Docker @("volume", "inspect", "--format", "{{.Mountpoint}}", $Volume) -AllowFail
+    if ($LASTEXITCODE -ne 0) { return $null }
+    $path = ($out | Select-Object -First 1)
+    if ($path -and (Test-Path $path)) { return $path.Trim() }
+    return $null
+}
+
+function Get-BackupCopyFolder {
+    $dir = (Read-DotEnv)["BACKUP_COPY_DIR"]
+    if (-not $dir) { $dir = Join-Path $RepoRoot "backups" }   # ignored by git
+    return $dir
+}
+
+function Sync-RedBotBackups([string]$Volume = "redbot-data", [int]$KeepDays = 30) {
+    <#
+      Copies new backup zips out of the Docker volume to BACKUP_COPY_DIR (default: the "backups" folder here), so
+      they survive the volume being deleted, and on another disk or a network share also a broken disk.
+      Copies older than -KeepDays are deleted there. Returns the number of files copied.
+    #>
+    $source = Get-VolumeFolder $Volume
+    if (-not $source) { return 0 }
+    $source = Join-Path $source "backups"
+    if (-not (Test-Path $source)) { return 0 }
+    $target = Get-BackupCopyFolder
+    if (-not (Test-Path $target)) { New-Item -ItemType Directory -Path $target -Force | Out-Null }
+    $copied = 0
+    foreach ($file in Get-ChildItem -Path $source -Filter "redbot-*.zip") {
+        $dest = Join-Path $target $file.Name
+        if (-not (Test-Path $dest)) {
+            Copy-Item $file.FullName "$dest.partial" -Force
+            Move-Item "$dest.partial" $dest -Force
+            $copied++
+        }
+    }
+    Get-ChildItem -Path $target -Filter "redbot-*.zip" |
+        Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$KeepDays) } |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    if ($copied) { Write-Log "Copied $copied backup(s) to $target" }
+    return $copied
+}
+
+function Find-RedBotBackups([string]$Volume = "redbot-data") {
+    # Every backup zip in the volume and in BACKUP_COPY_DIR (one entry per file name), newest first.
+    $folders = @()
+    $vol = Get-VolumeFolder $Volume
+    if ($vol) { $folders += (Join-Path $vol "backups") }
+    $folders += Get-BackupCopyFolder
+    $seen = @{}
+    $found = foreach ($f in $folders) {
+        if (-not (Test-Path $f)) { continue }
+        foreach ($file in Get-ChildItem -Path $f -Filter "redbot-*.zip") {
+            if ($seen.ContainsKey($file.Name)) { continue }
+            $seen[$file.Name] = $true
+            $file
+        }
+    }
+    # The name holds the time (UTC), e.g. redbot-daily-2026-12-18_030000.zip, so sort by it.
+    return @($found | Sort-Object { ($_.Name -replace '^redbot-[a-z\-]+?-(\d{4}-\d{2}-\d{2}_\d{6}).*$', '$1') } -Descending)
+}
+
+function Restore-RedBotDatabase([string]$ZipPath, [string]$Volume = "redbot-data") {
+    <#
+      Puts the database from a backup zip into the data volume. The bot MUST be stopped. The replaced database is
+      kept next to it as redbot.sqlite3.before-restore-<time>. Returns that path (or $null).
+    #>
+    $data = Get-VolumeFolder $Volume
+    if (-not $data) { throw "Docker volume '$Volume' not found." }
+    $tmp = Join-Path $env:TEMP ("redbot-restore-" + [guid]::NewGuid().ToString("N"))
+    Expand-Archive -Path $ZipPath -DestinationPath $tmp -Force
+    try {
+        $db = Join-Path $tmp "redbot.sqlite3"
+        if (-not (Test-Path $db)) { throw "$ZipPath is not a RedBot backup (no redbot.sqlite3 inside)." }
+        $header = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($db), 0, 15)
+        if ($header -ne "SQLite format 3") { throw "The database in $ZipPath is damaged (not an SQLite file)." }
+        $current = Join-Path $data "redbot.sqlite3"
+        $kept = $null
+        if (Test-Path $current) {
+            $kept = "$current.before-restore-$(Get-Date -Format 'yyyy-MM-dd_HHmmss')"
+            Move-Item $current $kept
+        }
+        foreach ($suffix in @("-wal", "-shm", "-journal")) { Remove-Item "$current$suffix" -Force -ErrorAction SilentlyContinue }
+        Copy-Item $db $current
+        $key = Join-Path $tmp "redbot-secret.key"
+        if ((Test-Path $key) -and -not (Test-Path (Join-Path $data "redbot-secret.key"))) {
+            Copy-Item $key (Join-Path $data "redbot-secret.key")
+        }
+        Write-Log "Restored the database from $ZipPath$(if ($kept) { " (the replaced one is kept as $kept)" })"
+        return $kept
+    } finally {
+        Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 

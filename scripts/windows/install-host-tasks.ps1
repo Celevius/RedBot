@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Sets up automatic updates and the watchdog on a Windows Server that runs RedBot in Docker.
   Run it once in an elevated PowerShell, after docker-deploy.ps1 has started the bot.

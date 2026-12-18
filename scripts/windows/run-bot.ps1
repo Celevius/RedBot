@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Runs RedBot directly with Python (no Docker) and restarts it if it stops.
   Used by install-task.ps1, but can also be started by hand for testing.
