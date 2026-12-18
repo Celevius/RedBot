@@ -61,7 +61,8 @@ class Blackboard(commands.Cog):
     # ------------------------------------------------------------------ messages
     async def _view(self, n: BlackboardNote) -> discord.ui.LayoutView:
         return render_note(n, await card_game(self.bot, n.game_key), await self.bot.db.note_joins(n.id),
-                           nice=await nice.enabled(self.bot.db, n.guild_id))
+                           nice=await nice.enabled(self.bot.db, n.guild_id),
+                           number_69=await self.bot.db.is_note_69(n.guild_id, n.id))
 
     async def _post_note(self, channel, n: BlackboardNote, silent: bool) -> None:
         """A new message for the note. Not silent for new notes: Dominik wants members notified. Names are

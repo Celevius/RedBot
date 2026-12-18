@@ -33,6 +33,7 @@ import discord
 from discord import ui
 
 from .db import Game, PlannedSession
+from .nice import COLOR_NICE
 
 COLOR_SESSION = 0xFF4B55
 COLOR_RUNNING = 0x3DDC84
@@ -172,9 +173,10 @@ def _options(sessions: list[PlannedSession], counts: dict[int, tuple[int, int]],
 
 def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str, list[int]],
                         names: dict[int, str], now: float, can_cancel: bool,
-                        server_line: str | None = None) -> ui.LayoutView:
+                        server_line: str | None = None, number_69: bool = False) -> ui.LayoutView:
     """A single session, shown just to the member who picked it, with sign-up buttons.
-    server_line: the game server's status right now (e.g. "🟢 Server online · 3/10 players"), if it has one."""
+    server_line: the game server's status right now (e.g. "🟢 Server online · 3/10 players"), if it has one.
+    number_69: the server's 69th planned event, with the easter eggs on (nice.py): gold frame."""
     going, maybe = signups.get("going", []), signups.get("maybe", [])
     running = s.starts_at <= now < s.ends_at
     if s.status == "cancelled":
@@ -186,9 +188,11 @@ def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str,
     else:
         state = "PLANNED EVENT"
     title = f"[{_esc(s.game_name)}]({game.store_url})" if game and game.store_url else _esc(s.game_name)
+    if number_69:
+        state += " · #69, NICE."
     header = ui.TextDisplay(f"-# {state}\n## {title}\n🗓️ <t:{int(s.starts_at)}:F> · <t:{int(s.starts_at)}:R>")
 
-    container = ui.Container(accent_colour=COLOR_RUNNING if running else COLOR_SESSION)
+    container = ui.Container(accent_colour=COLOR_NICE if number_69 else COLOR_RUNNING if running else COLOR_SESSION)
     if game and game.wide_picture:  # an admin's picture (/redbot board game-icon) wins
         container.add_item(header)
         container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.wide_picture, description=s.game_name[:100])))

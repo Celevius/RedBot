@@ -31,7 +31,7 @@ import discord
 from discord import ui
 
 from .db import BlackboardNote, Game
-from .nice import nice_price
+from .nice import COLOR_NICE, nice_price
 
 COLOR_OPEN = 0x5865F2    # still looking for players
 COLOR_READY = 0x3DDC84   # enough players to plan it
@@ -97,14 +97,16 @@ def price_line(prices: dict, nice: bool = False) -> str | None:
 
 
 def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: float | None = None,
-                nice: bool = False) -> ui.LayoutView:
-    """One note in the blackboard channel, with its buttons. nice: the 69 easter eggs are on (nice.py)."""
+                nice: bool = False, number_69: bool = False) -> ui.LayoutView:
+    """One note in the blackboard channel, with its buttons. nice: the 69 easter eggs are on (nice.py);
+    number_69: this is the 69th note pinned on the server (gold frame, with nice on)."""
     now = now or time.time()
     ready = is_ready(n, len(joined))
     state = "READY TO PLAN" if ready else "LOOKING FOR PLAYERS"
     title = f"[{_esc(n.game_name)}]({game.store_url})" if game and game.store_url else _esc(n.game_name)
     header = ui.TextDisplay(f"-# {state} · pinned by <@{n.author_id}>\n## {title}")
-    container = ui.Container(accent_colour=COLOR_READY if ready else COLOR_OPEN)
+    gold = nice and number_69
+    container = ui.Container(accent_colour=COLOR_NICE if gold else COLOR_READY if ready else COLOR_OPEN)
     picture = game.wide_picture or game.icon_url if game else None
     if picture:
         container.add_item(ui.Section(header, accessory=ui.Thumbnail(picture)))
@@ -118,6 +120,8 @@ def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: fl
         lines.append(price)
     if n.note:
         lines.append(f"📝 „{_esc(n.note)}“")
+    if gold:
+        lines.append("-# 🏅 Note #69 on this blackboard. nice.")
     container.add_item(ui.TextDisplay("\n".join(lines)))
     container.add_item(ui.Separator())
     container.add_item(ui.ActionRow(NoteButton("join", n.id), NoteButton("plan", n.id, ready),

@@ -1254,7 +1254,33 @@ class Database:
         await self.conn.execute("INSERT INTO blackboard_joins (note_id, user_id, at) VALUES (?, ?, ?)",
                                 (cur.lastrowid, author_id, now))
         await self.conn.commit()
+        await self._count_pinned_note(guild_id, cur.lastrowid)
         return await self.get_note(cur.lastrowid)
+
+    async def _count_pinned_note(self, guild_id: int, note_id: int) -> None:
+        """Count every note ever pinned on the server (removed notes are deleted, so their rows can't be counted
+        later) and remember which one was the 69th, for the easter egg (nice.py)."""
+        key = f"blackboard_pinned:{guild_id}"
+        count = await self.get_meta(key)
+        if count is None:  # started counting in 0.25: the notes still on the blackboard are all we know of
+            async with self.conn.execute("SELECT COUNT(*) FROM blackboard_notes WHERE guild_id = ?",
+                                         (guild_id,)) as c:
+                n = (await c.fetchone())[0]
+        else:
+            n = int(count) + 1
+        await self.set_meta(key, str(n))
+        if n == 69:
+            await self.set_meta(f"blackboard_note_69:{guild_id}", str(note_id))
+
+    async def is_note_69(self, guild_id: int, note_id: int) -> bool:
+        return await self.get_meta(f"blackboard_note_69:{guild_id}") == str(note_id)
+
+    async def event_number(self, guild_id: int, session_id: int) -> int:
+        """The how-many-th event planned on this server this is (cancelled ones count, they were planned)."""
+        async with self.conn.execute(
+            "SELECT COUNT(*) FROM planned_sessions WHERE guild_id = ? AND id <= ?", (guild_id, session_id)
+        ) as cur:
+            return (await cur.fetchone())[0]
 
     async def get_note(self, note_id: int) -> BlackboardNote | None:
         async with self.conn.execute("SELECT * FROM blackboard_notes WHERE id = ?", (note_id,)) as cur:

@@ -412,8 +412,11 @@ class Sessions(commands.Cog):
         ids = {s.organizer_id, *signups.get("going", []), *signups.get("maybe", [])}
         names = await display_names(self.bot, s.guild_id, ids)
         game = await card_game(self.bot, s.game_key)
+        number_69 = (await nice.enabled(self.bot.db, s.guild_id)
+                     and await self.bot.db.event_number(s.guild_id, s.id) == 69)
         return render_session_card(s, game, signups, names, time.time(), self._can_cancel(interaction, s),
-                                   server_line=server_status_line(self.bot, s.guild_id, s.game_key))
+                                   server_line=server_status_line(self.bot, s.guild_id, s.game_key),
+                                   number_69=number_69)
 
     async def show_session(self, interaction: discord.Interaction, session_id: int) -> None:
         s = await self.bot.db.get_planned(session_id)

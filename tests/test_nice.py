@@ -208,3 +208,39 @@ async def test_member_stats_show_collected_awards(bot):
     await add_play(bot, 10, "valheim", 0, 1)
     view = await stats.build(1, 0, 10**10, "All time", member)
     assert "2 nice awards collected" in text_of(view)
+
+
+# ---------------------------------------------------------------------------------------------- second batch
+def test_server_card_gold_at_6_of_9():
+    from redbot.db import GameServer
+    from redbot.gameserver import ServerStatus
+    from redbot.server_cards import render_server_card
+    server = GameServer(1, 1, 10, "valheim", "Valheim", "1.2.3.4", 2456, "steam", None, None, None, False, None,
+                        None, 0)
+    six_of_nine = ServerStatus(True, 0, 6, 9)
+    gold = render_server_card(server, None, six_of_nine, nice=True)
+    assert gold.children[0].accent_colour == 0xF5C442 and "6 / 9 players** · nice." in text_of(gold)
+    assert "nice." not in text_of(render_server_card(server, None, six_of_nine))
+    assert "nice." not in text_of(render_server_card(server, None, ServerStatus(True, 0, 6, 10), nice=True))
+
+
+async def test_note_69_and_event_69(bot):
+    db = bot.db
+    for i in range(70):
+        note = await db.add_note(1, "valheim", "Valheim", 10, None, 2, None, 10**10)
+        if i == 68:
+            note_69 = note
+        if i == 5:
+            await db.delete_note(note.id)  # removed notes still count
+    assert await db.is_note_69(1, note_69.id) and not await db.is_note_69(1, note.id)
+    from redbot.blackboard import render_note
+    view = render_note(note_69, None, [10], nice=True, number_69=True)
+    assert "Note #69" in text_of(view) and view.children[0].accent_colour == 0xF5C442
+    assert "Note #69" not in text_of(render_note(note_69, None, [10], number_69=True))  # switched off
+
+    for i in range(69):
+        s = await db.create_planned(1, 10, "valheim", "Valheim", None, 10**9 + i, 10**9 + i + 3600, None)
+    assert await db.event_number(1, s.id) == 69
+    from redbot.planner import render_session_card
+    card = render_session_card(s, None, {}, {}, 0, False, number_69=True)
+    assert "#69, NICE." in text_of(card) and card.children[0].accent_colour == 0xF5C442
