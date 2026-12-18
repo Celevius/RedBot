@@ -5,7 +5,7 @@ Discord forms (modals) have no date picker, can't check anything before they clo
 event" first shows a private message with a picture of the month (past days dimmed, a dot on days that already
 have events, the picked day in red) and four menus: month (the next 12), day (a Discord menu holds 25 entries, so
 in a month with more days left the last entry "More days: 25-31 →" switches to the rest), hour (00-23, 24-hour
-clock) and minutes (:00 :15 :30 :45). Nothing can be mistyped, and
+clock) and minutes (5-minute steps). Nothing can be mistyped, and
 a time that has already passed is caught right there, before the form opens. "Next" opens the form with what can't
 be wrong: game, duration, reminder and the note. "Change date or time" moves an event with the same picker.
 """
@@ -28,7 +28,7 @@ from .timeparse import TimeParseError, check_future, zone_label
 PICKER_FILE = "month.png"
 PICKER_MONTHS = 12
 DAY_MENU_MAX = 25   # entries a Discord menu can hold
-MINUTES = [0, 15, 30, 45]
+MINUTES = list(range(0, 60, 5))  # Dominik 2026-12-18: 5-minute steps (12 entries)
 DEFAULT_TIME = "20:00"
 WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 COLOR = 0xFF4B55
@@ -154,12 +154,12 @@ class DatePicker(ui.LayoutView):
         container.add_item(ui.ActionRow(day))
 
         hour = ui.Select(placeholder="Hour", options=[
-            discord.SelectOption(label=f"{h:02d}:00", value=str(h), default=h == self.hour) for h in range(24)])
+            discord.SelectOption(label=f"{h} hr", value=str(h), default=h == self.hour) for h in range(24)])
         hour.callback = self._on_hour
         container.add_item(ui.ActionRow(hour))
         minutes = sorted({*MINUTES, self.minute})
         minute = ui.Select(placeholder="Minutes", options=[
-            discord.SelectOption(label=f"{self.hour:02d}:{m:02d}", value=str(m), default=m == self.minute)
+            discord.SelectOption(label=f"{m} min", value=str(m), default=m == self.minute)
             for m in minutes])
         minute.callback = self._on_minute
         container.add_item(ui.ActionRow(minute))
