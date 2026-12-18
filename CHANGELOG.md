@@ -8,6 +8,22 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-18
+
+### Added
+- **Activity recap** (Dominik picked design B, the poster picture): a regular post with the hours played, members,
+  games and events, a podium of the three most played games with their artwork, the most active members and the
+  games that were new on the server. Admins set it up with `/redbot recap setup`: how often (every week, every
+  2 weeks, every month), which day and time, how many days it looks back, and how long the post stays up before
+  the bot deletes it (for example a monthly post that's only up for 2 hours: `keep_for:2h`). `/redbot recap now`
+  shows a preview or posts it right away, `/redbot recap off` stops it.
+
+### Changed
+- **`/stats` shows the recap's poster picture** (Dominik) for the last 7 days, 30 days or all time.
+  `/stats member:@someone` stays a text card, and without Attach Files the server stats stay text too.
+- The recap **replaces the weekly stats post**. `/redbot stats weekly` is gone; servers that used it switch to a
+  recap in the same channel, every Monday at 10:00, so nothing changes for members until an admin changes it.
+
 ## [0.20.4] - 2026-12-17
 
 ### Fixed

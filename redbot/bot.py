@@ -68,6 +68,7 @@ class RedBot(commands.Bot):
         await self.load_extension("redbot.cogs.playing")
         await self.load_extension("redbot.cogs.sessions")
         await self.load_extension("redbot.cogs.stats")
+        await self.load_extension("redbot.cogs.recap")
         await self.load_extension("redbot.cogs.servers")
         await self.load_extension("redbot.cogs.wishlist")
         await self.load_extension("redbot.cogs.admin")

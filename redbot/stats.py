@@ -1,4 +1,4 @@
-"""Play-time statistics: who played what, and how long. Used by /stats and the weekly summary post."""
+"""Play-time statistics: who played what, and how long. Used by /stats and the activity recap."""
 
 from __future__ import annotations
 

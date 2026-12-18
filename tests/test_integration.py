@@ -39,7 +39,7 @@ class FakeGuild:
 async def bot(tmp_path, monkeypatch):
     b = RedBot(Config("x", str(tmp_path / "bot.sqlite3"), None, True, 3, 60))
     await b.db.connect()
-    for ext in ("redbot.cogs.playing", "redbot.cogs.sessions", "redbot.cogs.stats", "redbot.cogs.servers",
+    for ext in ("redbot.cogs.playing", "redbot.cogs.sessions", "redbot.cogs.stats", "redbot.cogs.recap", "redbot.cogs.servers",
                 "redbot.cogs.wishlist", "redbot.cogs.admin"):
         await b.load_extension(ext)
     stop_loops(b)  # the background loops would wait for a Discord login; the tests call their steps directly
