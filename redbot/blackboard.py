@@ -36,7 +36,7 @@ COLOR_OPEN = 0x5865F2    # still looking for players
 COLOR_READY = 0x3DDC84   # enough players to plan it
 COLOR_FOOTER = 0xFF4B55
 NOTE_DAYS = 21           # a note leaves the blackboard this long after it was pinned, unless it's planned before
-MAX_PLAYERS = 10         # choices in the form: 2 .. MAX_PLAYERS players in total
+MAX_PLAYERS = 50         # the most players a note can ask for (2 .. MAX_PLAYERS, or empty = any number)
 PRICE_COUNTRIES = ("DE", "GB")  # Dominik 2026-12-18: the shared card shows a few currencies (€ and £)
 
 
@@ -44,7 +44,30 @@ def _esc(text: str) -> str:
     return discord.utils.escape_markdown(text)
 
 
+def parse_players(text: str) -> int:
+    """The form's player count (Dominik: typed, may be empty). 0 = no number given, any number welcome.
+    Raises ValueError with a message for the member."""
+    text = text.strip()
+    if not text:
+        return 0
+    if not text.isdigit() or not 2 <= int(text) <= MAX_PLAYERS:
+        raise ValueError(f"**{_esc(text[:20])}** isn't a player count. Type a number from 2 to {MAX_PLAYERS}, "
+                         "or leave it empty if any number is fine.")
+    return int(text)
+
+
+def is_ready(n: BlackboardNote, joined: int) -> bool:
+    """Enough players to plan it. A note without a number is never "ready"; it can be planned any time."""
+    return bool(n.players) and joined >= n.players
+
+
+def count_text(joined: int, wanted: int) -> str:
+    return f"{joined} of {wanted}" if wanted else f"{joined} in"
+
+
 def players_line(joined: int, wanted: int) -> str:
+    if not wanted:
+        return f"{joined} in · any number welcome"
     dots = "🟢" * min(joined, wanted) + "⚪" * max(0, wanted - joined)
     if joined >= wanted:
         return f"{dots} **{joined} of {wanted}** · enough to play!"
@@ -73,7 +96,7 @@ def price_line(prices: dict) -> str | None:
 def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: float | None = None) -> ui.LayoutView:
     """One note in the blackboard channel, with its buttons."""
     now = now or time.time()
-    ready = len(joined) >= n.players
+    ready = is_ready(n, len(joined))
     state = "READY TO PLAN" if ready else "LOOKING FOR PLAYERS"
     title = f"[{_esc(n.game_name)}]({game.store_url})" if game and game.store_url else _esc(n.game_name)
     header = ui.TextDisplay(f"-# {state} · pinned by <@{n.author_id}>\n## {title}")
@@ -135,20 +158,19 @@ class PinModal(ui.Modal):
         self.time_frame = ui.TextInput(required=False, max_length=60,
                                        placeholder="e.g. this weekend, sometime in January, on release day",
                                        default=v.time_frame or None)
-        self.players = ui.Select(placeholder="Pick a number", options=[
-            discord.SelectOption(label=f"{n} players", value=str(n), default=str(n) == v.players)
-            for n in range(2, MAX_PLAYERS + 1)])
+        self.players = ui.TextInput(required=False, max_length=3, placeholder="e.g. 4  (empty = any number)",
+                                    default=v.players or None)
         self.note = ui.TextInput(required=False, max_length=150, placeholder="e.g. fresh save, any level welcome",
                                  default=v.note or None)
         self.add_item(ui.Label(text="Game", component=self.game))
         self.add_item(ui.Label(text="When, roughly?", description="Optional", component=self.time_frame))
-        self.add_item(ui.Label(text="How many players in total?", description="You included",
+        self.add_item(ui.Label(text="How many players in total?", description="You included. Optional",
                                component=self.players))
         self.add_item(ui.Label(text="Note", description="Optional", component=self.note))
 
     def values(self) -> NoteValues:
         return NoteValues(self.game.value.strip(), (self.time_frame.value or "").strip(),
-                          (self.players.values or [""])[0], (self.note.value or "").strip())
+                          (self.players.value or "").strip(), (self.note.value or "").strip())
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.cog.pin(interaction, self.values())

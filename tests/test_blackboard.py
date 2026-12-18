@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import discord
 import pytest
 
-from redbot.blackboard import NoteValues, PinModal, price_line, render_footer, render_note
+from redbot.blackboard import NoteValues, PinModal, parse_players, price_line, render_footer, render_note
 from redbot.db import BlackboardNote, Game
 from redbot.plan_form import FormValues
 
@@ -67,8 +67,25 @@ def test_footer_has_pin_and_mine():
 async def test_pin_form_fits_discord_limits():
     modal = PinModal(MagicMock(), NoteValues(players="4"))
     assert len(modal.children) == 4
-    assert [o.value for o in modal.players.options if o.default] == ["4"]
-    assert [o.value for o in PinModal(MagicMock()).players.options if o.default] == []  # no default (Dominik)
+    # Dominik: the player count is typed, not a dropdown, and may stay empty
+    assert isinstance(modal.players, discord.ui.TextInput) and not modal.players.required
+    assert modal.players.default == "4" and PinModal(MagicMock()).players.default is None
+
+
+@pytest.mark.parametrize("text,players", [("", 0), (" 4 ", 4), ("2", 2), ("50", 50)])
+def test_parse_players(text, players):
+    assert parse_players(text) == players
+
+
+@pytest.mark.parametrize("text", ["1", "0", "51", "four", "-3", "3.5"])
+def test_parse_players_rejects_nonsense(text):
+    with pytest.raises(ValueError):
+        parse_players(text)
+
+
+def test_note_without_a_player_count():
+    text = texts(render_note(note(players=0), None, [10, 20, 30]))
+    assert "3 in · any number welcome" in text and "READY TO PLAN" not in text and "⚪" not in text
 
 
 # ---------------------------------------------------------------- on the real bot
@@ -170,6 +187,23 @@ async def test_pin_posts_a_loud_note_then_moves_the_button_to_the_bottom(bot, bb
     assert n.message_id == note_id and await bot.db.note_joins(n.id) == [10]
     assert n.expires_at - n.created_at == pytest.approx(21 * 86400, abs=5)
     assert "Pinned your note" in said(i)
+
+
+async def test_open_note_and_a_typo_in_the_player_count(bot, bb):  # noqa: F811
+    await bot.db.set_setting(1, "blackboard_channel_id", 55)
+    i = await pin(bb, players="lots")
+    assert "isn't a player count" in said(i) and await bot.db.guild_notes(1) == []
+    view = i.response.send_message.await_args.kwargs["view"]
+    i2 = interaction()
+    await view.fix.callback(i2)
+    assert i2.response.send_modal.await_args.args[0].players.default == "lots"  # nothing to retype
+    await pin(bb, players="")
+    [n] = await bot.db.guild_notes(1)
+    assert n.players == 0
+    bb._dm = AsyncMock(return_value=True)
+    i = interaction(20)
+    await bb.handle_button(i, "join", n.id)
+    assert "enough players" not in said(i) and "(2 in)" in bb._dm.await_args.args[1]
 
 
 async def test_join_leave_and_remove(bot, bb):  # noqa: F811
