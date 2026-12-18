@@ -78,9 +78,11 @@ Members plan events ahead, e.g. `/event game:World of Warcraft when:Friday 20:00
 holds one **calendar message** that the bot keeps up to date (it is edited in place, so new events never push
 older ones out of sight):
 
-- a **calendar picture** of this week and next: one tile per day, each event as a coloured chip with its time,
-  game and how many are going (`4/5 going`, `FULL 5/5`). Today is outlined in red, past days are dimmed, a running
-  event shows **NOW**, and more than 3 events on a day show as "+N more". Every game keeps its own colour,
+- a **calendar picture** of this week and next as a **day list**: one full-width row per day, each event on one
+  line as a coloured chip with its time, the whole game name and how many are going (`4/5 going`, `FULL 5/5`).
+  Discord shows pictures only about 565 pixels wide on PC, so a row per day (instead of seven narrow day tiles)
+  keeps names readable. Today is outlined in red and marked TODAY, past days are dimmed, a running event shows
+  **NOW**, and more than 3 events on a day show as "+N more". Every game keeps its own colour,
 - **Who's coming** for the next 7 days: per event the time, game, count, organizer and note, and everyone going (✅)
   or maybe (🤔) as clickable names. Nobody gets pinged by this list,
 - a menu to **pick an event**: it opens that event's card just for you, with the game's artwork, everyone who
@@ -204,7 +206,7 @@ channels: the only joke word is "nice." plus a gold 69 medal, and nobody is ping
   69 h, the poster's PLAYED number turns gold.
 - **/stats:** any time that reads 69 gets "(nice)", the server-wide `/stats` poster shows the gold card for exact
   hits, and `/stats member:` shows how many nice awards the member has collected.
-- **Event calendar:** 6 September (6.9.) is Nice Day, a gold tile.
+- **Event calendar:** 6 September (6.9.) is Nice Day, a gold row marked "nice.".
 - **Blackboard:** a Steam sale of exactly -69 % or a price ending in 69 cents gets a "nice price" tag. The 69th
   note ever pinned on the server gets a gold frame ("Note #69 on this blackboard. nice."). Removed notes count too.
 - **Events:** the server's 69th planned event gets a gold frame on its event card ("#69, NICE.").

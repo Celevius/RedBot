@@ -239,6 +239,14 @@ def test_calendar_picture():
     import io
     assert Image.open(io.BytesIO(png)).width == 1120
     assert game_colour("wow") == game_colour("wow")
+    # Day list: one full-width row per day, so a day with events (up to 3 + "+N more") makes the picture taller.
+    empty = Image.open(io.BytesIO(render_calendar_png([], now, TZ)))
+    one = Image.open(io.BytesIO(render_calendar_png(entries[:2], now, TZ)))
+    busy = Image.open(io.BytesIO(png))
+    assert empty.width == one.width == busy.width == 1120
+    assert empty.height < one.height < busy.height
+    more = entries + [CalendarEntry(now + 29 * 3600, now + 30 * 3600, "wow", "World of Warcraft", 1, None)]
+    assert Image.open(io.BytesIO(render_calendar_png(more, now, TZ))).height == busy.height  # still 3 + "+N more"
 
 
 async def test_session_card_buttons():
