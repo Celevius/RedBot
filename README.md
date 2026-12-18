@@ -197,14 +197,15 @@ lines.
 "I'd like to play X, who's in?" A **blackboard channel** collects these notes, also for games nobody plays yet:
 
 - **📌 Pin a note** (always the newest message, at the bottom of the channel) opens a form: the **game**, **when,
-  roughly** (optional, e.g. "this weekend", "sometime in January"), **how many players in total** (2-10, you
-  included) and an optional **note**.
+  roughly** (optional, e.g. "this weekend", "sometime in January"), **how many players in total** (optional,
+  typed: a number from 2 to 50, you included; empty = any number welcome) and an optional **note**.
 - Each note is **its own message**, posted normally so members get a notification that someone wants to play
   something (names are clickable but nobody is pinged). After a new note the bot moves the **📌 Pin a note** message
   below it (deletes and posts it again silently), so the button stays at the bottom.
 - A note shows the game (with its picture and store link), when, who pinned it, **🟢🟢⚪⚪ 2 of 4** with everyone
   who's in, the note, and for Steam games the **Steam price in € and £**, with the discount and old price during a
-  sale (checked every 6 hours, no API key needed). It turns green with **READY TO PLAN** once enough people are in.
+  sale (checked every 6 hours, no API key needed). It turns green with **READY TO PLAN** once enough people are in. Without a number it shows "3 in · any
+  number welcome" and can be planned any time.
 - Buttons: **✋ I'm in**, **📅 Plan event**, **Leave**, **🗑️ Remove** (whoever pinned it and admins).
   When someone presses **✋ I'm in**, whoever pinned the note gets a DM with their (clickable) name and a link to
   the note, so they can get talking.

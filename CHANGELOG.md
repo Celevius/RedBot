@@ -8,6 +8,11 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **Blackboard: the player count is typed and optional** (Dominik): no dropdown any more. Type a number (2-50, you
+  included) or leave it empty for "any number welcome"; such a note shows "3 in" and can be planned any time. A typo
+  gets a **Fix it** button that reopens the form filled in.
+
 ## [0.24.0] - 2026-12-18
 
 ### Added

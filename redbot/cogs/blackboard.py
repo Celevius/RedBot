@@ -12,8 +12,8 @@ from typing import Any
 import discord
 from discord.ext import commands, tasks
 
-from ..blackboard import (NOTE_DAYS, PRICE_COUNTRIES, NoteValues, RemoveNoteView, render_footer,
-                          render_note)
+from ..blackboard import (NOTE_DAYS, PRICE_COUNTRIES, NoteValues, PinModal, RemoveNoteView, count_text,
+                          is_ready, parse_players, render_footer, render_note)
 from ..board import NO_PING, RESOLVE_MENTIONS, card_game, get_text_channel
 from ..db import BlackboardNote, PlannedSession
 from ..games import lookup_steam_price, steam_appid
@@ -25,6 +25,18 @@ log = logging.getLogger(__name__)
 LOOP_SECONDS = 30 * 60
 PRICE_REFRESH = 6 * 3600   # Steam prices are checked again this often (sales start and end)
 PRICES_PER_LOOP = 10       # notes whose prices are checked per loop, to stay friendly with the store API
+
+
+class FixNoteView(discord.ui.View):
+    """"Fix it": opens the Pin a note form again, filled in as before."""
+
+    def __init__(self, cog: "Blackboard", values: NoteValues) -> None:
+        super().__init__(timeout=900)
+        self.cog, self.values = cog, values
+
+    @discord.ui.button(label="Fix it", emoji="✏️", style=discord.ButtonStyle.primary)
+    async def fix(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
+        await interaction.response.send_modal(PinModal(self.cog, self.values))
 
 
 class Blackboard(commands.Cog):
@@ -110,8 +122,11 @@ class Blackboard(commands.Cog):
         if not values.game:
             await interaction.response.send_message("Please type the name of the game.", ephemeral=True)
             return
-        if not values.players.isdigit():
-            await interaction.response.send_message("Please pick how many players you need.", ephemeral=True)
+        try:
+            players = parse_players(values.players)
+        except ValueError as e:
+            await interaction.response.send_message(f"⚠️ {e}\nPress **Fix it**, nothing is lost.",
+                                                    view=FixNoteView(self, values), ephemeral=True)
             return
         channel = await self._channel(gid)
         if channel is None:
@@ -122,7 +137,7 @@ class Blackboard(commands.Cog):
         await interaction.response.defer(ephemeral=True, thinking=True)
         game = await self.bot.resolver.resolve(values.game)
         n = await self.bot.db.add_note(gid, game.game_key, game.display_name, interaction.user.id,
-                                       values.time_frame or None, int(values.players), values.note or None,
+                                       values.time_frame or None, players, values.note or None,
                                        time.time() + NOTE_DAYS * 86400)
         await self._update_prices(n)
         n = await self.bot.db.get_note(n.id)
@@ -168,7 +183,7 @@ class Blackboard(commands.Cog):
                 await interaction.response.send_message(f"You're already in for **{name}**.", ephemeral=True)
                 return
             await self.bot.db.set_note_join(n.id, uid, True)
-            ready = len(joined) + 1 >= n.players
+            ready = is_ready(n, len(joined) + 1)
             await interaction.response.send_message(
                 f"✋ You're in for **{name}**." + (" That's enough players: anyone who's in can press "
                                                    "**📅 Plan event**." if ready else ""), ephemeral=True)
@@ -249,9 +264,9 @@ class Blackboard(commands.Cog):
         channel_id = await self.bot.db.get_setting(n.guild_id, "blackboard_channel_id")
         link = f"https://discord.com/channels/{n.guild_id}/{channel_id}/{n.message_id}" \
             if channel_id and n.message_id else ""
-        ready = count >= n.players
+        ready = is_ready(n, count)
         text = (f"✋ <@{joiner_id}> is in for **{discord.utils.escape_markdown(n.game_name)}** "
-                f"({count} of {n.players}). Click the name to send them a message."
+                f"({count_text(count, n.players)}). Click the name to send them a message."
                 + (" That's enough players: press **📅 Plan event** on your note to pick a time." if ready else "")
                 + (f"\n{link}" if link else ""))
         await self._dm(n.author_id, text)
@@ -275,7 +290,7 @@ class Blackboard(commands.Cog):
             what = "pinned by you" if n.author_id == uid else "you're in"
             link = f" · [open](https://discord.com/channels/{gid}/{channel_id}/{n.message_id})" \
                 if n.message_id and channel_id else ""
-            lines.append(f"• **{discord.utils.escape_markdown(n.game_name)}** · {len(joined)} of {n.players} · "
+            lines.append(f"• **{discord.utils.escape_markdown(n.game_name)}** · {count_text(len(joined), n.players)} · "
                          f"{what}{link}")
         text = ("**Your blackboard notes**\n" + "\n".join(lines)) if lines else \
             "You're not on any note yet. Press **✋ I'm in** on one, or **📌 Pin a note**."
