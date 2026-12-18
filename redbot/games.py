@@ -229,3 +229,29 @@ class DiscordCatalog:
         if not app:
             return None
         return GameInfo(name=clean_name(app["name"]), icon_url=discord_icon_url(app), banner_url=discord_cover_url(app))
+
+
+async def lookup_steam_price(session: aiohttp.ClientSession, appid: int, country: str) -> dict | None:
+    """The price the Steam store shows in one country (no API key needed), e.g.
+    {"final": "14,99€", "initial": "29,99€", "discount": 50}, {"free": True}, or {} when Steam has no price yet
+    (not released). None if Steam doesn't answer, so an old price is kept rather than wiped."""
+    params = {"appids": str(appid), "filters": "price_overview,basic", "cc": country, "l": "english"}
+    try:
+        async with session.get(STEAM_DETAILS_URL, params=params, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+            if resp.status != 200:
+                return None
+            data = await resp.json(content_type=None)
+    except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+        log.warning("Steam price lookup for %s (%s) failed: %s", appid, country, exc)
+        return None
+    entry = (data or {}).get(str(appid)) or {}
+    if not entry.get("success"):
+        return {}
+    info = entry.get("data") or {}
+    price = info.get("price_overview")
+    if isinstance(price, dict) and price.get("final_formatted"):
+        return {"final": str(price["final_formatted"]), "initial": str(price.get("initial_formatted") or ""),
+                "discount": int(price.get("discount_percent") or 0)}
+    if info.get("is_free"):
+        return {"free": True}
+    return {}

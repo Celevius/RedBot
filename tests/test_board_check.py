@@ -209,7 +209,7 @@ async def test_manual_entries_are_marked_and_never_playing_now(board):
     text = text_of(board_night)
     assert "PLAYING NOW" not in text and "Played recently" in text and "📌" in text
     wow = text_of(next(m for m in board.channel.board() if "World of Warcraft" in text_of(m)))
-    assert "1 PLAYING NOW" in wow and "📌" in wow and "LOOKING FOR PLAYERS" in wow
+    assert "1 PLAYING NOW" in wow and "📌" in wow and "LOOKING FOR PLAYERS" not in wow
 
 
 async def test_detected_game_replaces_the_manual_entry_and_quitting_keeps_it_recent(board):

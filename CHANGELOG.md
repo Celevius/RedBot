@@ -8,6 +8,25 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Blackboard** (Dominik picked design A from the mockups): "I'd like to play X, who's in?" notes in their own
+  channel (`/redbot blackboard channel`). **📌 Pin a note** asks for the game, roughly when, how many players and a
+  note. Each note is its own message, posted normally so members are notified (Dominik), and the **📌 Pin a note**
+  button is moved below every new note so it's always at the bottom. Notes show who's in (2 of 4), turn green when
+  there are enough players, and show the **Steam price in € and £**, with discount and old price during a sale.
+  Buttons: **✋ I'm in**, **📅 Plan event** (opens the event date picker; everyone who's in is signed up as Going
+  and gets a DM, the note comes off), **Leave**, **🗑️ Remove** (whoever pinned it and admins), **📋 My notes**.
+  Notes come off by themselves after 21 days.
+
+### Changed
+- **"Looking for players" moved from the board to the Blackboard** (Dominik). Board cards have no **🔎 LFG** button
+  and no "looking for players" lines any more; **Add a game** and `/playing` no longer ask for it or for a note
+  (the note was only shown next to "looking for players"). A press on an old LFG button points to the Blackboard.
+- **The game wishlist is now called "Release calendar"** (Dominik: it's a release calendar). Only the name changed,
+  the view stays the same: header "RELEASE CALENDAR", **📋 My games**, and the admin command is now
+  `/redbot release-calendar channel` (was `/redbot wishlist channel`). The channel and everything in it keep
+  working.
+
 ## [0.23.3] - 2026-12-18
 
 ### Changed

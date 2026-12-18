@@ -9,10 +9,9 @@ One message per game:
     │ │          wide game artwork               │ │
     │ └──────────────────────────────────────────┘ │
     │ 🟢 Playing now: UseLess · garkan17           │
-    │ 🔎 UseLess is looking for players: „raid“    │
     │ 🕒 Played recently: Seraneri · Zhorr         │
     │ ──────────────────────────────────────────── │
-    │ [🎮 Join] [🔎 LFG] [👥 All players (9)] [Leave] │
+    │ [🎮 Join] [👥 All players (9)] [Leave]       │
     └──────────────────────────────────────────────┘
 
 Limits that matter: 40 components and 4000 characters of text per message. A card uses about 10 components,
@@ -36,7 +35,6 @@ from .db import Game, RecentPlay, Session
 log = logging.getLogger(__name__)
 
 COLOR_PLAYING = 0xFF4B55  # Redemption red
-COLOR_LFG = 0x3DDC84      # green when someone is looking for players
 COLOR_RECENT = 0x4E5058   # grey when nobody is playing it right now
 CUSTOM_ID_KEY_LEN = 80     # custom_id is limited to 100 characters
 
@@ -47,20 +45,9 @@ def _name(s: Session | RecentPlay) -> str:
     return f"<@{s.user_id}>"
 
 
-def lfg_lines(players: list[Session]) -> list[str]:
-    lines = []
-    for p in sorted((p for p in players if p.lfg), key=lambda p: p.started_at):
-        line = f"🔎 {_name(p)} is **looking for players**"
-        if p.note:
-            line += f": „{discord.utils.escape_markdown(p.note)}“"
-        lines.append(line)
-    return lines
-
-
 # Dominik: every name on the card (not only 5). Only a safety limit: a message holds 4000 characters of text, and a
 # name takes about 25 (<@id> plus separator), so each line stops at ~60 names with "+N more" (all in "All players").
 MAX_LINE_CHARS = 1500
-MAX_LFG_SHOWN = 2
 
 
 def _more(names: list[str], limit: int = MAX_LINE_CHARS) -> str:
@@ -78,14 +65,10 @@ def player_text(players: list[Session], recent: list[RecentPlay] | None = None) 
     Everyone with times is behind the card's "All players" button (all_players_text).
     Games members added by hand (Add a game, /playing) are under "Played recently", marked 📌."""
     lines = []
-    live = sorted((p for p in players if p.source == "auto"), key=lambda p: (not p.lfg, p.started_at))
-    listed = sorted((p for p in players if p.source != "auto"), key=lambda p: (not p.lfg, -p.started_at))
+    live = sorted((p for p in players if p.source == "auto"), key=lambda p: p.started_at)
+    listed = sorted((p for p in players if p.source != "auto"), key=lambda p: -p.started_at)
     if live:
         lines.append("🟢 **Playing now:** " + _more([_name(p) for p in live]))
-    lfg = lfg_lines(players)
-    lines += lfg[:MAX_LFG_SHOWN]
-    if len(lfg) > MAX_LFG_SHOWN:
-        lines.append(f"-# 🔎 +{len(lfg) - MAX_LFG_SHOWN} more looking for players")
     entries = [(p.started_at, f"{_name(p)} 📌", True) for p in listed]
     entries += [(r.last_played, _name(r), False) for r in recent or []]
     entries.sort(key=lambda e: -e[0])
@@ -109,10 +92,6 @@ def all_players_text(title: str, players: list[Session], recent: list[RecentPlay
     if live:
         lines.append("\n🟢 **Playing now**")
         lines += [f"{_name(p)} since <t:{int(p.started_at)}:R>" for p in live]
-    lfg = lfg_lines(players)
-    if lfg:
-        lines.append("")
-        lines += lfg
     if listed or recent:
         lines.append("\n🕒 **Played recently**")
         rows = [(p.started_at, f"{_name(p)} 📌 added manually, until <t:{int(p.expires_at)}:d>"
@@ -132,7 +111,9 @@ def all_players_text(title: str, players: list[Session], recent: list[RecentPlay
 
 class BoardButton(ui.DynamicItem[ui.Button],
                   template=r"board:(?P<action>join|lfg|leave|all):(?P<key>[a-z0-9_]{1,80})"):
-    """The buttons under each card. Persistent: they keep working after a bot restart."""
+    """The buttons under each card. Persistent: they keep working after a bot restart.
+    "lfg" is gone from the cards since the Blackboard (0.24); it stays here so a press on a card the bot hasn't
+    re-edited yet gets a helpful answer instead of "This interaction failed"."""
 
     LABELS = {
         "join": ("Join", "🎮", discord.ButtonStyle.success),
@@ -202,19 +183,6 @@ class LeaveConfirm(ui.View):
         await interaction.response.edit_message(content="OK, nothing changed.", view=None)
 
 
-class LfgNoteModal(ui.Modal, title="Looking for players"):
-    note = ui.TextInput(label="What are you looking for? (optional)", required=False, max_length=150,
-                        placeholder="e.g. raid tonight, need a healer")
-
-    def __init__(self, cog: Any, game_key: str) -> None:
-        super().__init__()
-        self.cog = cog
-        self.game_key = game_key
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        await self.cog.set_lfg(interaction, self.game_key, self.note.value.strip() or None)
-
-
 class StoreLinkModal(ui.Modal, title="Add a store link"):
     url = ui.TextInput(label="Link to the game's store page", max_length=500,
                        placeholder="https://shop.battle.net/... or https://store.epicgames.com/...")
@@ -267,16 +235,11 @@ class AddGameModal(ui.Modal, title="What are you playing?"):
         super().__init__()
         self.cog = cog
         self.game = ui.TextInput(max_length=100, placeholder="e.g. World of Warcraft, GTA V, Valheim")
-        self.lfg = ui.Checkbox()
-        self.note = ui.TextInput(required=False, max_length=150, placeholder="e.g. raid tonight, need a healer")
         days = sorted(set(DAY_CHOICES) | {default_days})
         self.days = ui.Select(options=[
             discord.SelectOption(label=f"{d} day{'s' if d != 1 else ''}", value=str(d), default=d == default_days)
             for d in days])
         self.add_item(ui.Label(text="Game", component=self.game))
-        self.add_item(ui.Label(text="Looking for players?", description="Others see that you'd like company",
-                               component=self.lfg))
-        self.add_item(ui.Label(text="Note (optional)", component=self.note))
         self.add_item(ui.Label(text="Show it on the board for", component=self.days))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
@@ -285,7 +248,7 @@ class AddGameModal(ui.Modal, title="What are you playing?"):
             await interaction.response.send_message("Please type the name of the game.", ephemeral=True)
             return
         days = int(self.days.values[0]) if self.days.values else None
-        await self.cog.add_manual(interaction, game, bool(self.lfg.value), self.note.value.strip() or None, days)
+        await self.cog.add_manual(interaction, game, days)
 
 
 def render_card(game: Game | None, players: list[Session], recent: list[RecentPlay] | None = None,
@@ -298,7 +261,6 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
     first = players[0] if players else recent[0]
     title = game.display_name if game else first.game_name
     key = game.game_key if game else first.game_key
-    lfg_count = sum(1 for p in players if p.lfg)
 
     parts = []
     live = sum(1 for p in players if p.source == "auto")
@@ -307,14 +269,12 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
     played_recently = len(players) - live + len(recent)
     if played_recently:
         parts.append(f"{played_recently} PLAYED RECENTLY")
-    if lfg_count:
-        parts.append(f"🔎 {lfg_count} LOOKING FOR PLAYERS")
     heading = "-# " + " · ".join(parts)
     name = f"[{discord.utils.escape_markdown(title)}]({game.store_url})" if game and game.store_url \
         else discord.utils.escape_markdown(title)
     header = ui.TextDisplay(f"{heading}\n## {name}")
 
-    colour = COLOR_LFG if lfg_count else COLOR_PLAYING if players else COLOR_RECENT
+    colour = COLOR_PLAYING if players else COLOR_RECENT
     container = ui.Container(accent_colour=colour)
     if banner:
         container.add_item(header)
@@ -333,7 +293,7 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
     container.add_item(ui.TextDisplay(text))
     container.add_item(ui.Separator())
     count = player_count(players, recent)
-    container.add_item(ui.ActionRow(BoardButton("join", key), BoardButton("lfg", key),
+    container.add_item(ui.ActionRow(BoardButton("join", key),
                                     BoardButton("all", key, f"All players ({count})"), BoardButton("leave", key)))
 
     view = ui.LayoutView(timeout=None)

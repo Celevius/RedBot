@@ -1,5 +1,6 @@
 """Game wishlist: upcoming games with their dates, platforms and links, and who will buy what.
-Settings: /redbot wishlist channel. Design: wishlist.py (message, card, form), wishlist_image.py (timeline)."""
+Members see it as the "Release calendar" (renamed in 0.24). Settings: /redbot release-calendar channel.
+Design: wishlist.py (message, card, form), wishlist_image.py (timeline)."""
 
 from __future__ import annotations
 
@@ -78,8 +79,8 @@ class Wishlist(commands.Cog):
             await self._sync(guild_id)
         except discord.HTTPException as e:
             self._warn_once(guild_id, f"http:{e.status}:{getattr(e, 'code', 0)}",
-                            "Could not update the game wishlist in server %s: %s. Check my permissions in the "
-                            "wishlist channel (View Channel, Send Messages, Embed Links, Attach Files, Read Message "
+                            "Could not update the release calendar in server %s: %s. Check my permissions in the "
+                            "release calendar channel (View Channel, Send Messages, Embed Links, Attach Files, Read Message "
                             "History).", guild_id, e)
             return False
         self._warned[guild_id] = {k for k in self._warned.get(guild_id, set()) if not k.startswith("http:")}
@@ -99,14 +100,14 @@ class Wishlist(commands.Cog):
                 return
             channel = await get_text_channel(self.bot, channel_id)
             if channel is None:
-                self._warn_once(guild_id, "channel", "Wishlist channel %s in server %s is gone or hidden from me",
+                self._warn_once(guild_id, "channel", "Release calendar channel %s in server %s is gone or hidden from me",
                                 channel_id, guild_id)
                 return
             me = getattr(channel.guild, "me", None)
             can_attach = me is None or channel.permissions_for(me).attach_files
             if not can_attach:
-                self._warn_once(guild_id, "attach", "No Attach Files permission in #%s (server %s): the wishlist "
-                                "has no timeline picture. Give my role Attach Files there.", channel, guild_id)
+                self._warn_once(guild_id, "attach", "No Attach Files permission in #%s (server %s): the release "
+                                "calendar has no timeline picture. Give my role Attach Files there.", channel, guild_id)
             view, png = await self.wishlist(guild_id, with_image=can_attach)
             digest = ("img:" + view_hash(view) + hashlib.sha1(png).hexdigest()[:16]) if png else "txt:" + view_hash(view)
             message_id = await self.bot.db.get_setting(guild_id, "wishlist_message_id")
@@ -153,14 +154,14 @@ class Wishlist(commands.Cog):
         await interaction.response.defer(ephemeral=True, thinking=True)
         old = await self.bot.db.get_wish(wish_id) if wish_id else None
         if wish_id and (old is None or old.guild_id != gid):
-            await interaction.followup.send("That game isn't on the wishlist any more.", ephemeral=True)
+            await interaction.followup.send("That game isn't on the release calendar any more.", ephemeral=True)
             return
         game = await self.bot.resolver.resolve(values.game)
         if not old or old.game_key != game.game_key:
             existing = await self.bot.db.find_wish(gid, game.game_key)
             if existing:
                 await interaction.followup.send(
-                    f"**{discord.utils.escape_markdown(existing.game_name)}** is already on the wishlist. Pick it "
+                    f"**{discord.utils.escape_markdown(existing.game_name)}** is already on the release calendar. Pick it "
                     "from the menu under the timeline to change it or sign up.", ephemeral=True)
                 return
         links = old.links if old else []
@@ -179,7 +180,7 @@ class Wishlist(commands.Cog):
         await self.sync(gid)
         name = discord.utils.escape_markdown(wish.game_name)
         text = (f"Updated **{name}**." if old else
-                f"✅ Added **{name}** to the wishlist. Will you buy it? Use the buttons below. "
+                f"✅ Added **{name}** to the release calendar. Will you buy it? Use the buttons below. "
                 "Links and a note are optional: **📝 Links & note**.") + steam_note
         await interaction.followup.send(text, view=await self._card(interaction, wish), ephemeral=True)
 
@@ -293,7 +294,7 @@ class Wishlist(commands.Cog):
     async def _get(self, interaction: discord.Interaction, wish_id: int) -> WishGame | None:
         w = await self.bot.db.get_wish(wish_id)
         if w is None or w.guild_id != interaction.guild_id:
-            await interaction.response.send_message("That game isn't on the wishlist any more.", ephemeral=True)
+            await interaction.response.send_message("That game isn't on the release calendar any more.", ephemeral=True)
             return None
         return w
 
@@ -305,7 +306,7 @@ class Wishlist(commands.Cog):
     async def show_mine(self, interaction: discord.Interaction) -> None:
         mine = await self.bot.db.user_wishes(interaction.guild_id, interaction.user.id)
         if not mine:
-            text = "Your wishlist is empty. Pick a game from the menu and press **🛒 I'll buy it** or **⭐ Interested**."
+            text = "You haven't signed up for any game yet. Pick a game from the menu and press **🛒 I'll buy it** or **⭐ Interested**."
         else:
             today = self.today()
             mine.sort(key=lambda pair: sort_key(pair[0].milestones, today))
@@ -315,7 +316,7 @@ class Wishlist(commands.Cog):
                         if i.status == "buy" else "⭐ interested")
                 lines.append(f"• **{discord.utils.escape_markdown(w.game_name)}** · {what} · next: "
                              f"{next_text(w.milestones, today)}")
-            text = "**Your wishlist**\n" + "\n".join(lines)
+            text = "**Your games on the release calendar**\n" + "\n".join(lines)
         await interaction.response.send_message(text[:2000], ephemeral=True)
 
     async def handle_button(self, interaction: discord.Interaction, action: str, wish_id: int) -> None:
@@ -346,7 +347,7 @@ class Wishlist(commands.Cog):
                                                     "Everyone can **Edit** it.", ephemeral=True)
         elif action == "remove":
             await interaction.response.send_message(
-                f"Remove **{discord.utils.escape_markdown(w.game_name)}** from the wishlist, with everyone's "
+                f"Remove **{discord.utils.escape_markdown(w.game_name)}** from the release calendar, with everyone's "
                 "sign-ups?", view=RemoveView(self, w.id), ephemeral=True)
 
     async def set_interest(self, interaction: discord.Interaction, wish_id: int, status: str | None,
@@ -379,7 +380,7 @@ class Wishlist(commands.Cog):
         await self.bot.db.delete_wish(w.id)
         log.info("%s removed %s from the wishlist", interaction.user, w.game_name)
         await interaction.response.edit_message(
-            content=f"Removed **{discord.utils.escape_markdown(w.game_name)}** from the wishlist.", view=None)
+            content=f"Removed **{discord.utils.escape_markdown(w.game_name)}** from the release calendar.", view=None)
         await self.sync(w.guild_id)
 
     # ------------------------------------------------------------------ background + settings
@@ -418,7 +419,7 @@ class Wishlist(commands.Cog):
         await self.bot.db.set_setting(gid, "wishlist_hash", None)
         await self.sync(gid)
         await interaction.followup.send(
-            f"The game wishlist now lives in {target.mention}. Members add games with the **Add a game** button "
+            f"The release calendar now lives in {target.mention}. Members add games with the **Add a game** button "
             "there. Tip: let only the bot post in that channel so the timeline stays on screen.", ephemeral=True)
 
 
