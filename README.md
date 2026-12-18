@@ -5,7 +5,7 @@
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
 right now and who wants to play something together (the **Blackboard**), so it's easy to get together.
 
-Current version: **0.27.1** (see [CHANGELOG.md](CHANGELOG.md)).
+Current version: **0.27.2** (see [CHANGELOG.md](CHANGELOG.md)).
 
 ## What it does
 

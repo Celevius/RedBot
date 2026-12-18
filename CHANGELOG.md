@@ -6,6 +6,15 @@ and each release is tagged in git as `vX.Y.Z`.
 Pull requests don't edit this file: each one adds its notes as a small file in [changes/](changes/README.md),
 and the release merges them in here when it sets the version number (see "Releases" in the README).
 
+## [0.27.2] - 2026-12-18
+
+### Changed
+- **README: updates are installed by hand** (Dominik): the Windows setup now installs only the health alerts
+  (`install-host-tasks.ps1 -NoAutoUpdate`) and shows the manual update steps (`git pull` + `docker-deploy.ps1`).
+  The auto-updater is still documented as optional.
+- **Shorter sale badge on the board** (Dominik): the red badge in a game card's picture now says just "-50%", like
+  the Blackboard notes. The price line and the "🏷️ -50% on Steam" store button stay as they were.
+
 ## [0.27.1] - 2026-12-18
 
 ### Changed
