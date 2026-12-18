@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-18
+
 ### Added
 - **Activity recap** (Dominik picked design B, the poster picture): a regular post with the hours played, members,
   games and events, a podium of the three most played games with their artwork, the most active members and the
