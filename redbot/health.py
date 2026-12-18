@@ -71,6 +71,12 @@ class Health:
         self.version = version
         self.refresh_seconds = refresh_seconds
         self.health_file = health_file
+        if health_file:
+            # A heartbeat left by the previous run (or version) must not make this start look healthy.
+            try:
+                os.remove(health_file)
+            except OSError:
+                pass
         self.alert_webhook_url = alert_webhook_url or None
         self.alert_mention = alert_mention.strip()
         self.heartbeat_url = heartbeat_url or None
@@ -195,7 +201,10 @@ def evaluate(snap: dict[str, Any], now: float | None = None) -> tuple[bool, str]
     return True, f"ok, version {snap.get('version')}"
 
 
-def check(path: str, now: float | None = None) -> tuple[bool, str]:
+def check(path: str, now: float | None = None, expected_version: str | None = None) -> tuple[bool, str]:
+    """expected_version: the version of the code running this check. A heartbeat of another version is left over
+    from the previous container (the file lives in the data volume) and says nothing about this one: before 0.22.1
+    an update was reported healthy within seconds because of that, before the new version had even logged in."""
     try:
         with open(path, encoding="utf-8") as fh:
             snap = json.load(fh)
@@ -203,6 +212,9 @@ def check(path: str, now: float | None = None) -> tuple[bool, str]:
         return False, f"no heartbeat yet ({path} missing): still starting or not logged in"
     except (OSError, ValueError) as exc:
         return False, f"heartbeat unreadable: {exc}"
+    if expected_version and snap.get("version") != expected_version:
+        return False, (f"heartbeat is still from version {snap.get('version')}, not {expected_version}: "
+                       "this version is still starting or not logged in")
     return evaluate(snap, now)
 
 
@@ -217,7 +229,9 @@ def main() -> int:
         except OSError as exc:
             print(json.dumps({"error": str(exc)}))
             return 1
-    healthy, reason = check(path)
+    from . import __version__  # only the version string, no discord.py
+
+    healthy, reason = check(path, expected_version=__version__)
     print(("healthy: " if healthy else "UNHEALTHY: ") + reason)
     return 0 if healthy else 1
 

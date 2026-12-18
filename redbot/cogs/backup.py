@@ -13,7 +13,7 @@ from typing import Any
 import discord
 from discord.ext import commands
 
-from ..backup import list_backups
+from ..backup import human_size, list_backups
 from .sessions import check_channel
 
 log = logging.getLogger(__name__)
@@ -81,7 +81,7 @@ class Backup(commands.Cog):
         where = f" and posted to {', '.join(sent)}" if sent else \
             ". It isn't copied off the server: pick a private channel with `/redbot backup channel`"
         await interaction.followup.send(
-            f"🗄️ Backup saved on the server ({path.stat().st_size / 1e6:.2f} MB){where}.", ephemeral=True)
+            f"🗄️ Backup saved on the server ({human_size(path.stat().st_size)}){where}.", ephemeral=True)
 
     async def status(self, interaction: discord.Interaction) -> None:
         m = self.manager
@@ -92,7 +92,7 @@ class Backup(commands.Cog):
         if m.keep_days <= 0:
             lines.append("⚠️ Daily backups are **off** on the server (`BACKUP_KEEP_DAYS=0`).")
         elif daily:
-            lines.append(f"Last daily backup {_ago(daily[0].created)} ({daily[0].size / 1e6:.2f} MB). "
+            lines.append(f"Last daily backup {_ago(daily[0].created)} ({human_size(daily[0].size)}). "
                          f"{len(daily)} daily backups kept (up to {m.keep_days}), made after {m.hour}:00.")
         else:
             lines.append(f"No daily backup yet. The first one is made after {m.hour}:00.")
