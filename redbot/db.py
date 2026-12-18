@@ -918,6 +918,23 @@ class Database:
             [(guild_id, uid, key, text, now) for uid, key, text in awards])
         await self.conn.commit()
 
+    async def hall_of_fame(self, guild_id: int) -> list[tuple[int, int, str, float]]:
+        """(user id, awards, latest award's text, when) per member, most awards first; a tie goes to whoever
+        got there first."""
+        async with self.conn.execute(
+            "SELECT user_id, COUNT(*), MAX(awarded_at) FROM nice_awards WHERE guild_id = ? GROUP BY user_id",
+            (guild_id,)
+        ) as cur:
+            rows = await cur.fetchall()
+        result = []
+        for uid, count, latest in rows:
+            async with self.conn.execute(
+                "SELECT text FROM nice_awards WHERE guild_id = ? AND user_id = ? ORDER BY awarded_at DESC LIMIT 1",
+                (guild_id, uid)
+            ) as cur:
+                result.append((uid, count, (await cur.fetchone())[0], latest))
+        return sorted(result, key=lambda r: (-r[1], r[3]))
+
     async def count_awards(self, guild_id: int, user_id: int) -> int:
         async with self.conn.execute(
             "SELECT COUNT(*) FROM nice_awards WHERE guild_id = ? AND user_id = ?", (guild_id, user_id)

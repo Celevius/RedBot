@@ -22,6 +22,9 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
+import discord
+from discord import ui
+
 from .db import PlayEntry
 from .stats import Stats, aggregate, fmt_duration, reads_69
 
@@ -105,3 +108,40 @@ def find_awards(entries: list[PlayEntry], stats: Stats, since: float, until: flo
             if counts_before.get(uid, 0) < mark <= n:
                 awards.append(Award(uid, f"sessions:{mark}", f"started their **{mark}th** game session."))
     return awards
+
+
+# ---------------------------------------------------------------------------------------------- /nice
+HALL_TOP = 10
+HALL_MEDAL_FILE = "nice.png"
+
+
+def render_hall_of_fame(rows: list[tuple[int, int, str, float]], viewer_id: int,
+                        with_medal: bool) -> ui.LayoutView:
+    """/nice: the server's Nice hall of fame (design A, Dominik 2026-12-18), shown only to whoever asked.
+    rows: (user id, awards, latest award's text, when) from db.hall_of_fame, most awards first."""
+    total = sum(r[1] for r in rows)
+    card = ui.Container(accent_colour=COLOR_NICE)
+    if total:
+        head = (f"-# REDEMPTION · NICE HALL OF FAME\n## {total} nice award{'s' if total != 1 else ''} so far\n"
+                "Exact 69s, 69 h in one game, 69th sessions.")
+    else:
+        head = ("-# REDEMPTION · NICE HALL OF FAME\n## No nice awards yet\n"
+                "They come with the recap: exact 69s, 69 h in one game, 69th sessions.")
+    card.add_item(ui.Section(ui.TextDisplay(head), accessory=ui.Thumbnail(f"attachment://{HALL_MEDAL_FILE}"))
+                  if with_medal else ui.TextDisplay(head))
+    marks = ["**1st**", "**2nd**", "**3rd**"]
+    lines = []
+    for i, (uid, count, latest, at) in enumerate(rows[:HALL_TOP]):
+        mark = marks[i] if i < len(marks) else f"`{i + 1}.`"
+        # The award texts end with "." and use Markdown bold; the latest line is small, so strip the bold.
+        lines.append(f"{mark} <@{uid}> · **{count} award{'s' if count != 1 else ''}**\n"
+                     f"-# latest: {latest.replace('**', '').rstrip('.')} · <t:{int(at)}:R>")
+    if len(rows) > HALL_TOP:
+        lines.append(f"-# … and {len(rows) - HALL_TOP} more members with awards")
+    if lines:
+        card.add_item(ui.TextDisplay("\n".join(lines)))
+    mine = next((r[1] for r in rows if r[0] == viewer_id), 0)
+    card.add_item(ui.TextDisplay(f"-# Your own: {mine} award{'s' if mine != 1 else ''} · nice."))
+    view = ui.LayoutView(timeout=None)
+    view.add_item(card)
+    return view

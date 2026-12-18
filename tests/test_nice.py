@@ -244,3 +244,35 @@ async def test_note_69_and_event_69(bot):
     from redbot.planner import render_session_card
     card = render_session_card(s, None, {}, {}, 0, False, number_69=True)
     assert "#69, NICE." in text_of(card) and card.children[0].accent_colour == 0xF5C442
+
+
+# ---------------------------------------------------------------------------------------------- /nice
+async def test_nice_hall_of_fame(bot):
+    db = bot.db
+    await db.add_awards(1, [(10, "game:valheim:69", "crossed **69 h** in Valheim (all time).")])
+    await db.add_awards(1, [(20, "sessions:69", "started their **69th** game session."),
+                            (20, "time:x", "played exactly **69 h** this month.")])
+    rows = await db.hall_of_fame(1)
+    assert [(r[0], r[1]) for r in rows] == [(20, 2), (10, 1)]
+
+    stats = bot.get_cog("Stats")
+    i = MagicMock(guild_id=1, user=SimpleNamespace(id=10))
+    i.response.send_message = AsyncMock()
+    await stats.nice_command.callback(stats, i)
+    kwargs = i.response.send_message.await_args.kwargs
+    assert kwargs["ephemeral"] and kwargs["file"].filename == "nice.png"
+    assert discord_problems(kwargs["view"], [kwargs["file"]]) == []
+    text = text_of(kwargs["view"])
+    assert "3 nice awards so far" in text and "**1st** <@20> · **2 awards**" in text
+    assert "latest: crossed 69 h in Valheim (all time) ·" in text and "Your own: 1 award · nice." in text
+
+    await db.set_setting(1, "easter_eggs", 0)
+    await stats.nice_command.callback(stats, i)
+    assert "view" not in i.response.send_message.await_args.kwargs
+
+
+def test_empty_hall_of_fame():
+    from redbot.nice import render_hall_of_fame
+    view = render_hall_of_fame([], 10, False)
+    assert "No nice awards yet" in text_of(view) and "Your own: 0 awards" in text_of(view)
+    assert discord_problems(view, []) == []

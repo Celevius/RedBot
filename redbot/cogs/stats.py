@@ -14,7 +14,7 @@ from discord.ext import commands, tasks
 
 from ..members import display_names
 from .. import nice
-from ..recap import render_recap
+from ..recap import MEDAL_PATH, render_recap
 from .recap import recap_files
 from ..stats import aggregate, render_member_stats, render_stats
 
@@ -70,6 +70,20 @@ class Stats(commands.Cog):
             return
         view = await self.build(interaction.guild_id, since, until, label, member)
         await interaction.followup.send(view=view, allowed_mentions=discord.AllowedMentions.none())
+
+    @app_commands.command(name="nice", description="nice.")
+    async def nice_command(self, interaction: discord.Interaction) -> None:
+        """The Nice hall of fame (nice.py), only for whoever asks. Not explained anywhere on purpose."""
+        gid = interaction.guild_id
+        if gid is None:
+            await interaction.response.send_message("This only works inside a server.", ephemeral=True)
+            return
+        if not await nice.enabled(self.bot.db, gid):
+            await interaction.response.send_message("Nothing to see here.", ephemeral=True)
+            return
+        view = nice.render_hall_of_fame(await self.bot.db.hall_of_fame(gid), interaction.user.id, True)
+        await interaction.response.send_message(view=view, file=discord.File(MEDAL_PATH, filename=nice.HALL_MEDAL_FILE),
+                                                ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
     async def build(self, guild_id: int, since: float, until: float, label: str,
                     member: discord.Member | None = None, footer: str | None = None):

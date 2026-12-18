@@ -209,6 +209,10 @@ channels: the only joke word is "nice." plus a gold 69 medal, and nobody is ping
 - **Events:** the server's 69th planned event gets a gold frame on its event card ("#69, NICE.").
 - **Game servers:** a server card with exactly 6 / 9 players gets a gold frame and "nice." after the players bar.
 
+- **`/nice`:** the Nice hall of fame, only for whoever asks: every member with awards, most first, with their latest
+  award and your own count. It's in the command list like every command (Discord can't hide one), but nothing
+  explains it.
+
 Admins switch all of it off (or on again) with `/redbot easter-eggs on:False`. It's on by default.
 
 **Looking for players?** That moved to the [Blackboard](#blackboard) in 0.24 (Dominik): the board shows who
