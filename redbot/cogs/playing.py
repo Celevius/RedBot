@@ -353,8 +353,14 @@ class Playing(commands.Cog):
         resolved.icon_locked = True
         await self.bot.db.save_game(resolved)
         await self.bot.board.sync(interaction.guild.id)
+        # Everything else reads the saved picture when it next draws (server cards, event and wishlist cards, recap);
+        # Discord events already planned keep their old picture unless they're updated here.
+        sessions = self.bot.get_cog("Sessions")
+        if sessions is not None:
+            await sessions.refresh_event_pictures(interaction.guild.id, resolved.game_key)
         await interaction.followup.send(
-            f"Picture for **{resolved.display_name}** updated. The card shows it within a minute. If it shows the "
+            f"Picture for **{resolved.display_name}** updated. It's used everywhere this game is shown: board card, "
+            "game server card, event and wishlist cards, Discord events and the recap. If a card shows the "
             "game's name instead, the link isn't a direct picture (it should end in .png, .jpg or .webp; right-click "
             "the image → Copy image address).", ephemeral=True)
 

@@ -112,9 +112,9 @@ def render_server_card(server: GameServer, game: Game | None, status: ServerStat
     header = ui.TextDisplay(f"**{heading}**\n## {name}")
 
     container = ui.Container(accent_colour=colour)
-    if game and game.banner_url:
+    if game and game.wide_picture:  # an admin's picture (/redbot board game-icon) wins
         container.add_item(header)
-        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.banner_url, description=title[:100])))
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.wide_picture, description=title[:100])))
     elif game and game.icon_url:
         container.add_item(ui.Section(header, accessory=ui.Thumbnail(game.icon_url)))
     else:

@@ -19,7 +19,7 @@ import discord
 from discord.ext import commands, tasks
 
 from ..banner_image import Banners
-from ..board import NO_PING, RESOLVE_MENTIONS, card_game, get_text_channel
+from ..board import NO_PING, RESOLVE_MENTIONS, card_game, card_picture, get_text_channel
 from ..members import display_names
 from ..recap import (RECAP_FILE, Recap, RecapConfig, build_recap, default_days, describe, latest_due, next_slot,
                      parse_clock, parse_keep, render_recap, window)
@@ -68,7 +68,7 @@ class RecapCog(commands.Cog, name="Recap"):
         art: dict[str, bytes | None] = {}
         for g in recap.stats.games[:3]:
             game = await card_game(self.bot, g.game_key)
-            source = game and (game.banner_url or game.icon_url)
+            source = card_picture(game)  # an admin's picture (/redbot board game-icon) wins
             art[g.game_key] = (await self._banner_maker().get(source, g.game_name))[1] if source else None
         png = await asyncio.to_thread(render_recap_png, recap, names, art)
         return recap, names, png
