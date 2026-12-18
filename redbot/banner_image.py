@@ -91,6 +91,46 @@ def _name_banner(title: str) -> Image.Image:
     return canvas
 
 
+STRIP_HEIGHT = 300   # Blackboard notes: the board's picture cut to a flat 1200x300 strip (Dominik picked design B)
+BADGE_RED = (237, 66, 69)
+
+
+def _draw_badge(img: Image.Image, text: str, size: int) -> None:
+    """A red label in the top right corner, e.g. "-50%" during a Steam sale."""
+    draw = ImageDraw.Draw(img)
+    font = _font(size)
+    w = draw.textlength(text, font=font)
+    pad = size * 0.45
+    x1, y0 = img.width - 32, 28
+    x0, y1 = x1 - w - 2 * pad, y0 + size * 1.5
+    draw.rounded_rectangle((x0, y0, x1, y1), radius=int(size * 0.3), fill=BADGE_RED)
+    draw.text(((x0 + x1) / 2, (y0 + y1) / 2), text, font=font, fill=(255, 255, 255), anchor="mm")
+
+
+def _png(img: Image.Image) -> bytes:
+    out = io.BytesIO()
+    img.save(out, format="PNG")
+    return out.getvalue()
+
+
+def with_badge(banner: bytes, text: str) -> bytes:
+    """A board banner with a sale label ("-50% on Steam", Dominik picked sale design 2)."""
+    img = Image.open(io.BytesIO(banner)).convert("RGB")
+    _draw_badge(img, text, 56)
+    return _png(img)
+
+
+def strip(banner: bytes, badge: str | None = None) -> bytes:
+    """The middle of a board banner as a flat strip, so every Blackboard note is equally wide and stays short.
+    badge: e.g. "-50%" during a Steam sale, drawn as a red label in the top right corner."""
+    img = Image.open(io.BytesIO(banner)).convert("RGB")
+    top = max(0, (img.height - STRIP_HEIGHT) // 2)
+    img = img.crop((0, top, img.width, top + STRIP_HEIGHT))
+    if badge:
+        _draw_badge(img, badge, 52)
+    return _png(img)
+
+
 def file_name(png: bytes) -> str:
     """Attachment file name, from the picture's content: a card is edited exactly when its picture changed.
     (0.20.0/0.20.1 named it after the art's link, so a card stuck on the name banner was never redrawn.)"""

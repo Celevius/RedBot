@@ -17,7 +17,8 @@ from .server_cards import server_status_line
 from .cards import card_hash, render_also_played, render_card, render_empty, render_footer, render_spare
 from .db import Database, Game, RecentPlay, Session
 from .health import Health
-from .banner_image import Banners
+from .banner_image import Banners, file_name as banner_file_name, with_badge
+from .prices import SteamPrices, sale_discount, sale_line
 from .images import ImageCheck
 from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discord_app, lookup_steam
 
@@ -213,6 +214,7 @@ class BoardManager:
         self._sync_lock = asyncio.Lock()
         self._last_full_refresh = 0.0
         self._banners: Banners | None = None
+        self.prices = SteamPrices(db, client)
 
     def _banner_maker(self) -> Banners:
         if self._banners is None:  # the web session exists only once the bot has started
@@ -325,16 +327,25 @@ class BoardManager:
         me = getattr(channel.guild, "me", None)
         attach = me is None or not isinstance(me, discord.Member) or channel.permissions_for(me).attach_files
         wanted: "OrderedDict[str, tuple[discord.ui.LayoutView, discord.File | None]]" = OrderedDict()
-        for g in shown:
-            game = await self._card_game(g.key)
+        cards = [(g, await self._card_game(g.key)) for g in shown]
+        # Steam sale adverts (Dominik picked design 2): a few prices are refreshed per round, never blocking long.
+        await self.prices.refresh_due([game for _, game in cards])
+        for g, game in cards:
             name = file = None
+            prices = await self.prices.cached(g.key)
+            discount = sale_discount(prices) if game and game.store_url else 0
             if attach:
                 # Same-size picture for every card, so all cards are equally wide (Dominik, design B).
                 title = game.display_name if game else g.name
                 name, png = await self._banner_maker().get(card_picture(game), title)
+                if discount:
+                    png = await asyncio.to_thread(with_badge, png, f"-{discount}% on Steam")
+                    name = banner_file_name(png)
                 file = (name, png)
             wanted[g.key] = (render_card(game, g.live, g.recent, banner=name,
-                                         server_line=server_status_line(self.client, guild_id, g.key)), file)
+                                         server_line=server_status_line(self.client, guild_id, g.key),
+                                         sale=sale_line(prices) if discount else None,
+                                         sale_label=f"-{discount}% on Steam" if discount else None), file)
         if not wanted:
             wanted[EMPTY_KEY] = (render_empty(days), None)
         top = render_also_played([(g.key, g.name, len(g.live) + len(g.recent),

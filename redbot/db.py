@@ -237,6 +237,13 @@ CREATE TABLE IF NOT EXISTS nice_awards (
     PRIMARY KEY (guild_id, user_id, award_key)
 );
 
+-- Steam prices of board games for the sale adverts (prices.py): JSON {country: {"final", "initial", "discount"}}.
+CREATE TABLE IF NOT EXISTS steam_prices (
+    game_key   TEXT PRIMARY KEY,
+    prices     TEXT NOT NULL,
+    checked_at REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -1345,6 +1352,20 @@ class Database:
         async with self.conn.execute("SELECT user_id FROM blackboard_joins WHERE note_id = ? ORDER BY at, user_id",
                                      (note_id,)) as cur:
             return [r[0] for r in await cur.fetchall()]
+
+    # ---- Steam prices (board sale adverts) ---------------------------------
+    async def get_prices(self, game_key: str) -> tuple[dict, float] | None:
+        async with self.conn.execute("SELECT prices, checked_at FROM steam_prices WHERE game_key = ?",
+                                     (game_key,)) as cur:
+            row = await cur.fetchone()
+        return (json.loads(row[0] or "{}"), row[1]) if row else None
+
+    async def save_prices(self, game_key: str, prices: dict, checked_at: float) -> None:
+        await self.conn.execute(
+            "INSERT INTO steam_prices (game_key, prices, checked_at) VALUES (?, ?, ?) ON CONFLICT(game_key) DO "
+            "UPDATE SET prices = excluded.prices, checked_at = excluded.checked_at",
+            (game_key, json.dumps(prices), checked_at))
+        await self.conn.commit()
 
 
 def _note(row) -> BlackboardNote:

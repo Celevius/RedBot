@@ -215,6 +215,13 @@ channels: the only joke word is "nice." plus a gold 69 medal, and nobody is ping
 
 Admins switch all of it off (or on again) with `/redbot easter-eggs on:False`. It's on by default.
 
+**Steam sales** (Dominik picked design 2): while a board game is on sale on Steam, its card gets a red
+**"-50% on Steam"** badge in the picture, a line under the names with the sale price in € and £ and the old price
+(`🏷️ -50% on Steam: 14,99€ · £12.49 (was 29,99€ · £24.99)`), and a **🏷️ -50% on Steam** button that opens the store
+page (Discord draws link buttons grey, so the red is in the picture). Prices are checked in the background, two games
+per board refresh and each game every 6 hours, so the board never waits for Steam. Games that aren't on Steam get
+no advert.
+
 **Looking for players?** That moved to the [Blackboard](#blackboard) in 0.24 (Dominik): the board shows who
 plays what, the Blackboard who *wants* to play what. Cards no longer have an LFG button or "looking for players"
 lines.
@@ -229,7 +236,9 @@ lines.
 - Each note is **its own message**, posted normally so members get a notification that someone wants to play
   something (names are clickable but nobody is pinged). After a new note the bot moves the **📌 Pin a note** message
   below it (deletes and posts it again silently), so the button stays at the bottom.
-- A note shows the game (with its picture and store link), when, who pinned it, **🟢🟢⚪⚪ 2 of 4** with everyone
+- A note shows the game with a **flat picture strip** (the board's game picture cut to 1200x300, so every note is
+  exactly as wide as the others and stays short; Dominik picked this design; needs **Attach Files**, else the
+  picture shows small on the right) and its store link, when, who pinned it, **🟢🟢⚪⚪ 2 of 4** with everyone
   who's in, the note, and for Steam games the **Steam price in € and £**, with the discount and old price during a
   sale (checked every 6 hours, no API key needed). It turns green with **READY TO PLAN** once enough people are in. Without a number it shows "3 in · any
   number welcome" and can be planned any time.
@@ -842,7 +851,8 @@ and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (S
 Nice awards, nice price, Nice Day; medal picture in `redbot/assets/nice-medal.png`), `redbot/members.py` (member name lookup),
 `redbot/cogs/wishlist.py` + `redbot/wishlist.py` + `redbot/wishdates.py` + `redbot/wishlist_image.py` (release
 calendar, called wishlist in the code: message and card, date parsing, timeline picture),
-`redbot/cogs/blackboard.py` + `redbot/blackboard.py` (Blackboard notes, Steam prices, Plan event).
+`redbot/cogs/blackboard.py` + `redbot/blackboard.py` (Blackboard notes, Steam prices, Plan event),
+`redbot/prices.py` (Steam prices for the board's sale adverts).
 `redbot/backup.py` + `redbot/cogs/backup.py` (daily database backups, `/redbot backup`, `python -m redbot.backup`).
 `tests/test_integration.py` runs the features together on a real bot; features must only use each other's public
 functions.

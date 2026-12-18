@@ -276,3 +276,34 @@ def test_the_check_itself_catches_what_discord_rejects():
     found = " | ".join(discord_problems(SimpleNamespace(to_components=lambda: components), []))
     for problem in ("components", "characters", "not attached", "duplicate custom_id", "action row with 6"):
         assert problem in found
+
+
+SALE = {"DE": {"final": "14,99€", "initial": "29,99€", "discount": 50},
+        "GB": {"final": "£12.49", "initial": "£24.99", "discount": 50}}
+
+
+async def test_game_on_sale_gets_badge_line_and_store_button(board):
+    """Dominik picked sale design 2: red badge in the picture, the price line and a button to the Steam page."""
+    await busy_server(board.db)
+    await board.db.save_prices("deep-rock-galactic", SALE, time.time())  # fresh: no Steam lookup needed
+    await board.db.save_prices("valheim", SALE, time.time())  # not a Steam game here: no advert
+    assert await board.manager.sync(GUILD) == "ok"
+    cards = {m["view"].to_components()[0]["components"][0]["content"].split("## ")[-1]: m
+             for m in board.channel.board() if "board:leave:" in text_of(m)}
+    drg = next(m for k, m in cards.items() if "Deep Rock Galactic" in k)
+    text = text_of(drg)
+    assert "-50% on Steam:** **14,99€ · £12.49** (was ~~29,99€ · £24.99~~)" in text
+    link = [c for c in drg["view"].to_components()[0]["components"][-1]["components"] if c.get("url")]
+    assert link and link[0]["url"] == "https://store.steampowered.com/app/1/" and "-50% on Steam" in link[0]["label"]
+    name, png = drg["files"][0]
+    assert Image.open(io.BytesIO(png)).size == (WIDTH, HEIGHT) and f"attachment://{name}" in text
+    plain = banner_image.compose(ART["https://steam/wide.jpg"], "Deep Rock Galactic")
+    assert png == banner_image.with_badge(plain, "-50% on Steam")
+    assert discord_problems(drg["view"], drg["file_objects"]) == []
+    valheim = text_of(next(m for k, m in cards.items() if "Valheim" in k))
+    assert "on Steam" not in valheim
+    # The sale ends: badge, line and button go away with the next refresh.
+    await board.db.save_prices("deep-rock-galactic", {"DE": {"final": "29,99€", "discount": 0}}, time.time())
+    await board.manager.sync(GUILD)
+    drg = next(m for m in board.channel.board() if "Deep Rock Galactic" in text_of(m) and "board:leave:" in text_of(m))
+    assert "on Steam" not in text_of(drg) and drg["files"][0][1] == plain
