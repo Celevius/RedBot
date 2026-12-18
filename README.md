@@ -204,7 +204,10 @@ channels: the only joke word is "nice." plus a gold 69 medal, and nobody is ping
 - **/stats:** any time that reads 69 gets "(nice)", the server-wide `/stats` poster shows the gold card for exact
   hits, and `/stats member:` shows how many nice awards the member has collected.
 - **Event calendar:** 6 September (6.9.) is Nice Day, a gold tile.
-- **Blackboard:** a Steam sale of exactly -69 % or a price ending in 69 cents gets a "nice price" tag.
+- **Blackboard:** a Steam sale of exactly -69 % or a price ending in 69 cents gets a "nice price" tag. The 69th
+  note ever pinned on the server gets a gold frame ("Note #69 on this blackboard. nice."). Removed notes count too.
+- **Events:** the server's 69th planned event gets a gold frame on its event card ("#69, NICE.").
+- **Game servers:** a server card with exactly 6 / 9 players gets a gold frame and "nice." after the players bar.
 
 Admins switch all of it off (or on again) with `/redbot easter-eggs on:False`. It's on by default.
 
@@ -367,7 +370,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot backup now` | Manage Server | Back up the database now (saved on the server and posted to the backup channel). |
 | `/redbot backup status` | Manage Server | When the last backups were made, how many are kept, and whether a copy goes off the server. |
 | `/redbot private-replies minutes` | Manage Server | How many minutes the bot's private replies ("Only you can see this") stay before they disappear (default 5, `0` = never, max 14). |
-| `/redbot easter-eggs [on]` | Manage Server | Turn the 69 easter eggs ("nice.": recap Nice awards, "(nice)" in /stats, Nice Day, nice price) on or off. Without `on`: show the setting. On by default. |
+| `/redbot easter-eggs [on]` | Manage Server | Turn the 69 easter eggs ("nice.": recap Nice awards, "(nice)" in /stats, Nice Day, nice price, gold note/event #69, gold 6/9 server) on or off. Without `on`: show the setting. On by default. |
 | `/redbot board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
 All server management commands start with `/redbot`. Discord shows them only to people with the **Manage Server**

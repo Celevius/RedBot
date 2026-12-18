@@ -16,7 +16,10 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
     played 69 h, the poster's PLAYED number turns gold.
   - **/stats:** "(nice)" after any time that reads 69; `/stats member:` shows the member's collected nice awards.
   - **Event calendar:** 6 September (6.9.) is a gold Nice Day tile.
-  - **Blackboard:** "nice price" tag for a Steam sale of -69 % or a price ending in 69 cents.
+  - **Blackboard:** "nice price" tag for a Steam sale of -69 % or a price ending in 69 cents, and a gold frame
+    on the 69th note ever pinned on the server.
+  - **Events:** gold frame on the server's 69th planned event.
+  - **Game servers:** gold frame and "nice." when a server has exactly 6 / 9 players.
   - **`/redbot easter-eggs on:False`** switches all of it off (on by default).
 
 ## [0.24.1] - 2026-12-18
