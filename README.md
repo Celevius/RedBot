@@ -466,6 +466,8 @@ What sends alerts:
 | The bot | The board can't be refreshed 3 times in a row (e.g. missing permissions, Discord errors), the board channel was deleted or no board channel is set. And a message once it works again. |
 | Watchdog (Windows task, every 5 min) | The bot is stopped, keeps crashing, isn't logged in to Discord, or its board loop is stuck. And when it's back. While it's still down, a reminder every 6 hours. If it stays unhealthy for 15 minutes, the watchdog restarts it once. |
 | Auto-updater (Windows task, every 15 min) | A new release was installed, or an update failed and was rolled back. |
+| The bot (backups) | The daily database backup failed (once, and again when it works). |
+| `rollback.ps1` / `restore-backup.ps1` | Someone rolled back a version or restored a backup by hand. |
 | Outside service (optional) | The whole server is down, so neither the bot nor the watchdog can report anything. See below. |
 
 **Whole server down:** create a free check on [healthchecks.io](https://healthchecks.io) (period 5 minutes,
@@ -488,7 +490,8 @@ Each auto-update run:
 1. Looks up the newest release (`vX.Y.Z` tag) on GitHub and the version of the running container.
 2. If there is a newer one, puts the folder on that release. Local edits to tracked files (e.g. `.env.example`)
    are discarded so they can't block the update. `.env` and the data volume are kept.
-3. Builds it and replaces the container. If the new version isn't logged in and healthy within about
+3. Builds it, **backs up the database** (`redbot-before-update-...zip`, see [Backups](#backups)) and replaces the
+   container. If the new version isn't logged in and healthy within about
    7 minutes, the previous version is started again and the folder is put back. That release isn't tried again;
    the next newer one is.
 4. Posts the result to the alert channel.
@@ -497,6 +500,8 @@ A bot that was stopped on purpose (`docker stop redbot`) is not updated or start
 
 ```powershell
 Start-ScheduledTask -TaskName "RedBot Auto-Update"                      # check for an update now
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\rollback.ps1    # go back one version (see below)
+powershell -ExecutionPolicy Bypass -File .\scripts\windows\auto-update.ps1 -Resume  # end a pause after a rollback
 powershell -ExecutionPolicy Bypass -File .\scripts\windows\auto-update.ps1 -Force   # retry a failed release
 Get-Content .\logs\auto-update.log -Tail 30                             # what happened
 powershell -ExecutionPolicy Bypass -File .\scripts\windows\install-host-tasks.ps1 -NoAutoUpdate  # only alerts
@@ -505,6 +510,58 @@ powershell -ExecutionPolicy Bypass -File .\scripts\windows\install-host-tasks.ps
 
 Without Docker (`install-task.ps1`) or on Linux there is no auto-updater yet: update with `git pull` and the
 steps of that section. The bot's own alerts and `HEARTBEAT_URL` work everywhere.
+
+### Rolling back an update (Windows with Docker)
+
+The auto-updater already goes back by itself when a new version doesn't start. `rollback.ps1` is for an update that
+starts fine but breaks something (for example the board looks wrong). In an elevated PowerShell in the RedBot folder:
+
+```powershell
+.\scripts\windows\rollback.ps1 -List              # what runs, what can be rolled back to, which backups exist
+.\scripts\windows\rollback.ps1                    # back to the version before the current one
+.\scripts\windows\rollback.ps1 -Version 0.20.4    # back to a specific release
+.\scripts\windows\rollback.ps1 -RestoreDatabase   # also put the data back to right before that update
+.\scripts\windows\rollback.ps1 -PauseUpdates      # and install nothing new until auto-update.ps1 -Resume
+```
+
+It backs up the database first, starts the previous version (kept on the server as image `redbot:previous`, so this
+takes under a minute; older versions are built first), puts the folder on that release and posts to the alert
+channel. The version you left is not installed again; the **next** release is, as usual. Members' entries, stats and
+events from since the update are kept unless you add `-RestoreDatabase`. The host scripts in `scripts\windows` stay
+at the newest version, so the watchdog and this script keep working after going back.
+
+Rolling back keeps the data because database changes are backward compatible (only new tables and columns with
+defaults). `tests/test_rollback_safety.py` checks that the two newest releases can open a database written by the
+current code.
+
+Linux (Docker): `git checkout vX.Y.Z && docker compose up -d --build` goes back to a release.
+
+## Backups
+
+The bot backs up its database (board, stats, events, recaps, wishlist, game servers) **every day** after
+`BACKUP_HOUR` (default 4:00, in `TIMEZONE`), and the Windows auto-updater makes one **right before each update**.
+A backup is a zip with the database (checked with SQLite's integrity check) and the game server password key.
+
+| Where | What |
+| --- | --- |
+| `backups` folder in the data volume (`C:\data\backups` in the container) | The newest `BACKUP_KEEP_DAYS` daily backups (default 14) and the last 5 from before updates. |
+| `BACKUP_COPY_DIR` on the host (default: the `backups` folder in the RedBot folder) | The Windows watchdog copies every new backup there within 5 minutes and keeps copies for 30 days. Survives the Docker volume being deleted. **Point it to another disk or a network share** (e.g. `BACKUP_COPY_DIR=D:\RedBot-backups`) so a broken disk doesn't take the backups with it. |
+| `BACKUP_WEBHOOK_URL` (optional) | A Discord webhook of a private admin channel: the daily backup is posted there too, off the server. This copy leaves out the password key, so saved game server passwords can't be read from it. Up to 10 MB. |
+
+Keep a copy of `.env` somewhere safe as well (it has the bot token and, if set, `SERVER_SECRET_KEY`).
+
+Restore (Windows with Docker, elevated PowerShell in the RedBot folder):
+
+```powershell
+.\scripts\windows\restore-backup.ps1 -List                                         # all backups, newest first
+.\scripts\windows\restore-backup.ps1                                               # the newest one
+.\scripts\windows\restore-backup.ps1 -File redbot-daily-2026-12-18_030000.zip      # a specific one
+```
+
+It backs up the current state first, stops the bot, puts the backup in place (the replaced database is kept as
+`redbot.sqlite3.before-restore-<time>`), starts the bot and waits until it's healthy. Everything after the backup is
+lost, so it's for real emergencies. Elsewhere: stop the bot, run `python -m redbot.backup restore <file.zip>`
+(`python -m redbot.backup list` shows the backups, `python -m redbot.backup create` makes one now), start the bot.
 
 ## Configuration
 
@@ -528,6 +585,11 @@ All settings are environment variables (or lines in `.env`), see [.env.example](
 | `HEALTH_FILE` | next to the database | Where the heartbeat file for the health check is written. |
 | `SERVER_CHECK_SECONDS` | `60` | How often the game servers are checked (minimum 30). |
 | `SERVER_SECRET_KEY` | empty | Key for encrypting game server passwords (any text). Empty: `redbot-secret.key` next to the database is created and used. Changing it makes saved passwords unreadable. |
+| `BACKUP_KEEP_DAYS` | `14` | How many daily database backups are kept (`0` = no daily backups). |
+| `BACKUP_HOUR` | `4` | Local hour (`TIMEZONE`) after which the day's backup is made. |
+| `BACKUP_DIR` | `backups` next to the database | Where the bot writes backups without Docker. With Docker always `C:\data\backups` / `/data/backups`. |
+| `BACKUP_COPY_DIR` | `backups` in the RedBot folder | Windows host: where the watchdog copies the backups to. Best on another disk or a network share. |
+| `BACKUP_WEBHOOK_URL` | empty | Discord webhook that also gets the daily backup (without the password key). |
 | `GAME_SERVER_HOST` | automatic | What the status check address `host` means. Without Docker `127.0.0.1`; in Docker `host.docker.internal` or the container's default gateway (the host's virtual network card). Set it to the host's LAN IP if the automatic one doesn't work. |
 
 ## Troubleshooting
@@ -704,8 +766,22 @@ and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (S
 `redbot/recap_image.py` (activity recap: schedule, numbers, poster picture), `redbot/members.py` (member name lookup),
 `redbot/cogs/wishlist.py` + `redbot/wishlist.py` + `redbot/wishdates.py` + `redbot/wishlist_image.py` (game wishlist:
 message and card, date parsing, timeline picture).
+`redbot/backup.py` (daily database backups, `python -m redbot.backup`).
 `tests/test_integration.py` runs the features together on a real bot; features must only use each other's public
 functions.
+
+**Stability checks** (run with everything else by `pytest`):
+- `tests/test_board_check.py` builds the whole board of a busy server (12 messages, 80 players on one game, manual
+  entries, LFG, missing, broken and admin pictures) with the real board code and checks every message the way Discord
+  would: 40 components, 4000 characters, button and menu limits, every shown picture attached, all pictures
+  1200x480, every name listed, 📌 only on manual entries, no needless edits.
+- `tests/test_recap_check.py` does the same for the recap post and `/stats` (every period, one member, no Attach
+  Files, empty server).
+- `tests/test_rollback_safety.py`: the two newest releases can still use a database written by the current code.
+- `tests/test_windows_scripts.py` and `.github/scripts/check-powershell.ps1`: the host scripts parse on Windows
+  PowerShell 5.1 (Windows Server 2019). Save `.ps1` files as **UTF-8 with BOM** when they contain non-ASCII text.
+
+If you change the board, recap or stats on purpose and a check fails, update the check in the same pull request.
 
 ### Releases
 
@@ -722,6 +798,9 @@ at the top of this README, commits that to `main` as "Release vX.Y.Z", and creat
 with those notes. Merges with nothing under `[Unreleased]` (for example README fixes) release nothing.
 To force a bigger step (e.g. 1.0.0), run the Release workflow by hand in the Actions tab and choose the bump.
 
-The **Tests** workflow runs `pytest` on every PR and fails if a PR changes the version or the version files
+The **Release** workflow runs all tests first and releases nothing if they fail, because Luna's server installs
+every release automatically.
+
+The **Tests** workflow runs `pytest` on Linux and Windows and parses the PowerShell scripts on every PR, and fails if a PR changes the version or the version files
 disagree (`python scripts/release_info.py check-pr origin/main`). Pull `main` before you start new work, since the
 release commit changes it after every merge.

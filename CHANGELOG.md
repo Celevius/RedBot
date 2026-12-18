@@ -8,6 +8,27 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **Daily database backups** (Dominik). Every day after 4:00 the bot saves a checked copy of everything (board,
+  stats, events, recaps, wishlist, game servers) into `backups` in the data volume and keeps 14 days. The Windows
+  auto-updater also makes one right before every update. The watchdog copies them out of Docker to
+  `BACKUP_COPY_DIR` (best another disk), and `BACKUP_WEBHOOK_URL` can post the daily one to a private Discord channel
+  (without the password key). A failed backup is reported to the alert channel. See "Backups" in the README.
+- **`rollback.ps1`**: Luna can go back to the previous version in under a minute when an update breaks something,
+  optionally with the data from before that update (`-RestoreDatabase`). The version left behind isn't installed
+  again; the next release is. `-PauseUpdates` stops updates until `auto-update.ps1 -Resume`.
+- **`restore-backup.ps1`** puts a backup back in place (lists them, keeps the replaced database).
+- **Stability checks** that run before every release: the whole board, the recap post and `/stats` are built for a
+  busy server and checked against Discord's limits and the board rules from the 0.19-0.20 fixes (pictures, card
+  width, 📌 manual entries); the two newest releases must be able to read the current database (safe rollback); the
+  host scripts must parse on Windows PowerShell 5.1. Tests now also run on Windows.
+
+### Fixed
+- **The watchdog never ran on Windows Server 2019.** Windows PowerShell 5.1 read the scripts as Windows-1252, so the
+  🔴 in `watchdog.ps1` turned into a closing quote and the script didn't even start: no "bot is down" alerts and no
+  restart of a stuck bot. All host scripts are now saved as UTF-8 with BOM (emoji in alerts also show correctly).
+- Releases are only made when all tests pass on `main` (before, a merge released even with failing tests).
+
 ## [0.21.0] - 2026-12-18
 
 ### Added

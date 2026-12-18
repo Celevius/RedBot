@@ -3,7 +3,7 @@
 #   1. turns those notes into the next version (minor if something was Added/Removed, otherwise patch),
 #   2. commits the new version to main ("Release vX.Y.Z"),
 #   3. creates the git tag vX.Y.Z and a GitHub release with those notes.
-# Merges without notes (e.g. README-only changes) release nothing.
+# Merges without notes (e.g. README-only changes) release nothing. Nothing is released if the tests fail on main.
 # "Run workflow" in the Actions tab does the same and lets you choose the bump (e.g. major).
 name: Release
 
@@ -38,6 +38,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      # Never release what doesn't pass the tests: Luna's server installs every release automatically.
+      - name: Run the tests
+        run: |
+          pip install -e ".[dev]"
+          pytest -q
+          pwsh -NoProfile -File .github/scripts/check-powershell.ps1
 
       - name: Set the version from the Unreleased notes
         id: prepare

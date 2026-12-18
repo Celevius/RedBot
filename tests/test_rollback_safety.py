@@ -25,15 +25,16 @@ from redbot.db import Database, Session
 REPO = Path(__file__).resolve().parents[1]
 
 
-def newest_release() -> str | None:
+def releases(count: int = 2) -> list[str]:
+    """The newest releases: rolling back goes to one of these."""
     if not shutil.which("git"):
-        return None
+        return []
     try:
         tags = subprocess.run(["git", "-C", str(REPO), "tag", "--list", "v*", "--sort=-v:refname"],
                               capture_output=True, text=True, check=True).stdout.split()
     except (subprocess.CalledProcessError, OSError):
-        return None
-    return tags[0] if tags else None
+        return []
+    return tags[:count]
 
 
 def load_released_db(tag: str, tmp_path: Path):
@@ -48,10 +49,12 @@ def load_released_db(tag: str, tmp_path: Path):
     return module
 
 
-async def test_previous_release_can_use_a_database_written_by_this_version(tmp_path):
-    tag = newest_release()
-    if tag is None:
+@pytest.mark.parametrize("index", [0, 1])
+async def test_previous_release_can_use_a_database_written_by_this_version(tmp_path, index):
+    tags = releases()
+    if len(tags) <= index:
         pytest.skip("no release tags in this checkout (CI fetches them with fetch-depth: 0)")
+    tag = tags[index]
     path = str(tmp_path / "redbot.sqlite3")
     now = time.time()
 
@@ -60,6 +63,9 @@ async def test_previous_release_can_use_a_database_written_by_this_version(tmp_p
     await current.set_board_channel(1, 555)
     await current.upsert_session(Session(1, 10, "valheim", "Valheim", None, False, "auto", now - 3600, None))
     await current.upsert_session(Session(1, 11, "wow", "WoW", "raid", True, "manual", now - 60, now + 86400))
+    # Data of newer features (activity recap, 0.21) must not trip up a release that doesn't know them.
+    await current.set_setting(1, "recap_config", '{"channel_id": 55, "every": "month", "keep_minutes": 120}')
+    await current.add_recap_post(1, 55, 777, now + 7200)
     await current.conn.commit()
     await current.close()
 

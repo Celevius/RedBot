@@ -29,3 +29,24 @@ jobs:
             python scripts/release_info.py check
           fi
       - run: pytest -q
+
+  # Luna's server runs the bot on Windows: run the tests there too (paths, file locking, SQLite on NTFS).
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  # The host scripts (auto-update, watchdog, rollback, ...) must parse on Windows PowerShell 5.1.
+  powershell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pwsh -NoProfile -File .github/scripts/check-powershell.ps1

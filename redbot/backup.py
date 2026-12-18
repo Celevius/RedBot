@@ -101,7 +101,7 @@ def _copy_database(database_path: str, target: str) -> None:
     """Consistent copy of a database that may be in use (SQLite's online backup), then checked."""
     if not os.path.isfile(database_path):
         raise FileNotFoundError(f"database {database_path} not found")
-    src = sqlite3.connect(f"file:{Path(database_path).as_posix()}?mode=ro", uri=True, timeout=30)
+    src = sqlite3.connect(database_path, timeout=30)  # plain path: URIs with drive letters are fragile on Windows
     try:
         dst = sqlite3.connect(target)
         try:
