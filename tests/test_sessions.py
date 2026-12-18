@@ -271,21 +271,27 @@ def test_date_picker_offers_twelve_months_days_hours_and_minutes():
     """Dominik picked design C: a calendar picker first, nothing typed, any day in the next 12 months."""
     from datetime import date
     view = picker()
-    month, *days, hour, minute = selects(view)
-    assert [o.label for o in month.options][:2] == ["December 2026", "January 2027"] and len(month.options) == 12
-    assert month.options[-1].label == "November 2027"
-    assert len(days) == 1 and days[0].options[0].label == "18 · Friday · today"  # 1-17 December have passed
-    assert [o.value for o in days[0].options][-1] == "2026-12-31"
-    assert len(hour.options) == 24 and [o.value for o in hour.options if o.default] == ["20"]
-    assert [o.label for o in minute.options] == ["Minutes :00", "Minutes :15", "Minutes :30", "Minutes :45"]
+    month, day, hour, minute = selects(view)  # Dominik: ONE day menu
+    # half months, because a menu holds 25 entries; 1-16 December has passed
+    assert [o.label for o in month.options][:3] == ["December 2026 · 17-31", "January 2027 · 1-16",
+                                                    "January 2027 · 17-31"]
+    assert month.options[-1].label == "November 2027 · 17-30" and len(month.options) == 23
+    assert day.options[0].label == "18 · Friday · today"
+    assert [o.value for o in day.options][-1] == "2026-12-31"
+    # Dominik: 24-hour clock only, no am/pm
+    assert [o.label for o in hour.options] == [f"{h:02d}:00" for h in range(24)]
+    assert [o.value for o in hour.options if o.default] == ["20"]
+    assert [o.label for o in minute.options] == ["20:00", "20:15", "20:30", "20:45"]
+    assert not any(o.label.endswith(("am", "pm", "noon", "midnight")) for sel in selects(view) for o in sel.options)
     (go,) = [c for c in view.walk_children() if isinstance(c, discord.ui.Button) and "Next" in (c.label or "")]
     assert go.disabled  # no day picked yet
     assert view.png()[:4] == b"\x89PNG" and "attachment://month.png" in str(view.to_components())
     june = picker(today=date(2027, 5, 31))
-    june.month = date(2027, 6, 1)
+    june.part = date(2027, 6, 17)
     june.build()
-    assert len(selects(june)) == 5  # two day menus: 1-16 and 17-30
+    assert len(selects(june)) == 4 and [o.value for o in selects(june)[1].options][-1] == "2027-06-30"
     assert all(len(sel.options) <= 25 for sel in selects(june))
+    assert len(picker(today=date(2027, 1, 1)).parts) == 24
 
 
 async def test_date_picker_redraws_on_each_pick_and_catches_a_past_time():
@@ -293,10 +299,10 @@ async def test_date_picker_redraws_on_each_pick_and_catches_a_past_time():
     from unittest.mock import patch
     view = picker(today=datetime.now(TZ).date())
     i = interaction()
-    i.data = {"values": [view.months[6].isoformat()]}
+    i.data = {"values": [view.parts[6].isoformat()]}
     await view._on_month(i)
     assert i.response.edit_message.await_args.kwargs["attachments"][0].filename == "month.png"
-    day = view.month.replace(day=14)
+    day = view.part.replace(day=view.part.day + 5)
     i.data = {"values": [day.isoformat()]}
     await view._on_day(i)
     assert view.picked == day and "Picked: **" in str(view.to_components()) and str(day.year) in str(
@@ -622,7 +628,7 @@ async def test_organizer_moves_an_event_and_signed_up_members_hear_about_it(setu
     assert view.picked == datetime.fromtimestamp(s.starts_at, TZ).date()
     assert "Move it" in str(view.to_components())
     new_day = (datetime.now(TZ) + timedelta(days=200)).date()
-    view.month, view.picked, view.hour, view.minute = new_day.replace(day=1), new_day, 21, 15
+    view.picked, view.hour, view.minute = new_day, 21, 15
     done = interaction(user_id=10)
     await view._on_next(done)
     moved = await db.get_planned(s.id)

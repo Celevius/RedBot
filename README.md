@@ -95,9 +95,11 @@ older ones out of sight):
   grouped by month with weekday, date and time (in your own time zone), just for you. A menu under it opens any
   event's card. With more than 25 events a month menu comes first (a Discord menu holds 25 entries).
 - **➕ Plan an event** opens a private **date picker** first (Dominik picked this design): a picture of the month
-  (past days dimmed, today outlined, a dot on days that already have an event, the picked day in red) and menus for
-  the **month** (this one and the next 11), the **day** (two menus, 1-16 and 17-31, because a Discord menu holds at
-  most 25 entries), the **hour** (00-23) and the **minutes** (:00, :15, :30, :45). Every pick redraws the picture and
+  (past days dimmed, today outlined, a dot on days that already have an event, the picked day in red) and four menus:
+  **month**, **day**, **hour** (00:00-23:00, 24-hour clock) and **minutes** (:00, :15, :30, :45). The month menu
+  covers this month and the next 11, each split into halves ("June 2027 · 1-16", "June 2027 · 17-30"): a Discord
+  menu holds at most 25 entries and a month has up to 31 days, so this keeps it to one day menu. The picture shows
+  the whole month; the days of the chosen half have tiles. Every pick redraws the picture and
   spells the date out ("Picked: Monday, 14 June 2027 at 20:30"). Nothing is typed, so nothing can be mistyped, and
   a time that has already passed is refused right in the picker. **Next: game and details** opens a short form with
   the picked date on top and the **game**, **duration** (1 to 12 hours, 2 by default), **🔔 Reminder** and an
