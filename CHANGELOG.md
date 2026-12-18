@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-18
+
 ### Added
 - **📋 All upcoming** button on the event calendar (Luna): every planned event, also the ones months ahead that the
   two-week picture doesn't show, grouped by month with weekday, date and time in your own time zone, just for you.
