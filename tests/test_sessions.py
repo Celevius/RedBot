@@ -279,7 +279,7 @@ def test_date_picker_offers_twelve_months_days_hours_and_minutes():
     # Dominik: 24-hour clock only, no am/pm
     assert [o.label for o in hour.options] == [f"{h:02d}:00" for h in range(24)]
     assert [o.value for o in hour.options if o.default] == ["20"]
-    assert [o.label for o in minute.options] == ["20:00", "20:15", "20:30", "20:45"]
+    assert [o.label for o in minute.options] == [f"20:{m:02d}" for m in range(0, 60, 5)]  # Dominik: 5-min steps
     assert not any(o.label.endswith(("am", "pm", "noon", "midnight")) for sel in selects(view) for o in sel.options)
     (go,) = [c for c in view.walk_children() if isinstance(c, discord.ui.Button) and "Next" in (c.label or "")]
     assert go.disabled  # no day picked yet

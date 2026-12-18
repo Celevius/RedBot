@@ -8,6 +8,9 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **Date picker: minutes in 5-minute steps** (Dominik): 20:00, 20:05 ... 20:55 instead of quarter hours.
+
 ## [0.23.1] - 2026-12-18
 
 ### Changed
