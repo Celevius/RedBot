@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-18
+
 ### Added
 - **Steam sale adverts on the board** (Dominik picked design 2 from the mockups): while a game on the board is on
   sale on Steam, its card gets a red "-50% on Steam" badge in the picture, a price line in € and £ with the old
