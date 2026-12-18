@@ -32,6 +32,7 @@ MUTED = (148, 155, 164)
 RED = (255, 75, 85)
 GREEN = (61, 220, 132)
 FULL_TXT = (255, 190, 190)
+GOLD = (245, 196, 66)  # Nice Day, 6 September (the 69 easter eggs, nice.py)
 # Colours for games, picked by a hash of the game so a game always keeps its colour.
 PALETTE = [(0, 140, 255), (205, 140, 60), (240, 180, 40), (90, 180, 80), (230, 90, 50), (60, 170, 200),
            (170, 90, 200), (220, 80, 140), (120, 130, 240), (60, 190, 150), (200, 200, 70), (160, 110, 80)]
@@ -67,7 +68,8 @@ def first_day(now: datetime) -> date:
     return (now - timedelta(days=now.weekday())).date()
 
 
-def render_calendar_png(entries: list[CalendarEntry], now_ts: float, tz: ZoneInfo) -> bytes:
+def render_calendar_png(entries: list[CalendarEntry], now_ts: float, tz: ZoneInfo, nice: bool = False) -> bytes:
+    """nice: the 69 easter eggs are on, so 6 September (6.9.) is drawn as a gold "Nice Day" tile."""
     now = datetime.fromtimestamp(now_ts, tz)
     today = now.date()
     start = first_day(now)
@@ -121,11 +123,14 @@ def render_calendar_png(entries: list[CalendarEntry], now_ts: float, tz: ZoneInf
             day = days[week * 7 + i]
             x = pad + i * (cw + gap)
             past, is_today = day < today, day == today
+            nice_day = nice and (day.month, day.day) == (9, 6)
             box(x, y, x + cw, y + rows[week], 8, fill=TILE_PAST if past else TILE,
-                outline=RED if is_today else None, width=2)
+                outline=RED if is_today else (GOLD if nice_day else None), width=2)
             text(x + 8, y + 7, WEEKDAYS[i], _font(9, "SemiBold"), RED if is_today else MUTED)
             text(x + cw - 8, y + 5, str(day.day), _font(14, "Bold"),
-                 RED if is_today else (MUTED if past else TXT), "ra")
+                 RED if is_today else (GOLD if nice_day else MUTED if past else TXT), "ra")
+            if nice_day:
+                text(x + 8, y + 18, "nice.", _font(8, "Bold"), GOLD)
             cy = y + head
             todays = by_day[day]
             for e in todays[:MAX_CHIPS]:

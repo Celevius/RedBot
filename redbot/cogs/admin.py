@@ -12,6 +12,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from .. import nice
 from ..db import DEFAULT_RETENTION_DAYS, MAX_RETENTION_DAYS
 from ..private_replies import DEFAULT_MINUTES, MAX_MINUTES, meta_key
 from ..recap import MAX_LOOKBACK_DAYS, MAX_MONTH_DAY, WEEKDAYS
@@ -235,6 +236,27 @@ class Admin(commands.Cog):
         else:
             text = "Private bot replies now stay until the member clicks **Dismiss message**."
         await interaction.response.send_message(text, ephemeral=True)
+
+    # ------------------------------------------------------------------ /redbot easter-eggs
+    @redbot.command(name="easter-eggs", description="Turn the bot's little 69 easter eggs (\"nice.\") on or off")
+    @app_commands.describe(on="True = on (default), False = off. Leave empty to see the current setting")
+    async def easter_eggs(self, interaction: discord.Interaction, on: bool | None = None) -> None:
+        db = getattr(self.bot, "db", None)
+        if db is None or interaction.guild_id is None:
+            await interaction.response.send_message("This only works inside a server.", ephemeral=True)
+            return
+        if on is not None:
+            await db.set_setting(interaction.guild_id, nice.SETTING, 1 if on else 0)
+        state = await nice.enabled(db, interaction.guild_id)
+        text = ("🏅 The 69 easter eggs are **on**: Nice awards in the recap, \"(nice)\" in /stats, Nice Day on 6.9. "
+                "in the calendar and \"nice price\" on the blackboard. Nobody gets pinged for them."
+                if state else "The 69 easter eggs are **off**.")
+        if on is not None:
+            text += "\n-# Change it again with `/redbot easter-eggs on:True` or `on:False`."
+        await interaction.response.send_message(text, ephemeral=True)
+        sessions = self.bot.get_cog("Sessions")
+        if on is not None and sessions is not None:
+            await sessions.sync_calendar(interaction.guild_id)  # Nice Day tile
 
 
 async def setup(bot: commands.Bot) -> None:

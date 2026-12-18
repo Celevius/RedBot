@@ -27,6 +27,7 @@ import discord
 from discord import ui
 
 from .db import Game, GameServer
+from .nice import COLOR_NICE
 from .gameserver import ServerStatus, parse_address
 
 COLOR_ONLINE = 0x3DDC84
@@ -99,8 +100,14 @@ def last_players_line(server: GameServer, status: ServerStatus | None) -> str | 
     return None
 
 
+def is_6_of_9(status: ServerStatus | None) -> bool:
+    """6 of 9 players online: the 69 easter egg (nice.py)."""
+    return bool(status and status.online and status.players == 6 and status.max_players == 9)
+
+
 def render_server_card(server: GameServer, game: Game | None, status: ServerStatus | None,
-                       online_since: float | None = None) -> ui.LayoutView:
+                       online_since: float | None = None, nice: bool = False) -> ui.LayoutView:
+    """nice: the 69 easter eggs are on; at 6 / 9 players the card gets a gold frame and says so."""
     if status is None:
         heading, colour = "⚪ CHECKING …", COLOR_UNKNOWN
     elif status.online:
@@ -111,7 +118,8 @@ def render_server_card(server: GameServer, game: Game | None, status: ServerStat
     name = f"[{_esc(title)}]({game.store_url})" if game and game.store_url else _esc(title)
     header = ui.TextDisplay(f"**{heading}**\n## {name}")
 
-    container = ui.Container(accent_colour=colour)
+    gold = nice and is_6_of_9(status)
+    container = ui.Container(accent_colour=COLOR_NICE if gold else colour)
     if game and game.wide_picture:  # an admin's picture (/redbot board game-icon) wins
         container.add_item(header)
         container.add_item(ui.MediaGallery(discord.MediaGalleryItem(game.wide_picture, description=title[:100])))
@@ -123,7 +131,7 @@ def render_server_card(server: GameServer, game: Game | None, status: ServerStat
     lines = []
     bar = players_bar(status) if status and status.online else None
     if bar:
-        lines.append(bar)
+        lines.append(bar + (" · nice." if gold else ""))
     first = f"Hosted by <@{server.owner_id}>"
     if status and status.name:
         first = f"{_esc(status.name[:80])} · " + first

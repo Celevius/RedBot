@@ -227,6 +227,16 @@ CREATE TABLE IF NOT EXISTS blackboard_joins (
     PRIMARY KEY (note_id, user_id)
 );
 
+-- 69 easter eggs (nice.py): which "Nice award" a member already got, so nobody gets the same one twice.
+CREATE TABLE IF NOT EXISTS nice_awards (
+    guild_id   INTEGER NOT NULL,
+    user_id    INTEGER NOT NULL,
+    award_key  TEXT    NOT NULL,
+    text       TEXT    NOT NULL,
+    awarded_at REAL    NOT NULL,
+    PRIMARY KEY (guild_id, user_id, award_key)
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -255,6 +265,7 @@ GUILD_SETTING_COLUMNS = {
     "recap_last_slot": "REAL",    # posting time of the last recap (done or skipped)
     "blackboard_channel_id": "INTEGER",
     "blackboard_footer_id": "INTEGER",   # the "Pin a note" message, always the newest in the channel
+    "easter_eggs": "INTEGER",            # 0 = the 69 easter eggs are off (nice.py); NULL = on
 }
 
 # How long a game stays on the board after a member last played it (per server: /redbot board retention).
@@ -892,6 +903,28 @@ class Database:
             row = await cur.fetchone()
         return row[0] if row else 0
 
+    async def given_awards(self, guild_id: int) -> set[tuple[int, str]]:
+        """(user id, award key) of every Nice award already given on this server."""
+        async with self.conn.execute(
+            "SELECT user_id, award_key FROM nice_awards WHERE guild_id = ?", (guild_id,)
+        ) as cur:
+            return {(r[0], r[1]) for r in await cur.fetchall()}
+
+    async def add_awards(self, guild_id: int, awards: list[tuple[int, str, str]]) -> None:
+        """awards: (user id, award key, text). Already given ones are left as they are."""
+        now = time.time()
+        await self.conn.executemany(
+            "INSERT OR IGNORE INTO nice_awards (guild_id, user_id, award_key, text, awarded_at) VALUES (?, ?, ?, ?, ?)",
+            [(guild_id, uid, key, text, now) for uid, key, text in awards])
+        await self.conn.commit()
+
+    async def count_awards(self, guild_id: int, user_id: int) -> int:
+        async with self.conn.execute(
+            "SELECT COUNT(*) FROM nice_awards WHERE guild_id = ? AND user_id = ?", (guild_id, user_id)
+        ) as cur:
+            row = await cur.fetchone()
+        return row[0] if row else 0
+
     async def add_recap_post(self, guild_id: int, channel_id: int, message_id: int, delete_at: float) -> None:
         await self.conn.execute(
             "INSERT OR REPLACE INTO recap_posts (guild_id, channel_id, message_id, delete_at) VALUES (?, ?, ?, ?)",
@@ -1221,7 +1254,33 @@ class Database:
         await self.conn.execute("INSERT INTO blackboard_joins (note_id, user_id, at) VALUES (?, ?, ?)",
                                 (cur.lastrowid, author_id, now))
         await self.conn.commit()
+        await self._count_pinned_note(guild_id, cur.lastrowid)
         return await self.get_note(cur.lastrowid)
+
+    async def _count_pinned_note(self, guild_id: int, note_id: int) -> None:
+        """Count every note ever pinned on the server (removed notes are deleted, so their rows can't be counted
+        later) and remember which one was the 69th, for the easter egg (nice.py)."""
+        key = f"blackboard_pinned:{guild_id}"
+        count = await self.get_meta(key)
+        if count is None:  # started counting in 0.25: the notes still on the blackboard are all we know of
+            async with self.conn.execute("SELECT COUNT(*) FROM blackboard_notes WHERE guild_id = ?",
+                                         (guild_id,)) as c:
+                n = (await c.fetchone())[0]
+        else:
+            n = int(count) + 1
+        await self.set_meta(key, str(n))
+        if n == 69:
+            await self.set_meta(f"blackboard_note_69:{guild_id}", str(note_id))
+
+    async def is_note_69(self, guild_id: int, note_id: int) -> bool:
+        return await self.get_meta(f"blackboard_note_69:{guild_id}") == str(note_id)
+
+    async def event_number(self, guild_id: int, session_id: int) -> int:
+        """The how-many-th event planned on this server this is (cancelled ones count, they were planned)."""
+        async with self.conn.execute(
+            "SELECT COUNT(*) FROM planned_sessions WHERE guild_id = ? AND id <= ?", (guild_id, session_id)
+        ) as cur:
+            return (await cur.fetchone())[0]
 
     async def get_note(self, note_id: int) -> BlackboardNote | None:
         async with self.conn.execute("SELECT * FROM blackboard_notes WHERE id = ?", (note_id,)) as cur:

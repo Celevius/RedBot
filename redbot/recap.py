@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -21,10 +22,14 @@ import discord
 from discord import ui
 
 from .db import PlayEntry
+from .nice import COLOR_NICE, Award, nice_duration
 from .stats import Stats, aggregate, fmt_duration
 
 COLOR_RECAP = 0xFF4B55
 RECAP_FILE = "recap.png"
+MEDAL_FILE = "nice.png"
+MEDAL_PATH = Path(__file__).parent / "assets" / "nice-medal.png"
+MAX_AWARD_LINES = 10
 TOP_GAMES = 5
 TOP_PLAYERS = 5
 MAX_NEW_GAMES = 3
@@ -209,6 +214,13 @@ class Recap:
     new_games: list[NewGame] = field(default_factory=list)
     events: int = 0
     label: str | None = None  # fixed title, e.g. "Last 7 days" for /stats
+    easter_eggs: bool = False  # the 69 easter eggs (nice.py) are on for this server
+    awards: list[Award] = field(default_factory=list)
+
+    @property
+    def nice_total(self) -> bool:
+        """The server's total play time reads 69 h (or 6 h 9 min): the poster's PLAYED number turns gold."""
+        return self.easter_eggs and nice_duration(self.stats.total_seconds)
 
     @property
     def days(self) -> int:
@@ -235,6 +247,14 @@ class Recap:
         if self.whole_month or 28 <= self.days <= 31:
             return "month"
         return {7: "week", 14: "two weeks"}.get(self.days, f"{self.days} days")
+
+    @property
+    def period_phrase(self) -> str:
+        """'this month', 'this week', 'in the last two weeks', 'in the last 7 days' (/stats)."""
+        if self.label:
+            return f"in the {self.label[0].lower()}{self.label[1:]}" if self.label.lower().startswith("last") else ""
+        word = self.period_word
+        return f"this {word}" if word in ("month", "week") else f"in the last {word}"
 
     @property
     def range_label(self) -> str:
@@ -278,9 +298,11 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'s' if n != 1 else ''}"
 
 
-def render_recap(recap: Recap, with_image: bool, delete_at: float | None, footer: str | None = None) -> ui.LayoutView:
+def render_recap(recap: Recap, with_image: bool, delete_at: float | None, footer: str | None = None,
+                 with_medal: bool = False) -> ui.LayoutView:
     """The recap message: the poster picture (recap_image.py), the most active members as clickable names, and
-    when the post disappears. Without the picture (no Attach Files permission) the same numbers come as text."""
+    when the post disappears. Without the picture (no Attach Files permission) the same numbers come as text.
+    With Nice awards (nice.py) a gold award card follows; with_medal: the medal picture (MEDAL_FILE) is attached."""
     s = recap.stats
     container = ui.Container(accent_colour=COLOR_RECAP)
     if with_image:
@@ -306,14 +328,43 @@ def render_recap(recap: Recap, with_image: bool, delete_at: float | None, footer
     container.add_item(ui.TextDisplay("\n".join(lines)))
     view = ui.LayoutView(timeout=None)
     view.add_item(container)
+    award_card = render_awards(recap, with_medal)
+    if award_card is not None:
+        view.add_item(award_card)
     return view
+
+
+def award_lines(recap: Recap) -> list[str]:
+    lines = [f"• <@{a.user_id}> {a.text}" for a in recap.awards[:MAX_AWARD_LINES]]
+    if len(recap.awards) > MAX_AWARD_LINES:
+        lines.append(f"• … and {len(recap.awards) - MAX_AWARD_LINES} more.")
+    if recap.nice_total:
+        lines.append(f"• The whole server played **{fmt_duration(recap.stats.total_seconds)}**.")
+    return lines
+
+
+def render_awards(recap: Recap, with_medal: bool) -> ui.Container | None:
+    """The gold "Nice award" card under the poster (design C, Dominik 2026-12-18). None when nothing was nice."""
+    if not recap.easter_eggs:
+        return None
+    lines = award_lines(recap)
+    if not lines:
+        return None
+    card = ui.Container(accent_colour=COLOR_NICE)
+    head = ui.TextDisplay(f"-# THE NICE AWARD\n### Some numbers {recap.period_phrase} were very nice.".replace("  ", " "))
+    if with_medal:
+        card.add_item(ui.Section(head, accessory=ui.Thumbnail(f"attachment://{MEDAL_FILE}")))
+    else:
+        card.add_item(head)
+    card.add_item(ui.TextDisplay("\n".join(lines) + "\n-# nice."))
+    return card
 
 
 def _text_body(recap: Recap) -> str:
     s = recap.stats
     if not s.games:
         return "Nothing recorded for this period. Play time comes from the games Discord detects."
-    parts = [f"**{fmt_duration(s.total_seconds)}** played · {_plural(len(s.players), 'member')} · "
+    parts = [f"**{fmt_duration(s.total_seconds)}**{' (nice)' if recap.nice_total else ''} played · {_plural(len(s.players), 'member')} · "
              f"{_plural(len(s.games), 'game')} · {_plural(recap.events, 'event')}", "### 🎮 Top games"]
     for i, g in enumerate(s.games[:TOP_GAMES], 1):
         parts.append(f"`{i}.` **{discord.utils.escape_markdown(g.game_name)}** · {fmt_duration(g.seconds)} · "
