@@ -271,21 +271,49 @@ def test_date_picker_offers_twelve_months_days_hours_and_minutes():
     """Dominik picked design C: a calendar picker first, nothing typed, any day in the next 12 months."""
     from datetime import date
     view = picker()
-    month, *days, hour, minute = selects(view)
+    month, day, hour, minute = selects(view)  # Dominik: ONE day menu
     assert [o.label for o in month.options][:2] == ["December 2026", "January 2027"] and len(month.options) == 12
     assert month.options[-1].label == "November 2027"
-    assert len(days) == 1 and days[0].options[0].label == "18 · Friday · today"  # 1-17 December have passed
-    assert [o.value for o in days[0].options][-1] == "2026-12-31"
-    assert len(hour.options) == 24 and [o.value for o in hour.options if o.default] == ["20"]
-    assert [o.label for o in minute.options] == ["Minutes :00", "Minutes :15", "Minutes :30", "Minutes :45"]
+    assert day.options[0].label == "18 · Friday · today"  # 1-17 December have passed, the rest fits
+    assert [o.value for o in day.options][-1] == "2026-12-31"
+    # Dominik: 24-hour clock only, no am/pm
+    assert [o.label for o in hour.options] == [f"{h:02d}:00" for h in range(24)]
+    assert [o.value for o in hour.options if o.default] == ["20"]
+    assert [o.label for o in minute.options] == ["20:00", "20:15", "20:30", "20:45"]
+    assert not any(o.label.endswith(("am", "pm", "noon", "midnight")) for sel in selects(view) for o in sel.options)
     (go,) = [c for c in view.walk_children() if isinstance(c, discord.ui.Button) and "Next" in (c.label or "")]
     assert go.disabled  # no day picked yet
     assert view.png()[:4] == b"\x89PNG" and "attachment://month.png" in str(view.to_components())
-    june = picker(today=date(2027, 5, 31))
-    june.month = date(2027, 6, 1)
-    june.build()
-    assert len(selects(june)) == 5  # two day menus: 1-16 and 17-30
-    assert all(len(sel.options) <= 25 for sel in selects(june))
+
+
+
+async def test_day_menu_switches_to_the_rest_of_a_long_month():
+    """A Discord menu holds 25 entries; Dominik picked one day menu with a "More days" entry."""
+    from datetime import date
+    from redbot.plan_form import FormValues
+    july = picker(today=date(2027, 6, 30))
+    july.month = date(2027, 7, 1)
+    july.build()
+    day = selects(july)[1]
+    assert len(selects(july)) == 4 and len(day.options) == 25
+    assert day.options[23].value == "2027-07-24" and day.options[24].label == "More days: 25-31 →"
+    i = interaction()
+    i.data = {"values": ["more"]}
+    await july._on_day(i)
+    day = selects(july)[1]
+    assert day.options[0].label == "← Back to 1-24" and [o.value for o in day.options][1:] == [
+        f"2027-07-{n}" for n in range(25, 32)]
+    i.data = {"values": ["2027-07-28"]}
+    await july._on_day(i)
+    assert july.picked == date(2027, 7, 28) and july.more  # stays on the second view, picked one marked
+    assert [o.value for o in selects(july)[1].options if o.default] == ["2027-07-28"]
+    i.data = {"values": ["back"]}
+    await july._on_day(i)
+    assert selects(july)[1].options[-1].value == "more" and july.picked == date(2027, 7, 28)
+    # reopened for a late day (Change date or time): starts on the second view
+    late = picker(FormValues(day="2027-07-30"), today=date(2027, 6, 30))
+    assert late.more and any(o.default for o in selects(late)[1].options)
+    assert all(len(sel.options) <= 25 for sel in selects(late))
 
 
 async def test_date_picker_redraws_on_each_pick_and_catches_a_past_time():
@@ -622,7 +650,7 @@ async def test_organizer_moves_an_event_and_signed_up_members_hear_about_it(setu
     assert view.picked == datetime.fromtimestamp(s.starts_at, TZ).date()
     assert "Move it" in str(view.to_components())
     new_day = (datetime.now(TZ) + timedelta(days=200)).date()
-    view.month, view.picked, view.hour, view.minute = new_day.replace(day=1), new_day, 21, 15
+    view.picked, view.hour, view.minute = new_day, 21, 15
     done = interaction(user_id=10)
     await view._on_next(done)
     moved = await db.get_planned(s.id)

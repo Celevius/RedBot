@@ -3,8 +3,9 @@
 Discord forms (modals) have no date picker, can't check anything before they close, and their menus hold at most
 25 entries (the old form's Day list reached only 25 days ahead and its Time list started at 10:00). So "Plan an
 event" first shows a private message with a picture of the month (past days dimmed, a dot on days that already
-have events, the picked day in red) and menus for the month (the next 12), the day (two menus, 1-16 and 17-31,
-since a month has up to 31 days), the hour (00-23) and the minutes (:00 :15 :30 :45). Nothing can be mistyped, and
+have events, the picked day in red) and four menus: month (the next 12), day (a Discord menu holds 25 entries, so
+in a month with more days left the last entry "More days: 25-31 →" switches to the rest), hour (00-23, 24-hour
+clock) and minutes (:00 :15 :30 :45). Nothing can be mistyped, and
 a time that has already passed is caught right there, before the form opens. "Next" opens the form with what can't
 be wrong: game, duration, reminder and the note. "Change date or time" moves an event with the same picker.
 """
@@ -14,7 +15,7 @@ from __future__ import annotations
 import calendar
 import io
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -26,6 +27,7 @@ from .timeparse import TimeParseError, check_future, zone_label
 
 PICKER_FILE = "month.png"
 PICKER_MONTHS = 12
+DAY_MENU_MAX = 25   # entries a Discord menu can hold
 MINUTES = [0, 15, 30, 45]
 DEFAULT_TIME = "20:00"
 WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -66,12 +68,6 @@ def spelled_out(when: datetime) -> str:
     return f"{WEEKDAY_NAMES[when.weekday()]}, {when.day} {MONTH_NAMES[when.month - 1]} {when.year} at {when:%H:%M}"
 
 
-def _hour_label(hour: int) -> str:
-    twelve = hour % 12 or 12
-    return f"{hour:02d}:00 · {twelve} {'am' if hour < 12 else 'pm'}" if hour not in (0, 12) else (
-        f"{hour:02d}:00 · {'midnight' if hour == 0 else 'noon'}")
-
-
 class DatePicker(ui.LayoutView):
     """The private date picker. Each pick redraws the month picture; "Next" opens the form (or moves the event).
     Lives as long as the message (15 minutes), it isn't needed after a restart: "Plan an event" opens a new one."""
@@ -82,8 +78,13 @@ class DatePicker(ui.LayoutView):
         self.cog, self.values, self.tz, self.today, self.busy, self.error = cog, values, tz, today, busy, error
         self.months = [_add_months(today.replace(day=1), i) for i in range(PICKER_MONTHS)]
         picked = date.fromisoformat(values.day) if values.day else None
-        self.picked = picked if picked and today <= picked < _add_months(self.months[-1], 1) else None
+        last = _month_end(self.months[-1])
+        self.picked = picked if picked and today <= picked <= last else None
         self.month = (self.picked or today).replace(day=1)
+        # A Discord menu holds 25 entries and a month has up to 31 days (Dominik picked option 1, 2026-12-18): if
+        # more days are left, the Day menu shows the first 24 plus "More days: 25-31 →", which switches it to the
+        # rest (with "← Back"). more=True: the second view.
+        self.more = bool(self.picked and self.picked not in self._first_days())
         hour, minute = map(int, (values.time or DEFAULT_TIME).split(":"))
         self.hour, self.minute = hour, minute
         self.build()
@@ -95,6 +96,15 @@ class DatePicker(ui.LayoutView):
     def png(self) -> bytes:
         return render_month_png(self.month.year, self.month.month, self.today, self.picked, self.busy,
                                 zone_label(self.tz))
+
+    def _days(self) -> list[date]:
+        """The days of the shown month that can still be picked."""
+        return [d for d in (self.month + timedelta(days=n) for n in range(31))
+                if d.month == self.month.month and d >= self.today]
+
+    def _first_days(self) -> list[date]:
+        days = self._days()
+        return days if len(days) <= DAY_MENU_MAX else days[:DAY_MENU_MAX - 1]
 
     def file(self) -> discord.File:
         return discord.File(io.BytesIO(self.png()), filename=PICKER_FILE)
@@ -129,26 +139,27 @@ class DatePicker(ui.LayoutView):
         month.callback = self._on_month
         container.add_item(ui.ActionRow(month))
 
-        last = calendar.monthrange(self.month.year, self.month.month)[1]
-        days = [self.month.replace(day=n) for n in range(1, last + 1) if self.month.replace(day=n) >= self.today]
-        for low, high in ((1, 16), (17, 31)):
-            part = [d for d in days if low <= d.day <= high]
-            if not part:  # e.g. the first half of this month has passed
-                continue
-            select = ui.Select(placeholder=f"Day {low}-{min(high, last)}", options=[
-                discord.SelectOption(label=f"{d.day} · {WEEKDAY_NAMES[d.weekday()]}"
-                                     + (" · today" if d == self.today else ""),
-                                     value=d.isoformat(), default=d == self.picked) for d in part])
-            select.callback = self._on_day
-            container.add_item(ui.ActionRow(select))
+        days, first = self._days(), self._first_days()
+        rest = days[len(first):]
+        shown = rest if self.more and rest else first
+        options = [discord.SelectOption(label=f"{d.day} · {WEEKDAY_NAMES[d.weekday()]}"
+                                        + (" · today" if d == self.today else ""),
+                                        value=d.isoformat(), default=d == self.picked) for d in shown]
+        if rest and shown is first:
+            options.append(discord.SelectOption(label=f"More days: {rest[0].day}-{rest[-1].day} →", value="more"))
+        elif rest:
+            options.insert(0, discord.SelectOption(label=f"← Back to {first[0].day}-{first[-1].day}", value="back"))
+        day = ui.Select(placeholder="Day", options=options)
+        day.callback = self._on_day
+        container.add_item(ui.ActionRow(day))
 
         hour = ui.Select(placeholder="Hour", options=[
-            discord.SelectOption(label=_hour_label(h), value=str(h), default=h == self.hour) for h in range(24)])
+            discord.SelectOption(label=f"{h:02d}:00", value=str(h), default=h == self.hour) for h in range(24)])
         hour.callback = self._on_hour
         container.add_item(ui.ActionRow(hour))
         minutes = sorted({*MINUTES, self.minute})
         minute = ui.Select(placeholder="Minutes", options=[
-            discord.SelectOption(label=f"Minutes :{m:02d}", value=str(m), default=m == self.minute)
+            discord.SelectOption(label=f"{self.hour:02d}:{m:02d}", value=str(m), default=m == self.minute)
             for m in minutes])
         minute.callback = self._on_minute
         container.add_item(ui.ActionRow(minute))
@@ -174,11 +185,16 @@ class DatePicker(ui.LayoutView):
         self.month = date.fromisoformat(self._value(interaction))
         if self.picked and self.picked.replace(day=1) != self.month:
             self.picked = None  # a day of another month would be confusing under this month's picture
+        self.more = bool(self.picked and self.picked not in self._first_days())
         self.error = None
         await self.refresh(interaction)
 
     async def _on_day(self, interaction: discord.Interaction) -> None:
-        self.picked = date.fromisoformat(self._value(interaction))
+        value = self._value(interaction)
+        if value in ("more", "back"):  # switch the Day menu to the other days of the month
+            self.more = value == "more"
+        else:
+            self.picked = date.fromisoformat(value)
         self.error = None
         await self.refresh(interaction)
 
@@ -214,6 +230,10 @@ class DatePicker(ui.LayoutView):
                                      else "Cancelled, nothing was planned."))
         await interaction.response.edit_message(view=done, attachments=[])
         self.stop()
+
+
+def _month_end(first: date) -> date:
+    return first.replace(day=calendar.monthrange(first.year, first.month)[1])
 
 
 def _add_months(first: date, months: int) -> date:

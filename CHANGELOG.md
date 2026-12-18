@@ -8,6 +8,13 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **Date picker: one day menu, 24-hour clock** (Dominik). The two day menus (1-16 and 17-31) are now one. A
+  Discord menu holds 25 entries and a month has up to 31 days, so when more days are left the last entry
+  "More days: 25-31 →" switches the menu to the rest ("← Back to 1-24" switches back); Dominik picked this from two
+  mockups. Hours show only as 00:00-23:00, no am/pm, and the minutes menu shows the full time (20:00, 20:15, 20:30,
+  20:45).
+
 ## [0.23.0] - 2026-12-18
 
 ### Added
