@@ -6,6 +6,15 @@ and each release is tagged in git as `vX.Y.Z`.
 Pull requests don't edit this file: each one adds its notes as a small file in [changes/](changes/README.md),
 and the release merges them in here when it sets the version number (see "Releases" in the README).
 
+## [0.27.3] - 2026-12-18
+
+### Changed
+- **Games without any artwork show a confused 69**: instead of a dark banner with the game's name, board cards and
+  Blackboard notes for games with no picture now show an animated "69" with eyes, arms and legs that looks left and
+  right and then shrugs with question marks. It ships with the bot, is drawn at the cards' usual size (about
+  360 KB) so every card stays equally wide, and keeps moving with a sale badge or on a Blackboard note. The game's
+  name is still in the card's heading.
+
 ## [0.27.2] - 2026-12-18
 
 ### Changed
