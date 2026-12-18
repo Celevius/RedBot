@@ -24,9 +24,8 @@ PAST = (90, 94, 102)
 
 
 def render_month_png(year: int, month: int, today: date, picked: date | None, busy: set[date],
-                     zone: str = "", pickable: tuple[date, date] | None = None) -> bytes:
-    """busy: days that already have an event (in the viewer's time zone). pickable: first and last day the Day
-    menu offers right now (the half month); the other days are drawn without a tile."""
+                     zone: str = "") -> bytes:
+    """busy: days that already have an event (in the viewer's time zone)."""
     weeks = calendar.Calendar().monthdatescalendar(year, month)
     height = 72 + len(weeks) * ROW
     im = Image.new("RGB", (WIDTH * SCALE, height * SCALE), BG)
@@ -51,12 +50,11 @@ def render_month_png(year: int, month: int, today: date, picked: date | None, bu
             x, y = 16 + c * cw, 68 + r * rh
             box = [p(x + 3), p(y), p(x + cw - 3), p(y + rh - 4)]
             past = day < today
-            offered = pickable is None or pickable[0] <= day <= pickable[1]
             if day == picked:
                 d.rounded_rectangle(box, radius=p(6), fill=RED)
             elif day == today:
                 d.rounded_rectangle(box, radius=p(6), fill=TILE, outline=RED, width=p(1.5))
-            elif not past and offered:
+            elif not past:
                 d.rounded_rectangle(box, radius=p(6), fill=TILE)
             colour = TXT if not past or day == picked else PAST
             text(x + cw / 2, y + 7, str(day.day), _font(13, "Bold" if day in (picked, today) else "Regular"),

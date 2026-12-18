@@ -272,11 +272,9 @@ def test_date_picker_offers_twelve_months_days_hours_and_minutes():
     from datetime import date
     view = picker()
     month, day, hour, minute = selects(view)  # Dominik: ONE day menu
-    # half months, because a menu holds 25 entries; 1-16 December has passed
-    assert [o.label for o in month.options][:3] == ["December 2026 · 17-31", "January 2027 · 1-16",
-                                                    "January 2027 · 17-31"]
-    assert month.options[-1].label == "November 2027 · 17-30" and len(month.options) == 23
-    assert day.options[0].label == "18 · Friday · today"
+    assert [o.label for o in month.options][:2] == ["December 2026", "January 2027"] and len(month.options) == 12
+    assert month.options[-1].label == "November 2027"
+    assert day.options[0].label == "18 · Friday · today"  # 1-17 December have passed, the rest fits
     assert [o.value for o in day.options][-1] == "2026-12-31"
     # Dominik: 24-hour clock only, no am/pm
     assert [o.label for o in hour.options] == [f"{h:02d}:00" for h in range(24)]
@@ -286,12 +284,36 @@ def test_date_picker_offers_twelve_months_days_hours_and_minutes():
     (go,) = [c for c in view.walk_children() if isinstance(c, discord.ui.Button) and "Next" in (c.label or "")]
     assert go.disabled  # no day picked yet
     assert view.png()[:4] == b"\x89PNG" and "attachment://month.png" in str(view.to_components())
-    june = picker(today=date(2027, 5, 31))
-    june.part = date(2027, 6, 17)
-    june.build()
-    assert len(selects(june)) == 4 and [o.value for o in selects(june)[1].options][-1] == "2027-06-30"
-    assert all(len(sel.options) <= 25 for sel in selects(june))
-    assert len(picker(today=date(2027, 1, 1)).parts) == 24
+
+
+
+async def test_day_menu_switches_to_the_rest_of_a_long_month():
+    """A Discord menu holds 25 entries; Dominik picked one day menu with a "More days" entry."""
+    from datetime import date
+    from redbot.plan_form import FormValues
+    july = picker(today=date(2027, 6, 30))
+    july.month = date(2027, 7, 1)
+    july.build()
+    day = selects(july)[1]
+    assert len(selects(july)) == 4 and len(day.options) == 25
+    assert day.options[23].value == "2027-07-24" and day.options[24].label == "More days: 25-31 →"
+    i = interaction()
+    i.data = {"values": ["more"]}
+    await july._on_day(i)
+    day = selects(july)[1]
+    assert day.options[0].label == "← Back to 1-24" and [o.value for o in day.options][1:] == [
+        f"2027-07-{n}" for n in range(25, 32)]
+    i.data = {"values": ["2027-07-28"]}
+    await july._on_day(i)
+    assert july.picked == date(2027, 7, 28) and july.more  # stays on the second view, picked one marked
+    assert [o.value for o in selects(july)[1].options if o.default] == ["2027-07-28"]
+    i.data = {"values": ["back"]}
+    await july._on_day(i)
+    assert selects(july)[1].options[-1].value == "more" and july.picked == date(2027, 7, 28)
+    # reopened for a late day (Change date or time): starts on the second view
+    late = picker(FormValues(day="2027-07-30"), today=date(2027, 6, 30))
+    assert late.more and any(o.default for o in selects(late)[1].options)
+    assert all(len(sel.options) <= 25 for sel in selects(late))
 
 
 async def test_date_picker_redraws_on_each_pick_and_catches_a_past_time():
@@ -299,10 +321,10 @@ async def test_date_picker_redraws_on_each_pick_and_catches_a_past_time():
     from unittest.mock import patch
     view = picker(today=datetime.now(TZ).date())
     i = interaction()
-    i.data = {"values": [view.parts[6].isoformat()]}
+    i.data = {"values": [view.months[6].isoformat()]}
     await view._on_month(i)
     assert i.response.edit_message.await_args.kwargs["attachments"][0].filename == "month.png"
-    day = view.part.replace(day=view.part.day + 5)
+    day = view.month.replace(day=14)
     i.data = {"values": [day.isoformat()]}
     await view._on_day(i)
     assert view.picked == day and "Picked: **" in str(view.to_components()) and str(day.year) in str(
