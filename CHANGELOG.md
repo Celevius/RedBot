@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-18
+
 ### Added
 - **Blackboard** (Dominik picked design A from the mockups): "I'd like to play X, who's in?" notes in their own
   channel (`/redbot blackboard channel`). **📌 Pin a note** asks for the game, roughly when, how many players and a
