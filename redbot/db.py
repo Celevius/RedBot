@@ -84,7 +84,10 @@ CREATE TABLE IF NOT EXISTS planned_sessions (
     reminder_channel_id INTEGER,
     reminder_message_id INTEGER,
     event_id          INTEGER,              -- mirrored Discord scheduled event, if any
-    created_at        REAL    NOT NULL
+    created_at        REAL    NOT NULL,
+    source            TEXT,                 -- NULL = planned in RedBot, 'raidhelper' = imported (raidhelper.py)
+    external_id       TEXT,                 -- the event's id in that source (Raid-Helper: its message id)
+    external_url      TEXT                  -- where members sign up for an imported event
 );
 CREATE INDEX IF NOT EXISTS planned_sessions_guild ON planned_sessions (guild_id, starts_at);
 
@@ -273,6 +276,9 @@ GUILD_SETTING_COLUMNS = {
     "blackboard_channel_id": "INTEGER",
     "blackboard_footer_id": "INTEGER",   # the "Pin a note" message, always the newest in the channel
     "easter_eggs": "INTEGER",            # 0 = the 69 easter eggs are off (nice.py); NULL = on
+    "raidhelper_key": "BLOB",            # Raid-Helper server API key, encrypted (vault.py); NULL = no import
+    "raidhelper_channel_id": "INTEGER",  # only import Raid-Helper events posted in this channel; NULL = all
+    "raidhelper_game": "TEXT",           # game key for imported events' pictures; NULL = none
 }
 
 # How long a game stays on the board after a member last played it (per server: /redbot board retention).
@@ -302,6 +308,13 @@ class PlannedSession:
     event_id: int | None
     created_at: float
     remind: bool = False
+    source: str | None = None        # None = planned in RedBot, "raidhelper" = imported
+    external_id: str | None = None
+    external_url: str | None = None
+
+    @property
+    def imported(self) -> bool:
+        return self.source is not None
 
 
 @dataclass
@@ -487,6 +500,11 @@ class Database:
         if "remind" not in planned_columns:
             # 0.9: reminders are opt-in per session (by DM). Older sessions get none.
             await self.conn.execute("ALTER TABLE planned_sessions ADD COLUMN remind INTEGER NOT NULL DEFAULT 0")
+        for column in ("source", "external_id", "external_url"):  # Raid-Helper import
+            if column not in planned_columns:
+                await self.conn.execute(f"ALTER TABLE planned_sessions ADD COLUMN {column} TEXT")
+        await self.conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS planned_sessions_external "
+                                "ON planned_sessions (guild_id, source, external_id) WHERE source IS NOT NULL")
 
     async def close(self) -> None:
         if self.conn:
@@ -1136,6 +1154,53 @@ class Database:
                 result.setdefault(status, []).append(user_id)
         return result
 
+    # ---- imported events (raidhelper.py) ------------------------------------------------------------
+    async def get_imported(self, guild_id: int, source: str, external_id: str) -> PlannedSession | None:
+        async with self.conn.execute(
+            "SELECT * FROM planned_sessions WHERE guild_id = ? AND source = ? AND external_id = ?",
+            (guild_id, source, external_id)
+        ) as cur:
+            row = await cur.fetchone()
+        return _planned(row) if row else None
+
+    async def upcoming_imported(self, guild_id: int, source: str, since: float) -> list[PlannedSession]:
+        """Imported events that are still planned and start at or after `since`."""
+        async with self.conn.execute(
+            "SELECT * FROM planned_sessions WHERE guild_id = ? AND source = ? AND status = 'planned' "
+            "AND starts_at >= ?", (guild_id, source, since)
+        ) as cur:
+            return [_planned(r) for r in await cur.fetchall()]
+
+    async def save_imported(self, guild_id: int, source: str, external_id: str, external_url: str | None,
+                            organizer_id: int, game_key: str, game_name: str, note: str | None,
+                            starts_at: float, ends_at: float) -> tuple[PlannedSession, str]:
+        """Creates or updates an imported event. Returns it and what happened: "new", "moved", "changed" or
+        "same". Unlike create_planned, nobody is signed up automatically: the sign-ups come from the source."""
+        old = await self.get_imported(guild_id, source, external_id)
+        now = time.time()
+        if old is None:
+            cur = await self.conn.execute(
+                "INSERT INTO planned_sessions (guild_id, organizer_id, game_key, game_name, note, starts_at, ends_at, "
+                "created_at, source, external_id, external_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (guild_id, organizer_id, game_key, game_name, note, starts_at, ends_at, now, source, external_id,
+                 external_url))
+            await self._log_event(cur.lastrowid, organizer_id, "planned", f"imported from {source}", now)
+            await self.conn.commit()
+            return await self.get_planned(cur.lastrowid), "new"
+        new = (organizer_id, game_key, game_name, note, starts_at, ends_at, external_url, "planned")
+        before = (old.organizer_id, old.game_key, old.game_name, old.note, old.starts_at, old.ends_at,
+                  old.external_url, old.status)
+        if new == before:
+            return old, "same"
+        await self.conn.execute(
+            "UPDATE planned_sessions SET organizer_id = ?, game_key = ?, game_name = ?, note = ?, starts_at = ?, "
+            "ends_at = ?, external_url = ?, status = 'planned' WHERE id = ?", (*new[:-1], old.id))
+        moved = abs(starts_at - old.starts_at) >= 60
+        if moved:
+            await self._log_event(old.id, None, "moved", str(int(starts_at)))
+        await self.conn.commit()
+        return await self.get_planned(old.id), "moved" if moved else "changed"
+
     async def planned_for_user(self, guild_id: int, user_id: int) -> list[PlannedSession]:
         async with self.conn.execute(
             "SELECT p.* FROM planned_sessions p JOIN planned_signups s ON s.session_id = p.id "
@@ -1400,6 +1465,7 @@ def _planned(row) -> PlannedSession:
         slots=row["slots"], status=row["status"], reminded=bool(row["reminded"]),
         reminder_channel_id=row["reminder_channel_id"], reminder_message_id=row["reminder_message_id"],
         event_id=row["event_id"], created_at=row["created_at"], remind=bool(row["remind"]),
+        source=row["source"], external_id=row["external_id"], external_url=row["external_url"],
     )
 
 

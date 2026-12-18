@@ -114,6 +114,24 @@ class Admin(commands.Cog):
                                end: str | None = None) -> None:
         await self.bot.get_cog("Sessions").journal(interaction, start, end)
 
+    @sessions.command(name="raid-helper", description="Show Raid-Helper events in the event calendar (needs Raid-Helper's API key)")
+    @app_commands.describe(
+        api_key="The server's Raid-Helper API key (from Raid-Helper's /apikey command). Only needed once",
+        channel="Optional: only import Raid-Helper events posted in this channel",
+        all_channels="Import Raid-Helper events from every channel again",
+        game="Optional: the game whose picture imported events get, e.g. World of Warcraft ('none' to remove)",
+        stop="Turn the import off and take upcoming Raid-Helper events off the calendar")
+    async def sessions_raidhelper(self, interaction: discord.Interaction,
+                                  api_key: app_commands.Range[str, 1, 200] | None = None,
+                                  channel: app_commands.Transform[Any, TextChannelOption] | None = None,
+                                  all_channels: bool = False, game: app_commands.Range[str, 1, 100] | None = None,
+                                  stop: bool = False) -> None:
+        await self.bot.get_cog("RaidHelper").configure(interaction, api_key, channel, all_channels, game, stop)
+
+    @sessions_raidhelper.autocomplete("game")
+    async def _raidhelper_game_autocomplete(self, interaction: discord.Interaction, current: str):
+        return await self._playing().game_autocomplete(interaction, current)
+
     # ------------------------------------------------------------------ /redbot recap ...
     recap = app_commands.Group(name="recap", description="The activity recap post (top games, most active, new games)",
                                parent=redbot)

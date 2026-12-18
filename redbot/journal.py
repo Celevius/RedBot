@@ -130,9 +130,10 @@ def _icon(state: str) -> str:
 def _line_text(at: float, uid: int | None, action: str, detail: str | None, old: bool) -> str:
     who = f"<@{uid}>" if uid else "RedBot"
     if action == "planned":
-        text = f"{who} planned it" + (" (🔔 reminder on)" if detail == "reminder" else "")
+        text = f"{who} planned it" + (" (🔔 reminder on)" if detail == "reminder" else
+                                      " in Raid-Helper" if detail and "raidhelper" in detail else "")
     elif action == "cancelled":
-        text = f"🗑️ {who} cancelled it"
+        text = f"🗑️ {who} cancelled it" + (f" ({detail})" if detail and "Raid-Helper" in detail else "")
     elif action == "moved":
         text = f"🗓️ {who} moved it to " + (f"<t:{detail}:f>" if detail and detail.isdigit() else "another time")
     elif action == "reminded":

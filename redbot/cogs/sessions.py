@@ -36,6 +36,7 @@ LOOP_SECONDS = 30
 NEEDED_PERMISSIONS = (("View Channel", "view_channel"), ("Send Messages", "send_messages"),
                       ("Embed Links", "embed_links"), ("Read Message History", "read_message_history"))
 CALENDAR_PERMISSIONS = NEEDED_PERMISSIONS + (("Attach Files", "attach_files"),)  # the calendar picture
+IMPORTED_CHANGE = "This event comes from Raid-Helper. Change or cancel it there, the calendar follows within a few minutes."
 
 
 async def check_channel(bot, guild: discord.Guild | None, channel_id: int,
@@ -246,6 +247,9 @@ class Sessions(commands.Cog):
             await interaction.response.send_message("That event doesn't exist any more or is already over.",
                                                     ephemeral=True)
             return None
+        if s.imported:
+            await interaction.response.send_message(IMPORTED_CHANGE, ephemeral=True)
+            return None
         if not self._can_cancel(interaction, s):
             await interaction.response.send_message("Only the organizer or an admin can move this event.",
                                                     ephemeral=True)
@@ -296,6 +300,9 @@ class Sessions(commands.Cog):
         s = await self.bot.db.get_planned(session_id)
         if s is None or s.guild_id != interaction.guild_id or s.status != "planned":
             await interaction.response.send_message("That event doesn't exist any more.", ephemeral=True)
+            return
+        if s.imported:
+            await interaction.response.send_message(IMPORTED_CHANGE, ephemeral=True)
             return
         if interaction.user.id != s.organizer_id and not interaction.user.guild_permissions.manage_guild:
             await interaction.response.send_message("Only the organizer or an admin can change the note.",
@@ -463,7 +470,8 @@ class Sessions(commands.Cog):
         if s is None or s.guild_id != interaction.guild_id:
             await interaction.response.send_message("That event doesn't exist any more.", ephemeral=True)
             return
-        if s.status != "planned" or s.ends_at <= time.time():
+        if s.status != "planned" or s.ends_at <= time.time() or s.imported:
+            # Imported events have no RedBot sign-up buttons; an old card just shows the current one.
             await interaction.response.edit_message(view=await self._card(interaction, s))
             return
         uid = interaction.user.id
