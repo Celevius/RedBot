@@ -8,8 +8,6 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
-## [0.26.0] - 2026-12-18
-
 ### Added
 - **Steam sale adverts on the board** (Dominik picked design 2 from the mockups): while a game on the board is on
   sale on Steam, its card gets a red "-50% on Steam" badge in the picture, a price line in € and £ with the old
@@ -18,6 +16,10 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 - **Blackboard notes are all the same width** (Dominik picked design B): every note gets a flat 1200x300 picture
   strip of the game, with a red "-50%" badge during a Steam sale. The blackboard channel now also needs the
   **Attach Files** permission (already in the invite link); without it notes show the small picture as before.
+
+## [0.26.0] - 2026-12-18
+
+### Added
 - **`/nice`: the Nice hall of fame** (Dominik picked design A from the mockups): a private gold leaderboard of
   every member's nice awards, most first, with each member's latest award and your own count. Says "Nothing to
   see here." when an admin switched the easter eggs off.
