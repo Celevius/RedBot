@@ -16,7 +16,8 @@ A **board channel** shows one big card per game that members of the server have 
   it recently,
 - a picture of the game, **the same size on every card** so all cards are equally wide. The bot draws it from the
   game's artwork (Steam's header art is cropped to fit; Discord's square or tall cover art sits in the middle on a
-  blurred copy of itself; a game without artwork gets a banner with its name) and attaches it to the card. This
+  blurred copy of itself; a game without any artwork gets an animated "confused 69" that looks around and shrugs, the
+  name is in the card's heading anyway) and attaches it to the card. The GIF also shows on Blackboard notes for such games. This
   needs the **Attach Files** permission in the board channel; without it the cards fall back to the plain artwork,
 - 🟢 **Playing now**: everyone Discord shows in the game at the moment,
 - 🕒 **Played recently**: who played it in the last days, newest first, and who added the game by hand (**Add a
