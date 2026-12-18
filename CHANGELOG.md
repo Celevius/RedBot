@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-18
+
 ### Changed
 - **Date picker: one day menu, 24-hour clock** (Dominik). The two day menus (1-16 and 17-31) are now one. A
   Discord menu holds 25 entries and a month has up to 31 days, so when more days are left the last entry
