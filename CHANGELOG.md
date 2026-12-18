@@ -3,8 +3,8 @@
 All notable changes to RedBot are listed here. Versions follow [Semantic Versioning](https://semver.org/)
 and each release is tagged in git as `vX.Y.Z`.
 
-New notes go under **[Unreleased]**. The version number is set automatically when a pull request is merged
-(see "Releases" in the README).
+Pull requests don't edit this file: each one adds its notes as a small file in [changes/](changes/README.md),
+and the release merges them in here when it sets the version number (see "Releases" in the README).
 
 ## [Unreleased]
 
