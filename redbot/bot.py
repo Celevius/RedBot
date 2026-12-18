@@ -68,6 +68,7 @@ class RedBot(commands.Bot):
         self.tree.on_error = self.on_app_command_error
         await self.load_extension("redbot.cogs.playing")
         await self.load_extension("redbot.cogs.sessions")
+        await self.load_extension("redbot.cogs.raidhelper")
         await self.load_extension("redbot.cogs.stats")
         await self.load_extension("redbot.cogs.recap")
         await self.load_extension("redbot.cogs.servers")

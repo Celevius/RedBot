@@ -135,6 +135,33 @@ event card. Members who don't accept DMs from server members simply get none (th
 **Create Events** permission, every event also shows up in the server's **Events** list (with the game's
 artwork); cancelling it there is done by cancelling the event in the calendar.
 
+### Raid-Helper events in the calendar
+
+If the server also uses the **Raid-Helper** bot for raid sign-ups, RedBot can show those events in its event
+calendar too, so members see everything in one place. An admin turns it on once with
+`/redbot events raid-helper api_key:<key>`. The key is the server's Raid-Helper API key: get it with Raid-Helper's
+`/apikey` command or on the Raid-Helper website (server settings). RedBot checks the key before saving it and
+stores it encrypted, like the game server passwords.
+
+- **Sign-ups stay in Raid-Helper.** An imported event's card shows who signed up in Raid-Helper (Tentative,
+  Bench and Queued count as 🤔 maybe, Absence as not coming, every class or role as ✅ going) and a
+  **📝 Sign up in Raid-Helper** button that opens the Raid-Helper post. It has no Going/Maybe, move or cancel
+  buttons: changes are made in Raid-Helper, and the calendar follows.
+- **Stays up to date by itself:** RedBot asks Raid-Helper every 5 minutes, and a few seconds after Raid-Helper
+  posts something or the post of an imported event changes (someone signs up, the raid is moved). It only looks
+  at who posted, so it needs no extra Discord permission or intent.
+- Title, start, end (2 hours if the Raid-Helper event has none), the leader as organizer and the first line of the
+  description as the note are taken over. An event deleted in Raid-Helper leaves the calendar; one that already
+  started stays until it ends.
+- Imported events get no RedBot reminder DM and no extra entry in Discord's Events list (Raid-Helper has its
+  own reminders and can create Discord events itself), so nothing arrives twice.
+- Options: `channel:#raids` imports only events posted in that channel (`all_channels:True` undoes it),
+  `game:World of Warcraft` gives imported events that game's picture and colour (`game:none` removes it),
+  `stop:True` turns the import off and takes upcoming Raid-Helper events off the calendar. Without options the
+  command fetches right away and says how many events it sees, or what went wrong (e.g. a key that Raid-Helper
+  no longer accepts; the bot log says it too, once).
+- The bot's host must be able to reach `raid-helper.dev` over HTTPS.
+
 ### Event journal (admins)
 
 `/redbot events journal start:01.12. end:17.12.` (dates like `01.12.`, `1.12.2026`, `2026-12-01` or `today`;
@@ -366,6 +393,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/events` | everyone | Show the event calendar just for you (handy outside the events channel). |
 | `/stats [period] [member]` | everyone | Most played games and most active members (last 7 days, 30 days or all time), or one member's games. |
 | `/redbot events channel channel` | Manage Server | Choose the channel for the event calendar. The old calendar message is removed. |
+| `/redbot events raid-helper [api_key] [channel] [all_channels] [game] [stop]` | Manage Server | Show the server's Raid-Helper events in the event calendar (see "Raid-Helper events in the calendar"). `api_key` is needed once; without options it fetches right away and shows the status. |
 | `/redbot events journal [start] [end]` | Manage Server | Event journal for a date range (e.g. `start:01.12. end:17.12.`, default the last 30 days): every event, who signed up, switched or dropped out, and when. Pick an event for its timeline; **📄 Download CSV** for everything. |
 | `/redbot recap setup [channel] [every] [weekday] [month_day] [time] [look_back_days] [keep_for]` | Manage Server | Activity recap: where and when it's posted, how many days it covers, how long it stays up (e.g. `keep_for:2h`). Without options: show the settings and the next post. |
 | `/redbot recap now [post]` | Manage Server | Private preview of the recap; `post:True` posts it in the recap channel now. |
@@ -512,6 +540,7 @@ In Discord, create a channel such as `#now-playing`, ideally where only the bot 
 - Create a channel such as `#events` (again best if only the bot can post there) and run
   `/redbot events channel #events`. The calendar appears there right away. The bot needs **Attach Files**
   there for the calendar picture; without it the calendar is shown as text and the log says so once.
+- Using the Raid-Helper bot too? `/redbot events raid-helper api_key:<key>` puts its events in the same calendar.
 - For a regular recap run `/redbot recap setup channel:#general` (every Monday at 10:00 by default; see
   "Activity recap" for monthly posts and posts that disappear after a while).
 
@@ -860,6 +889,7 @@ Code layout: `redbot/cogs/playing.py` (member commands and activity detection),
 `redbot/cogs/admin.py` (the `/redbot` server management commands), `redbot/board.py` (board rendering
 and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (SQLite),
 `redbot/cogs/sessions.py` + `redbot/planner.py` + `redbot/timeparse.py` (planned events and the calendar),
+`redbot/raidhelper.py` + `redbot/cogs/raidhelper.py` (importing Raid-Helper events into the calendar),
 `redbot/calendar_image.py` (the calendar picture, drawn with Pillow and the bundled Inter font in
 `redbot/assets/fonts`, SIL Open Font License), `redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/cogs/recap.py` + `redbot/recap.py` +
 `redbot/recap_image.py` (activity recap: schedule, numbers, poster picture), `redbot/nice.py` (the 69 easter eggs:

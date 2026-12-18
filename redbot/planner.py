@@ -201,7 +201,7 @@ def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str,
     else:
         container.add_item(header)
 
-    lines = [f"Planned by {_who(s.organizer_id, names)}"]
+    lines = [f"Planned by {_who(s.organizer_id, names)}" + (" in **Raid-Helper**" if s.imported else "")]
     if s.note:
         lines.append(f"📝 {_esc(s.note)}")
     hours = (s.ends_at - s.starts_at) / 3600
@@ -216,7 +216,15 @@ def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str,
         lines.append(f"🤔 **Maybe ({len(maybe)})**\n" + " · ".join(_who(u, names) for u in maybe))
     container.add_item(ui.TextDisplay("\n".join(lines)))
 
-    if s.status == "planned" and s.ends_at > now:
+    if s.imported and s.status == "planned" and s.ends_at > now:
+        # Raid-Helper events: sign-ups (and changes) happen in Raid-Helper, RedBot just shows them.
+        container.add_item(ui.Separator())
+        container.add_item(ui.TextDisplay("-# Sign-ups for this event are in Raid-Helper. Changes there show up "
+                                          "here within a few minutes."))
+        if s.external_url:
+            container.add_item(ui.ActionRow(ui.Button(label="Sign up in Raid-Helper", emoji="📝",
+                                                      style=discord.ButtonStyle.link, url=s.external_url)))
+    elif s.status == "planned" and s.ends_at > now:
         container.add_item(ui.Separator())
         buttons = [SessionButton("going", s.id), SessionButton("maybe", s.id), SessionButton("out", s.id)]
         container.add_item(ui.ActionRow(*buttons))
