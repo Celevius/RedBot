@@ -8,6 +8,7 @@ import aiohttp
 import discord
 from discord.ext import commands
 
+from .backup import BackupManager
 from .board import BoardManager, GameResolver
 from .cards import AddGameButton, BoardButton, JoinPick, StillPlayingButton
 from .planner import CalendarButton, PickSession, SessionButton
@@ -47,6 +48,7 @@ class RedBot(commands.Bot):
             heartbeat_url=config.heartbeat_url,
         )
         self.board = BoardManager(self, self.db, config.refresh_seconds, self.health)
+        self.backups = BackupManager(self)
         # Deletes private ("Only you can see this") replies after a few minutes so they don't cover the cards.
         self.private_replies = PrivateReplyCleanup(config.private_reply_minutes, self.db.get_meta)
         self._scanned = False
@@ -73,6 +75,7 @@ class RedBot(commands.Bot):
         self.add_dynamic_items(BoardButton, AddGameButton, JoinPick, StillPlayingButton, CalendarButton, PickSession,
                                SessionButton, ServerButton, AddServerButton, PickWish, WishlistButton, WishButton)
         self.board.start()
+        self.backups.start()
         # Commands are registered per server once we know the servers (see on_ready / on_guild_join).
 
     async def sync_commands(self, guild: discord.abc.Snowflake) -> None:
@@ -160,6 +163,7 @@ class RedBot(commands.Bot):
 
     async def close(self) -> None:
         await self.board.stop()
+        self.backups.stop()
         self.private_replies.stop()
         if self.http_session:
             await self.http_session.close()

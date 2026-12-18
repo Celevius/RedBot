@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Installs RedBot to run without Docker: creates a Python virtual environment and a scheduled
   task that starts the bot when Windows starts (and keeps it running). Run in an elevated PowerShell.

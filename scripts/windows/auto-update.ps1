@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Installs the newest RedBot release from GitHub, if it isn't running yet. Meant to run every 15 minutes as a
   scheduled task (see install-host-tasks.ps1), but can also be run by hand.
@@ -12,15 +12,19 @@
     4. Sends the result to ALERT_WEBHOOK_URL from .env.
   A container that was stopped on purpose (docker stop) is left alone.
 
+  The database is backed up right before each update (logs show the file), see rollback.ps1 to go back.
+
 .EXAMPLE
   .\scripts\windows\auto-update.ps1            # update if there is something new
   .\scripts\windows\auto-update.ps1 -Force     # also retry a release that failed before / start a stopped bot
+  .\scripts\windows\auto-update.ps1 -Resume    # end a pause set by rollback.ps1 -PauseUpdates, then update
 #>
 param(
     [string]$Name = "redbot",
     [string]$Volume = "redbot-data",
     [string]$WindowsTag = "",
-    [switch]$Force
+    [switch]$Force,
+    [switch]$Resume
 )
 $script:LogName = "auto-update.log"
 . "$PSScriptRoot\common.ps1"
@@ -39,6 +43,16 @@ try {
     $latest = @($releases)[0]
     if (-not $latest) { Write-Log "No releases found on GitHub."; exit 0 }
 
+    $state = Read-State "auto-update-state.json"
+    if ($Resume) {
+        foreach ($k in @("paused", "failedVersion")) { Set-StateValue $state $k $null }
+        Write-State "auto-update-state.json" $state
+        Write-Log "Automatic updates resumed."
+    }
+    if ($state.paused -and -not $Force) {
+        exit 0   # paused by rollback.ps1 -PauseUpdates; resume with -Resume
+    }
+
     $info = Get-ContainerInfo $Name
     $deployed = Get-DeployedVersion $Name
     if ($deployed -and [version]$deployed -ge $latest) { exit 0 }   # up to date (no log line, this runs often)
@@ -48,7 +62,6 @@ try {
         exit 0
     }
 
-    $state = Read-State "auto-update-state.json"
     if ($state.failedVersion -eq "$latest" -and -not $Force) {
         exit 0   # already failed once and was reported; waiting for a newer release
     }

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Builds the RedBot Windows container from this folder and (re)starts it, keeping .env and the data volume.
   Waits until the new version is logged in and healthy; if it isn't, the previous version is started again.
