@@ -6,7 +6,13 @@ and each release is tagged in git as `vX.Y.Z`.
 Pull requests don't edit this file: each one adds its notes as a small file in [changes/](changes/README.md),
 and the release merges them in here when it sets the version number (see "Releases" in the README).
 
-## [Unreleased]
+## [0.27.1] - 2026-12-18
+
+### Changed
+- **Release notes no longer cause merge conflicts** (Dominik): each pull request now adds its notes as its own small
+  file in `changes/` instead of editing `CHANGELOG.md`. On release, the files are merged into one version section of
+  `CHANGELOG.md` and deleted; there is still one changelog and one GitHub release per version. The tests now fail a
+  pull request that writes notes into `CHANGELOG.md`, and warn when code changes come without notes.
 
 ## [0.27.0] - 2026-12-18
 
