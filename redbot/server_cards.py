@@ -7,7 +7,7 @@
     │ │          wide game artwork               │ │
     │ └──────────────────────────────────────────┘ │
     │ 🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛  3 / 10 players            │
-    │ „Redemption Valheim“ · hosted by @Luna       │
+    │ Redemption Valheim · hosted by @Luna       │
     │ 🔒 Login for @Valheim crew                   │
     │ [🔑 Show login] [✏️ Manage]                   │
     └──────────────────────────────────────────────┘
@@ -126,7 +126,7 @@ def render_server_card(server: GameServer, game: Game | None, status: ServerStat
         lines.append(bar)
     first = f"Hosted by <@{server.owner_id}>"
     if status and status.name:
-        first = f"„{_esc(status.name[:80])}“ · " + first
+        first = f"{_esc(status.name[:80])} · " + first
     lines.append(first)
     if status and status.online and online_since:
         lines.append(f"🕒 Online since <t:{int(online_since)}:R>")

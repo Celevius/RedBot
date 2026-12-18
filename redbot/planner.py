@@ -107,7 +107,7 @@ def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str,
         count = going_text(s, len(going)) + (" · **full**" if s.slots and len(going) >= s.slots else "")
         line = f"{when} **{_esc(s.game_name)}**{' 🔔' if s.remind else ''} · {count} · by <@{s.organizer_id}>"
         if s.note:
-            line += f" · „{_esc(s.note)}“"
+            line += f" · {_esc(s.note)}"
         if server_lines and s.game_key in server_lines and s.starts_at < now + SERVER_STATUS_AHEAD:
             line += f" · {server_lines[s.game_key]}"
         line += "\n-# ✅ " + (_mentions(going) or "nobody yet")
@@ -199,7 +199,7 @@ def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str,
 
     lines = [f"Planned by {_who(s.organizer_id, names)}"]
     if s.note:
-        lines.append(f"📝 „{_esc(s.note)}“")
+        lines.append(f"📝 {_esc(s.note)}")
     hours = (s.ends_at - s.starts_at) / 3600
     lines.append(f"⏱️ about {hours:g} hour{'s' if hours != 1 else ''}")
     if s.remind:

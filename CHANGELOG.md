@@ -8,6 +8,10 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Changed
+- **No more „German“ quotation marks** (Dominik). Notes on Blackboard notes, events (calendar, event card, journal,
+  reminders), release calendar cards and game server names are shown as plain text after the 📝, without quotes.
+
 ## [0.24.1] - 2026-12-18
 
 ### Changed
