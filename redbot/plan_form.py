@@ -154,12 +154,12 @@ class DatePicker(ui.LayoutView):
         container.add_item(ui.ActionRow(day))
 
         hour = ui.Select(placeholder="Hour", options=[
-            discord.SelectOption(label=f"{h:02d}:00", value=str(h), default=h == self.hour) for h in range(24)])
+            discord.SelectOption(label=f"{h} hr", value=str(h), default=h == self.hour) for h in range(24)])
         hour.callback = self._on_hour
         container.add_item(ui.ActionRow(hour))
         minutes = sorted({*MINUTES, self.minute})
         minute = ui.Select(placeholder="Minutes", options=[
-            discord.SelectOption(label=f"{self.hour:02d}:{m:02d}", value=str(m), default=m == self.minute)
+            discord.SelectOption(label=f"{m} min", value=str(m), default=m == self.minute)
             for m in minutes])
         minute.callback = self._on_minute
         container.add_item(ui.ActionRow(minute))

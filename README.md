@@ -96,8 +96,8 @@ older ones out of sight):
   event's card. With more than 25 events a month menu comes first (a Discord menu holds 25 entries).
 - **➕ Plan an event** opens a private **date picker** first (Dominik picked this design): a picture of the month
   (past days dimmed, today outlined, a dot on days that already have an event, the picked day in red) and four menus:
-  **month** (this one and the next 11), **day**, **hour** (00:00-23:00, 24-hour clock) and **minutes** (5-minute
-  steps: :00, :05 ... :55). A Discord menu holds at most 25 entries and a month has up to 31 days, so when more days are left the
+  **month** (this one and the next 11), **day**, **hour** (0-23 hr, 24-hour clock) and **minutes** (5-minute
+  steps: 0, 5 ... 55 min). A Discord menu holds at most 25 entries and a month has up to 31 days, so when more days are left the
   day menu shows the first 24 plus **More days: 25-31 →**, which switches it to the rest (with **← Back to 1-24**). Every pick redraws the picture and
   spells the date out ("Picked: Monday, 14 June 2027 at 20:30"). Nothing is typed, so nothing can be mistyped, and
   a time that has already passed is refused right in the picker. **Next: game and details** opens a short form with

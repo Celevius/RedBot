@@ -9,7 +9,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 ## [Unreleased]
 
 ### Changed
-- **Date picker: minutes in 5-minute steps** (Dominik): 20:00, 20:05 ... 20:55 instead of quarter hours.
+- **Date picker: minutes in 5-minute steps** (Dominik): 0, 5 ... 55 instead of quarter hours. The hour menu shows
+  just the hour ("20 hr") and the minutes menu just the minutes ("5 min"); the picked time is spelled out above.
 
 ## [0.23.1] - 2026-12-18
 
