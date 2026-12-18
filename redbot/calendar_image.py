@@ -1,5 +1,9 @@
-"""Draws the session calendar as a picture (design B, "two-week tiles"): the current and the next week as day
-tiles, each listing its sessions as coloured chips with time, game and how many are going.
+"""Draws the session calendar as a picture (design A of the 2026-12 PC redesign, "day list"): this week and next,
+one full-width row per day, each session as a coloured one-line chip with time, the whole game name and how many
+are going.
+
+Discord shows the picture at most about 565 px wide on PC, so the earlier seven tiles per row were about 75 px each
+and cut every game name. One row per day gives each event the full width and room for bigger text.
 
 Discord can't show a real calendar grid, so the bot renders this PNG and puts it into the calendar message.
 Names can't be clickable inside a picture; the "Who's coming" list under it (planner.py) has the clickable names.
@@ -21,7 +25,7 @@ from .timeparse import zone_label
 
 FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 SCALE = 2            # drawn at twice the size so it stays sharp on high-resolution screens
-WIDTH = 560          # in points; Discord shows images up to about this wide
+WIDTH = 560          # in points; Discord on PC shows the picture about 565 px wide, never wider
 MAX_CHIPS = 3        # per day; more are summed up as "+N more"
 
 BG = (30, 31, 34)
@@ -38,6 +42,8 @@ PALETTE = [(0, 140, 255), (205, 140, 60), (240, 180, 40), (90, 180, 80), (230, 9
            (170, 90, 200), (220, 80, 140), (120, 130, 240), (60, 190, 150), (200, 200, 70), (160, 110, 80)]
 WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+               "November", "December"]
 
 
 @dataclass
@@ -80,17 +86,29 @@ def render_calendar_png(entries: list[CalendarEntry], now_ts: float, tz: ZoneInf
         if d in by_day:
             by_day[d].append(e)
 
-    pad, gap, head = 16, 6, 30
-    cw = (WIDTH - 2 * pad - 6 * gap) / 7
-    chip_h, chip_gap = 44, 4
+    pad, row_gap, label_w = 14, 5, 118
+    chip_h, chip_gap, empty_h, week_head = 46, 4, 32, 18
 
-    def row_height(week: int) -> float:
-        most = max(min(len(by_day[d]), MAX_CHIPS) + (1 if len(by_day[d]) > MAX_CHIPS else 0)
-                   for d in days[week * 7:week * 7 + 7])
-        return max(head + 2 * (chip_h + chip_gap) + 6, head + most * (chip_h + chip_gap) + 6)
+    def shown(day: date) -> int:
+        """Chip slots of a day: up to MAX_CHIPS events plus one "+N more" line."""
+        n = len(by_day[day])
+        return min(n, MAX_CHIPS) + (1 if n > MAX_CHIPS else 0)
 
-    rows = [row_height(0), row_height(1)]
-    height = 44 + rows[0] + gap + 6 + rows[1] + 26
+    def row_height(day: date) -> float:
+        n = shown(day)
+        return empty_h if n == 0 else n * chip_h + (n - 1) * chip_gap + 10
+
+    rows = [row_height(day) for day in days]
+
+    def section(i: int) -> str | None:
+        """The small heading above day i: "NEXT WEEK" and/or the new month's name where the month changes (the
+        rows show only the day number, the month is the title)."""
+        parts = (["NEXT WEEK"] if i == 7 else []) + (
+            [MONTH_NAMES[days[i].month - 1].upper()] if i and days[i].month != days[i - 1].month else [])
+        return " · ".join(parts) or None
+
+    heads = sum(1 for i in range(14) if section(i))
+    height = 46 + sum(rows) + row_gap * 14 + week_head * heads + 28
     img = Image.new("RGB", (int(WIDTH * SCALE), int(height * SCALE)), BG)
     d = ImageDraw.Draw(img)
 
@@ -103,60 +121,76 @@ def render_calendar_png(entries: list[CalendarEntry], now_ts: float, tz: ZoneInf
     def text(x, y, s, font, fill=TXT, anchor="la"):
         d.text((x * SCALE, y * SCALE), s, font=font, fill=fill, anchor=anchor)
 
+    def width_of(s, font):
+        return d.textlength(s, font=font) / SCALE
+
     def fit(s, font, w):
-        if d.textlength(s, font=font) / SCALE <= w:
+        if width_of(s, font) <= w:
             return s
-        while s and d.textlength(s + "…", font=font) / SCALE > w:
+        while s and width_of(s + "…", font) > w:
             s = s[:-1]
         return s + "…"
 
     end = days[-1]
-    text(pad, 14, "This week & next", _font(15, "Bold"))
+    # The month is the title; the rows show only the day number. Two months when the two weeks cross into the next.
+    title = f"{MONTH_NAMES[start.month - 1]} {start.year}"
+    if (end.year, end.month) != (start.year, start.month):
+        title = (f"{MONTH_NAMES[start.month - 1]} – {MONTH_NAMES[end.month - 1]} {end.year}" if end.year == start.year
+                 else f"{title} – {MONTH_NAMES[end.month - 1]} {end.year}")
+    text(pad, 15, title, _font(18, "Bold"))
     # One picture for everyone, so it states its time zone. The text list below it shows each member's own time.
-    text(WIDTH - pad, 16, f"{MONTHS[start.month - 1]} {start.day} – {MONTHS[end.month - 1]} {end.day}"
-         f" · {zone_label(tz, now)}",
-         _font(11), MUTED, "ra")
+    text(WIDTH - pad, 19, f"This week & next · {zone_label(tz, now)}", _font(12), MUTED, "ra")
 
-    y = 44
-    for week in range(2):
-        for i in range(7):
-            day = days[week * 7 + i]
-            x = pad + i * (cw + gap)
-            past, is_today = day < today, day == today
-            nice_day = nice and (day.month, day.day) == (9, 6)
-            box(x, y, x + cw, y + rows[week], 8, fill=TILE_PAST if past else TILE,
-                outline=RED if is_today else (GOLD if nice_day else None), width=2)
-            text(x + 8, y + 7, WEEKDAYS[i], _font(9, "SemiBold"), RED if is_today else MUTED)
-            text(x + cw - 8, y + 5, str(day.day), _font(14, "Bold"),
-                 RED if is_today else (GOLD if nice_day else MUTED if past else TXT), "ra")
-            if nice_day:
-                text(x + 8, y + 18, "nice.", _font(8, "Bold"), GOLD)
-            cy = y + head
-            todays = by_day[day]
-            for e in todays[:MAX_CHIPS]:
-                colour = game_colour(e.game_key)
-                running = e.starts_at <= now_ts < e.ends_at
-                over = e.ends_at <= now_ts
-                fill = _mix(TILE, colour, 0.18 if over else 0.35)
-                box(x + 4, cy, x + cw - 4, cy + chip_h, 6, fill=fill,
-                    outline=GREEN if running else None, width=1.5)
-                d.rectangle([int((x + 4) * SCALE), int((cy + 4) * SCALE), int((x + 7) * SCALE),
-                             int((cy + chip_h - 4) * SCALE)], fill=colour)
-                when = "NOW" if running else datetime.fromtimestamp(e.starts_at, tz).strftime("%H:%M")
-                text(x + 11, cy + 5, when, _font(10, "Bold"), GREEN if running else TXT)
-                text(x + 11, cy + 18, fit(e.game_name, _font(9), cw - 18), _font(9), (230, 232, 236))
-                full = bool(e.slots) and e.going >= e.slots
-                count = f"FULL {e.going}/{e.slots}" if full else (
-                    f"{e.going}/{e.slots} going" if e.slots else f"{e.going} going")
-                text(x + 11, cy + 30, fit(count, _font(8, "SemiBold"), cw - 18), _font(8, "SemiBold"),
-                     FULL_TXT if full else GREEN)
-                cy += chip_h + chip_gap
-            if len(todays) > MAX_CHIPS:
-                text(x + cw / 2, cy + 6, f"+{len(todays) - MAX_CHIPS} more", _font(9, "SemiBold"), MUTED, "ma")
-        y += rows[week] + gap + 6
+    time_font, game_font, count_font = _font(15, "Bold"), _font(15), _font(13, "SemiBold")
+    chip_x0, chip_x1 = pad + label_w, WIDTH - pad - 5
+    time_w = width_of("00:00", time_font) + 14
+    y = 46
+    for i, day in enumerate(days):
+        if heading := section(i):
+            text(pad, y + 2, heading, _font(12, "Bold"), MUTED)
+            y += week_head
+        h = rows[i]
+        past, is_today = day < today, day == today
+        nice_day = nice and (day.month, day.day) == (9, 6)
+        todays = by_day[day]
+        box(pad, y, WIDTH - pad, y + h, 8, fill=TILE_PAST if past else TILE,
+            outline=RED if is_today else (GOLD if nice_day else None), width=2)
+        label_y = y + 16 if todays else y + h / 2
+        text(pad + 12, label_y, WEEKDAYS[day.weekday()], _font(14, "Bold"),
+             RED if is_today else (GOLD if nice_day else MUTED if past else TXT), "lm")
+        text(pad + 60, label_y, str(day.day), _font(14, "Bold"),
+             RED if is_today else (GOLD if nice_day else MUTED), "lm")
+        if is_today or nice_day:
+            tag = "TODAY" if is_today else "nice."
+            tag_y = y + 36 if todays else label_y
+            text(pad + 12 if todays else pad + 104, tag_y, tag, _font(11, "Bold"), RED if is_today else GOLD, "lm")
+        cy = y + 5
+        for e in todays[:MAX_CHIPS]:
+            colour = game_colour(e.game_key)
+            running = e.starts_at <= now_ts < e.ends_at
+            over = e.ends_at <= now_ts
+            box(chip_x0, cy, chip_x1, cy + chip_h, 7, fill=_mix(TILE, colour, 0.18 if over else 0.35),
+                outline=GREEN if running else None, width=1.5)
+            d.rectangle([int((chip_x0 + 4) * SCALE), int((cy + 5) * SCALE), int((chip_x0 + 8) * SCALE),
+                         int((cy + chip_h - 5) * SCALE)], fill=colour)
+            mid = cy + chip_h / 2
+            when = "NOW" if running else datetime.fromtimestamp(e.starts_at, tz).strftime("%H:%M")
+            text(chip_x0 + 16, mid, when, time_font, GREEN if running else TXT, "lm")
+            full = bool(e.slots) and e.going >= e.slots
+            count = f"FULL {e.going}/{e.slots}" if full else (
+                f"{e.going}/{e.slots} going" if e.slots else f"{e.going} going")
+            text(chip_x1 - 12, mid, count, count_font, FULL_TXT if full else GREEN, "rm")
+            name_x = chip_x0 + 16 + time_w
+            text(name_x, mid, fit(e.game_name, game_font, chip_x1 - 24 - width_of(count, count_font) - name_x),
+                 game_font, (230, 232, 236), "lm")
+            cy += chip_h + chip_gap
+        if len(todays) > MAX_CHIPS:
+            text(chip_x0 + (chip_x1 - chip_x0) / 2, cy + chip_h / 2, f"+{len(todays) - MAX_CHIPS} more",
+                 _font(13, "SemiBold"), MUTED, "mm")
+        y += h + row_gap
 
     text(WIDTH - pad, height - 10, f"Times in {zone_label(tz, now)}. Your own time: see the list below.",
-         _font(10), MUTED, "rs")
+         _font(11), MUTED, "rs")
     out = io.BytesIO()
     img.save(out, "PNG")
     return out.getvalue()
