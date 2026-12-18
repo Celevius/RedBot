@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-18
+
 ### Fixed
 - **An update was reported healthy before the new version had even started** (Dominik's deploy of 0.22.0 said
   "healthy (ok, version 0.20.4)" after 10 seconds). The health check read the status file the previous version had
