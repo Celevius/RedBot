@@ -239,3 +239,20 @@ async def test_admin_has_backup_commands(tmp_path):
     group = next(c for c in b.get_cog("Admin").redbot.commands if c.name == "backup")
     assert {c.name for c in group.commands} == {"channel", "now", "status"}
     await b.db.close()
+
+
+def test_sizes_are_readable_for_small_databases():
+    from redbot.backup import human_size
+
+    assert human_size(800) == "800 bytes"
+    assert human_size(45_000) == "43.9 KB"  # not "0.0 MB" (Dominik, 2026-12-18)
+    assert human_size(3 * 1024 * 1024) == "3.0 MB"
+
+
+async def test_backup_log_shows_size_and_rows(database, tmp_path, caplog):
+    import logging
+
+    with caplog.at_level(logging.INFO, logger="redbot.backup"):
+        create_backup(database.path, str(tmp_path / "b"), "daily")
+    line = next(r.getMessage() for r in caplog.records if "Backup written" in r.getMessage())
+    assert " KB, " in line and "rows in" in line and "0 rows" not in line.split("(")[1][:12]

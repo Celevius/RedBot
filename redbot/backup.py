@@ -116,6 +116,26 @@ def _copy_database(database_path: str, target: str) -> None:
         src.close()
 
 
+def human_size(size: int) -> str:
+    """1536 -> '1.5 KB'. A small database is tens of KB, which '0.0 MB' hid (Dominik, 2026-12-18)."""
+    for unit in ("bytes", "KB", "MB"):
+        if size < 1024 or unit == "MB":
+            return f"{size} bytes" if unit == "bytes" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} MB"
+
+
+def count_rows(database_path: str) -> tuple[int, int]:
+    """(tables, rows) in a database: shows at a glance that a backup isn't empty."""
+    con = sqlite3.connect(database_path)
+    try:
+        names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table' "
+                                           "AND name NOT LIKE 'sqlite_%'")]
+        return len(names), sum(con.execute(f'SELECT COUNT(*) FROM "{n}"').fetchone()[0] for n in names)
+    finally:
+        con.close()
+
+
 def create_backup(database_path: str, backup_dir: str, kind: str = "manual", note: str = "", *,
                   include_key: bool = True, now: dt.datetime | None = None) -> Path:
     """Write one backup zip and return its path. Raises if the database can't be copied or the copy is damaged."""
@@ -125,6 +145,7 @@ def create_backup(database_path: str, backup_dir: str, kind: str = "manual", not
     with tempfile.TemporaryDirectory(prefix="redbot-backup-") as tmp:
         copy = os.path.join(tmp, DB_NAME_IN_ZIP)
         _copy_database(database_path, copy)
+        tables, rows = count_rows(copy)
         partial = final.with_name(final.name + ".partial")
         with zipfile.ZipFile(partial, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             zf.write(copy, DB_NAME_IN_ZIP)
@@ -136,7 +157,8 @@ def create_backup(database_path: str, backup_dir: str, kind: str = "manual", not
                         "Restore while the bot is stopped: python -m redbot.backup restore <this file>\n"
                         "or on Windows with Docker: scripts\\windows\\restore-backup.ps1\n")
         os.replace(partial, final)
-    log.info("Backup written: %s (%.1f MB)", final, final.stat().st_size / 1e6)
+    log.info("Backup written: %s (%s, %s rows in %s tables)", final, human_size(final.stat().st_size),
+             f"{rows:,}", tables)
     return final
 
 
@@ -306,7 +328,7 @@ class BackupManager:
         import discord  # only inside the running bot
 
         text = (f"🗄️ RedBot {'daily ' if reason == 'daily' else ''}backup, {now.astimezone(self.tz):%Y-%m-%d %H:%M} "
-                f"({len(data) / 1e6:.2f} MB). To restore it, download the file to the server and run "
+                f"({human_size(len(data))}). To restore it, download the file to the server and run "
                 "`restore-backup.ps1 -File <path>`. Game server passwords are not readable from this copy.")
         sent: list[str] = []
         if target:
@@ -372,7 +394,7 @@ def _cli(argv: list[str] | None = None) -> int:
         print(path)
     elif args.cmd == "list":
         for b in list_backups(folder):
-            print(f"{b.created:%Y-%m-%d %H:%M} UTC  {b.kind:<13} {b.size / 1e6:6.2f} MB  {b.path}")
+            print(f"{b.created:%Y-%m-%d %H:%M} UTC  {b.kind:<13} {human_size(b.size):>10}  {b.path}")
     else:
         from .health import default_health_file
 

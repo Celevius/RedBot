@@ -132,3 +132,29 @@ async def test_heartbeat_url_called_only_when_healthy(tmp_path):
     http.get.reset_mock()
     await sick.tick(http)
     http.get.assert_not_called()
+
+
+def test_heartbeat_of_another_version_is_not_healthy(tmp_path):
+    """Dominik's deploy of 0.22.0 said "healthy (ok, version 0.20.4)" within seconds: the check read the heartbeat
+    the previous container had left in the data volume."""
+    import json as _json
+
+    from redbot.health import check
+
+    now = time.time()
+    path = tmp_path / "redbot-health.json"
+    path.write_text(_json.dumps({"version": "0.20.4", "updated_at": now, "max_age": 300, "last_connected_at": now}))
+    healthy, reason = check(str(path), now, expected_version="0.22.1")
+    assert not healthy and "still from version 0.20.4" in reason
+    assert check(str(path), now, expected_version="0.20.4")[0]
+
+
+def test_bot_start_removes_the_old_heartbeat(tmp_path):
+    from unittest.mock import MagicMock
+
+    from redbot.health import Health
+
+    path = tmp_path / "redbot-health.json"
+    path.write_text("{}")
+    Health(MagicMock(), version="1", refresh_seconds=60, health_file=str(path))
+    assert not path.exists()

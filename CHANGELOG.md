@@ -8,6 +8,14 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Fixed
+- **An update was reported healthy before the new version had even started** (Dominik's deploy of 0.22.0 said
+  "healthy (ok, version 0.20.4)" after 10 seconds). The health check read the status file the previous version had
+  left in the data volume. Now the bot deletes the old file when it starts, and the check only accepts a status
+  from its own version, so `docker-deploy.ps1` really waits until the new version is logged in and running.
+- **Backup sizes read "0.0 MB"** for a database of a few dozen KB. The log and `/redbot backup` now show KB, and
+  the log also says how many rows the backup holds, so an empty backup would stand out.
+
 ## [0.22.0] - 2026-12-18
 
 ### Added
