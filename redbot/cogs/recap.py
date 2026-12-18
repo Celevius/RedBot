@@ -21,14 +21,23 @@ from discord.ext import commands, tasks
 from ..banner_image import Banners
 from ..board import NO_PING, RESOLVE_MENTIONS, card_game, card_picture, get_text_channel
 from ..members import display_names
-from ..recap import (RECAP_FILE, Recap, RecapConfig, build_recap, default_days, describe, latest_due, next_slot,
-                     parse_clock, parse_keep, render_recap, window)
+from .. import nice
+from ..recap import (MEDAL_FILE, MEDAL_PATH, RECAP_FILE, Recap, RecapConfig, build_recap, default_days, describe, latest_due, next_slot,
+                     parse_clock, parse_keep, render_awards, render_recap, window)
 from ..recap_image import render_recap_png
 from ..timeparse import zone_label
 
 log = logging.getLogger(__name__)
 
 NOT_IN_SERVER = "This only works inside a server."
+
+
+def recap_files(png: bytes, recap: Recap) -> dict[str, Any]:
+    """send() keyword arguments for the poster, plus the gold medal when the recap has a Nice award card."""
+    poster = discord.File(io.BytesIO(png), filename=RECAP_FILE)
+    if render_awards(recap, True) is None:
+        return {"file": poster}
+    return {"files": [poster, discord.File(MEDAL_PATH, filename=MEDAL_FILE)]}
 
 
 class RecapCog(commands.Cog, name="Recap"):
@@ -58,11 +67,19 @@ class RecapCog(commands.Cog, name="Recap"):
         """The recap's numbers, member names and poster. Also used by /stats (label = its period name)."""
         db = self.bot.db
         s, u = since.timestamp(), until.timestamp()
-        entries = await db.play_entries(guild_id, s, u)
+        eggs = await nice.enabled(db, guild_id)
+        # The Nice awards' milestones ("crossed 69 h in Valheim") need all play time, not only this period's.
+        entries = await db.play_entries(guild_id, 0 if eggs else s, u)
         first = await db.first_play_at(guild_id)
         recap = build_recap(entries, await db.games_played_before(guild_id, s), since, until,
                             await db.count_events(guild_id, s, u), history_before=first is not None and first < s)
         recap.label = label
+        recap.easter_eggs = eggs
+        if eggs:
+            given = await db.given_awards(guild_id)
+            found = nice.find_awards(entries, recap.stats, s, u, recap.period_phrase, until.date().isoformat(),
+                                     milestones=label is None)  # /stats shows only what its own numbers show
+            recap.awards = [a for a in found if (a.user_id, a.key) not in given]
         wanted = {p.user_id for p in recap.stats.players[:5]} | {n.first_user for n in recap.new_games}
         names = await display_names(self.bot, guild_id, wanted)
         art: dict[str, bytes | None] = {}
@@ -82,8 +99,8 @@ class RecapCog(commands.Cog, name="Recap"):
         recap, _, png = await self.make(guild_id, since, until)
         delete_at = time.time() + cfg.keep_minutes * 60 if cfg.keep_minutes else None
         can_attach = channel.permissions_for(channel.guild.me).attach_files
-        view = render_recap(recap, can_attach, delete_at)
-        files = {"file": discord.File(io.BytesIO(png), filename=RECAP_FILE)} if can_attach else {}
+        view = render_recap(recap, can_attach, delete_at, with_medal=can_attach)
+        files = recap_files(png, recap) if can_attach else {}
         if not can_attach:
             log.warning("Recap in server %s: no Attach Files permission in #%s, posting text only", guild_id,
                         channel.name)
@@ -91,6 +108,8 @@ class RecapCog(commands.Cog, name="Recap"):
         msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=True, **files)
         if delete_at:
             await self.bot.db.add_recap_post(guild_id, channel.id, msg.id, delete_at)
+        if recap.awards:  # given now, so the next recap doesn't repeat them
+            await self.bot.db.add_awards(guild_id, [(a.user_id, a.key, a.text) for a in recap.awards])
         try:
             await msg.edit(view=view, allowed_mentions=RESOLVE_MENTIONS)
         except discord.HTTPException:
@@ -187,9 +206,9 @@ class RecapCog(commands.Cog, name="Recap"):
             return
         recap, _, png = await self.make(gid, since, until)
         view = render_recap(recap, True, None, footer="Preview, only you can see this. "
-                                                      "Post it with /redbot recap now post:True")
-        await interaction.followup.send(view=view, file=discord.File(io.BytesIO(png), filename=RECAP_FILE),
-                                        ephemeral=True, allowed_mentions=NO_PING)
+                                                      "Post it with /redbot recap now post:True", with_medal=True)
+        await interaction.followup.send(view=view, **recap_files(png, recap), ephemeral=True,
+                                        allowed_mentions=NO_PING)
 
     async def turn_off(self, interaction: discord.Interaction) -> None:
         gid = interaction.guild_id

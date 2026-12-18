@@ -15,6 +15,7 @@ from typing import Any
 import discord
 from discord.ext import commands, tasks
 
+from .. import nice
 from ..board import NO_PING, get_text_channel, card_game
 from ..db import GameServer
 from ..gameserver import DEFAULT_TIMEOUT, HOST_ALIAS, parse_address, PRIVATE_NOT_ALLOWED, ServerStatus, describe, explain, is_public, probe, resolve_address
@@ -198,10 +199,12 @@ class Servers(commands.Cog):
         if new_id != header_id:
             await db.set_setting(guild_id, "servers_message_id", new_id)
         views = {}
+        eggs = await nice.enabled(db, guild_id)
         for server in servers:
             state = self.states.get(server.id)
             views[server.id] = render_server_card(server, await card_game(self.bot, server.game_key),
-                                                  state.status if state else None, state.since if state else None)
+                                                  state.status if state else None, state.since if state else None,
+                                                  nice=eggs)
         # A new server gets a message at the end first, so there is one message (slot) per server.
         for server in servers:
             if not server.message_id:

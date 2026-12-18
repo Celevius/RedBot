@@ -20,7 +20,7 @@ dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 include = ["redbot*"]
 
 [tool.setuptools.package-data]
-redbot = ["assets/fonts/*"]
+redbot = ["assets/fonts/*", "assets/*.png"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

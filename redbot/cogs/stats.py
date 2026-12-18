@@ -3,7 +3,6 @@ activity recap (cogs/recap.py). Play time comes from the now-playing board's ent
 
 from __future__ import annotations
 
-import io
 import logging
 import time
 from datetime import datetime, timezone
@@ -14,7 +13,9 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from ..members import display_names
-from ..recap import RECAP_FILE, render_recap
+from .. import nice
+from ..recap import render_recap
+from .recap import recap_files
 from ..stats import aggregate, render_member_stats, render_stats
 
 log = logging.getLogger(__name__)
@@ -63,8 +64,8 @@ class Stats(commands.Cog):
             start = since or (await self.bot.db.first_play_at(interaction.guild_id) or until)
             result, _, png = await recap.make(interaction.guild_id, datetime.fromtimestamp(start, tz),
                                               datetime.fromtimestamp(until, tz), label=label)
-            view = render_recap(result, True, None)
-            await interaction.followup.send(view=view, file=discord.File(io.BytesIO(png), filename=RECAP_FILE),
+            view = render_recap(result, True, None, with_medal=True)
+            await interaction.followup.send(view=view, **recap_files(png, result),
                                             allowed_mentions=discord.AllowedMentions.none())
             return
         view = await self.build(interaction.guild_id, since, until, label, member)
@@ -74,10 +75,12 @@ class Stats(commands.Cog):
                     member: discord.Member | None = None, footer: str | None = None):
         entries = await self.bot.db.play_entries(guild_id, since, until)
         result = aggregate(entries, since, until)
+        eggs = await nice.enabled(self.bot.db, guild_id)
         if member is not None:
-            return render_member_stats(result, label, member.display_name, member.id)
+            awards = await self.bot.db.count_awards(guild_id, member.id) if eggs else 0
+            return render_member_stats(result, label, member.display_name, member.id, nice=eggs, awards=awards)
         names = await display_names(self.bot, guild_id, {p.user_id for p in result.players[:5]})
-        return render_stats(result, label, names, footer)
+        return render_stats(result, label, names, footer, nice=eggs)
 
     @tasks.loop(minutes=1)
     async def loop(self) -> None:

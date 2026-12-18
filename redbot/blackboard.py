@@ -31,6 +31,7 @@ import discord
 from discord import ui
 
 from .db import BlackboardNote, Game
+from .nice import COLOR_NICE, nice_price
 
 COLOR_OPEN = 0x5865F2    # still looking for players
 COLOR_READY = 0x3DDC84   # enough players to plan it
@@ -74,9 +75,10 @@ def players_line(joined: int, wanted: int) -> str:
     return f"{dots} {joined} of {wanted} · {wanted - joined} more wanted"
 
 
-def price_line(prices: dict) -> str | None:
+def price_line(prices: dict, nice: bool = False) -> str | None:
     """'🏷️ Steam: -50% 14,99€ · £12.49 (was 29,99€ · £24.99)', '💶 Steam: 19,99€ · £15.99', 'Free to play'.
-    None when the game isn't on Steam or Steam had no answer yet."""
+    None when the game isn't on Steam or Steam had no answer yet.
+    nice: the 69 easter eggs are on; -69% or a price ending in 69 cents gets a "nice price" tag."""
     found = [prices[c] for c in PRICE_COUNTRIES if isinstance(prices.get(c), dict)]
     if not found:
         return None
@@ -89,18 +91,22 @@ def price_line(prices: dict) -> str | None:
     discount = max(p.get("discount", 0) for p in priced)
     if discount:
         was = " · ".join(p["initial"] for p in priced if p.get("initial"))
-        return f"🏷️ **Steam sale: -{discount}%** **{now}**" + (f" (was ~~{was}~~)" if was else "")
-    return f"💶 Steam: {now}"
+        tag = " · *nice price*" if nice and nice_price(discount, [p["final"] for p in priced]) else ""
+        return f"🏷️ **Steam sale: -{discount}%** **{now}**" + (f" (was ~~{was}~~)" if was else "") + tag
+    return f"💶 Steam: {now}" + (" · *nice price*" if nice and nice_price(0, [p["final"] for p in priced]) else "")
 
 
-def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: float | None = None) -> ui.LayoutView:
-    """One note in the blackboard channel, with its buttons."""
+def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: float | None = None,
+                nice: bool = False, number_69: bool = False) -> ui.LayoutView:
+    """One note in the blackboard channel, with its buttons. nice: the 69 easter eggs are on (nice.py);
+    number_69: this is the 69th note pinned on the server (gold frame, with nice on)."""
     now = now or time.time()
     ready = is_ready(n, len(joined))
     state = "READY TO PLAN" if ready else "LOOKING FOR PLAYERS"
     title = f"[{_esc(n.game_name)}]({game.store_url})" if game and game.store_url else _esc(n.game_name)
     header = ui.TextDisplay(f"-# {state} · pinned by <@{n.author_id}>\n## {title}")
-    container = ui.Container(accent_colour=COLOR_READY if ready else COLOR_OPEN)
+    gold = nice and number_69
+    container = ui.Container(accent_colour=COLOR_NICE if gold else COLOR_READY if ready else COLOR_OPEN)
     picture = game.wide_picture or game.icon_url if game else None
     if picture:
         container.add_item(ui.Section(header, accessory=ui.Thumbnail(picture)))
@@ -109,11 +115,13 @@ def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: fl
     lines = [f"🗓️ **When:** {_esc(n.time_frame)}" if n.time_frame else "🗓️ **When:** open, let's find a time",
              f"👥 **Players:** {players_line(len(joined), n.players)}",
              "✋ **In:** " + (" ".join(f"<@{uid}>" for uid in joined) or "nobody yet")]
-    price = price_line(n.prices)
+    price = price_line(n.prices, nice)
     if price:
         lines.append(price)
     if n.note:
         lines.append(f"📝 „{_esc(n.note)}“")
+    if gold:
+        lines.append("-# 🏅 Note #69 on this blackboard. nice.")
     container.add_item(ui.TextDisplay("\n".join(lines)))
     container.add_item(ui.Separator())
     container.add_item(ui.ActionRow(NoteButton("join", n.id), NoteButton("plan", n.id, ready),

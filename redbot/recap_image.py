@@ -38,6 +38,7 @@ RED = (255, 75, 85)
 GREEN = (61, 220, 132)
 GREEN_DARK = (36, 128, 70)
 TRACK = (78, 80, 88)
+GOLD = (245, 196, 66)  # the 69 easter egg (nice.py)
 
 
 @lru_cache(maxsize=None)
@@ -89,8 +90,11 @@ def render_recap_png(recap: Recap, names: dict[int, str], art: dict[str, bytes |
     col = (W - 2 * PAD) / 4
     for i, (value, label) in enumerate(numbers):
         x = PAD + i * col
-        d.text((x, 176), _fit(d, value, _font(54, "Bold"), col - 16), font=_font(54, "Bold"), fill=RED if i == 0 else TXT)
-        d.text((x, 244), label.upper(), font=_font(22, "SemiBold"), fill=MUTED)
+        nice = i == 0 and recap.nice_total  # the server played 69 h: gold, and the label says so
+        d.text((x, 176), _fit(d, value, _font(54, "Bold"), col - 16), font=_font(54, "Bold"),
+               fill=GOLD if nice else RED if i == 0 else TXT)
+        d.text((x, 244), "PLAYED · NICE." if nice else label.upper(), font=_font(22, "SemiBold"),
+               fill=GOLD if nice else MUTED)
 
     if not has_games:
         d.text((PAD, 320), "Nothing recorded for this period.", font=_font(30, "SemiBold"), fill=TXT)
