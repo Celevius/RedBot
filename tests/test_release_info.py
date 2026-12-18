@@ -18,14 +18,6 @@ def repo(tmp_path):
     return tmp_path
 
 
-def set_unreleased(root, body):
-    path = root / "CHANGELOG.md"
-    text = path.read_text(encoding="utf-8")
-    start = text.index("## [Unreleased]")
-    end = text.index("\n## [", start + 1)
-    path.write_text(text[:start] + "## [Unreleased]\n\n" + body + "\n" + text[end:], encoding="utf-8")
-
-
 def test_repository_is_consistent():
     assert release_info.problems() == []
 
@@ -42,31 +34,69 @@ def test_next_version(current, bump, notes, expected):
     assert release_info.next_version(current, bump, notes) == expected
 
 
-def test_prepare_moves_notes_and_bumps_everything(repo):
+def add_fragment(root, name, body):
+    folder = root / "changes"
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_text(body, encoding="utf-8")
+
+
+def test_prepare_merges_fragments_and_bumps_everything(repo):
     before = release_info.version(repo)
-    set_unreleased(repo, "### Added\n- Something new.")
+    previous = f"## [{before}]"
+    (repo / "changes").mkdir()
+    (repo / "changes" / "README.md").write_text("# how to\n", encoding="utf-8")
+    add_fragment(repo, "a-fix.md", "### Fixed\n- A bug.\n")
+    add_fragment(repo, "b-feature.md", "### Added\n- Something new,\n  over two lines.\n\n### Fixed\n- Another bug.\n")
     new = release_info.prepare("auto", "2027-01-02", root=repo)
     major, minor, _ = before.split(".")
     assert new == f"{major}.{int(minor) + 1}.0"
     assert release_info.version(repo) == new
     assert release_info.package_version(repo) == new
     assert f"Current version: **{new}**" in (repo / "README.md").read_text(encoding="utf-8")
-    assert release_info.notes(new, repo) == "### Added\n- Something new."
+    # One heading per section, Added first, notes in fragment order.
+    assert release_info.notes(new, repo) == (
+        "### Added\n- Something new,\n  over two lines.\n\n### Fixed\n- A bug.\n- Another bug.")
     changelog = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
-    # An empty Unreleased section stays on top for the next pull request.
-    assert changelog.index("## [Unreleased]") < changelog.index(f"## [{new}] - 2027-01-02")
-    assert release_info.unreleased_notes(changelog) == ""
+    assert changelog.index(f"## [{new}] - 2027-01-02") < changelog.index(previous)
+    assert changelog.startswith("# Changelog")
+    # The fragments are gone, the folder's README stays.
+    assert [f.name for f in (repo / "changes").iterdir()] == ["README.md"]
     assert release_info.problems(repo) == []
+    assert release_info.prepare(root=repo) is None
+
+
+def test_prepare_also_releases_legacy_unreleased_notes(repo):
+    path = repo / "CHANGELOG.md"
+    text = path.read_text(encoding="utf-8").replace("## [Unreleased]\n", "")
+    first = text.index("\n## [")
+    path.write_text(text[:first] + "\n## [Unreleased]\n\n### Fixed\n- Old style note.\n" + text[first:],
+                    encoding="utf-8")
+    add_fragment(repo, "new.md", "### Changed\n- New style note.\n")
+    new = release_info.prepare("auto", "2027-01-02", root=repo)
+    assert release_info.notes(new, repo) == "### Changed\n- New style note.\n\n### Fixed\n- Old style note."
+    changelog = path.read_text(encoding="utf-8")
+    assert "\n## [Unreleased]" not in changelog
+    assert changelog.count(f"## [{new}]") == 1
 
 
 def test_prepare_without_notes_does_nothing(repo):
-    set_unreleased(repo, "")
     before = (repo / "CHANGELOG.md").read_text(encoding="utf-8")
     assert release_info.prepare(root=repo) is None
     assert (repo / "CHANGELOG.md").read_text(encoding="utf-8") == before
 
 
-def test_missing_unreleased_section_is_reported(repo):
-    path = repo / "CHANGELOG.md"
-    path.write_text(path.read_text(encoding="utf-8").replace("## [Unreleased]", "## Unreleased"), encoding="utf-8")
-    assert any("Unreleased" in p for p in release_info.problems(repo))
+@pytest.mark.parametrize("body,problem", [
+    ("- no heading\n", "before the first"),
+    ("### Improved\n- x\n", "unknown section"),
+    ("## [1.0.0]\n### Fixed\n- x\n", "not allowed"),
+    ("### Fixed\n\n", "no notes under it"),
+    ("", "no notes"),
+])
+def test_bad_fragments_are_reported(repo, body, problem):
+    add_fragment(repo, "bad.md", body)
+    assert any(p.startswith("changes/bad.md") and problem in p for p in release_info.problems(repo))
+
+
+def test_fragments_in_this_repository_are_valid():
+    for f in release_info.fragment_files():
+        assert release_info.parse_notes(f.read_text(encoding="utf-8"))[1] == [], f.name

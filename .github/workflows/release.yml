@@ -1,6 +1,7 @@
-# Sets the version and releases it. Pull requests never change the version: they add notes under
-# "## [Unreleased]" in CHANGELOG.md. On every merge to main this workflow
-#   1. turns those notes into the next version (minor if something was Added/Removed, otherwise patch),
+# Sets the version and releases it. Pull requests never change the version or CHANGELOG.md: each adds its notes
+# as a file in changes/ (see changes/README.md). On every merge to main this workflow
+#   1. merges the files in changes/ into one new version section of CHANGELOG.md and deletes them
+#      (minor if something was Added/Removed, otherwise patch),
 #   2. commits the new version to main ("Release vX.Y.Z"),
 #   3. creates the git tag vX.Y.Z and a GitHub release with those notes.
 # Merges without notes (e.g. README-only changes) release nothing. Nothing is released if the tests fail on main.
@@ -39,14 +40,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Never release what doesn't pass the tests: Luna's server installs every release automatically.
+      # Never release what doesn't pass the tests: Luna installs releases on the server.
       - name: Run the tests
         run: |
           pip install -e ".[dev]"
           pytest -q
           pwsh -NoProfile -File .github/scripts/check-powershell.ps1
 
-      - name: Set the version from the Unreleased notes
+      - name: Set the version from the notes in changes/
         id: prepare
         env:
           BUMP: ${{ inputs.bump || 'auto' }}
@@ -58,11 +59,13 @@ jobs:
             git reset --quiet --hard origin/main
             new=$(python scripts/release_info.py prepare --bump "$BUMP" --date "$(date -u +%F)")
             if [ -z "$new" ]; then
-              echo "No notes under [Unreleased], nothing to set."
+              echo "No notes in changes/, nothing to set."
               break
             fi
             python scripts/release_info.py check
-            git commit --quiet -am "Release v${new}"
+            # -A: the merged files in changes/ are deleted in the same commit.
+            git add -A CHANGELOG.md changes pyproject.toml redbot/__init__.py README.md
+            git commit --quiet -m "Release v${new}"
             # Fails if someone merged in the meantime; then start over from the new main.
             if git push --quiet origin HEAD:main; then
               echo "Version set to ${new}"

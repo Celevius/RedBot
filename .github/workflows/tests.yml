@@ -23,7 +23,7 @@ jobs:
       - name: Check version and changelog
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            # Pull requests must not change the version; it is set when they are merged.
+            # Pull requests must not change the version or write notes into CHANGELOG.md (they use changes/).
             python scripts/release_info.py check-pr "origin/${{ github.base_ref }}"
           else
             python scripts/release_info.py check
