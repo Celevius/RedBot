@@ -99,7 +99,18 @@ def _escape(text: str) -> str:
     return discord.utils.escape_markdown(text)
 
 
-def render_stats(stats: Stats, title: str, names: dict[int, str], footer: str | None = None) -> ui.LayoutView:
+def reads_69(seconds: float) -> bool:
+    """Whether the time *as shown* is a 69 (the easter eggs in nice.py): '69 h' or '6 h 9 min'."""
+    return fmt_duration(seconds) in ("69 h", "6 h 9 min")
+
+
+def _dur(seconds: float, nice: bool) -> str:
+    """fmt_duration, plus ' (nice)' when the 69 easter eggs are on and it reads 69."""
+    return fmt_duration(seconds) + (" (nice)" if nice and reads_69(seconds) else "")
+
+
+def render_stats(stats: Stats, title: str, names: dict[int, str], footer: str | None = None,
+                 nice: bool = False) -> ui.LayoutView:
     """Server-wide stats card: most-played games and most active members."""
     container = ui.Container(accent_colour=COLOR_STATS)
     container.add_item(ui.TextDisplay(f"-# REDEMPTION STATS · {title.upper()}\n## 📊 What we played"))
@@ -113,7 +124,7 @@ def render_stats(stats: Stats, title: str, names: dict[int, str], footer: str | 
         for i, g in enumerate(stats.games[:TOP_GAMES], 1):
             players = len(g.players)
             lines.append(f"`{i:>2}.` **{_escape(g.game_name)}**\n"
-                         f"     `{_bar(g.seconds / top)}` {fmt_duration(g.seconds)} · "
+                         f"     `{_bar(g.seconds / top)}` {_dur(g.seconds, nice)} · "
                          f"{players} player{'s' if players != 1 else ''}")
         if len(stats.games) > TOP_GAMES:
             lines.append(f"-# … and {len(stats.games) - TOP_GAMES} more games")
@@ -125,9 +136,9 @@ def render_stats(stats: Stats, title: str, names: dict[int, str], footer: str | 
             fav = max(p.per_game, key=p.per_game.get)
             who = f"**{_escape(names[p.user_id])}**" if p.user_id in names else f"<@{p.user_id}>"
             mark = medals[i] if i < len(medals) else f"`{i + 1}.`"
-            lines.append(f"{mark} {who} · {fmt_duration(p.seconds)} · mostly {_escape(stats.names[fav])}")
+            lines.append(f"{mark} {who} · {_dur(p.seconds, nice)} · mostly {_escape(stats.names[fav])}")
         container.add_item(ui.TextDisplay("### 🏆 Most active\n" + "\n".join(lines)))
-        summary = (f"-# {fmt_duration(stats.total_seconds)} played in total by {len(stats.players)} "
+        summary = (f"-# {_dur(stats.total_seconds, nice)} played in total by {len(stats.players)} "
                    f"member{'s' if len(stats.players) != 1 else ''} in {len(stats.games)} "
                    f"game{'s' if len(stats.games) != 1 else ''}.")
         container.add_item(ui.TextDisplay(summary + (f"\n-# {footer}" if footer else "")))
@@ -136,8 +147,9 @@ def render_stats(stats: Stats, title: str, names: dict[int, str], footer: str | 
     return view
 
 
-def render_member_stats(stats: Stats, title: str, member_name: str, user_id: int) -> ui.LayoutView:
-    """One member's play time per game."""
+def render_member_stats(stats: Stats, title: str, member_name: str, user_id: int, nice: bool = False,
+                        awards: int = 0) -> ui.LayoutView:
+    """One member's play time per game. awards: how many Nice awards (nice.py) the member has collected."""
     container = ui.Container(accent_colour=COLOR_STATS)
     me = next((p for p in stats.players if p.user_id == user_id), None)
     head = f"-# REDEMPTION STATS · {title.upper()}\n## 📊 {_escape(member_name)}"
@@ -147,13 +159,15 @@ def render_member_stats(stats: Stats, title: str, member_name: str, user_id: int
         rank = stats.players.index(me) + 1
         games = sorted(me.per_game.items(), key=lambda kv: -kv[1])
         top = games[0][1]
-        lines = [f"`{_bar(sec / top)}` **{_escape(stats.names[key])}** · {fmt_duration(sec)}"
+        lines = [f"`{_bar(sec / top)}` **{_escape(stats.names[key])}** · {_dur(sec, nice)}"
                  for key, sec in games[:TOP_GAMES]]
         if len(games) > TOP_GAMES:
             lines.append(f"-# … and {len(games) - TOP_GAMES} more games")
         container.add_item(ui.TextDisplay(
-            head + f"\n**{fmt_duration(me.seconds)}** played · #{rank} of {len(stats.players)} on the server\n\n"
+            head + f"\n**{_dur(me.seconds, nice)}** played · #{rank} of {len(stats.players)} on the server\n\n"
             + "\n".join(lines)))
+    if nice and awards:
+        container.add_item(ui.TextDisplay(f"🏅 {awards} nice award{'s' if awards != 1 else ''} collected"))
     view = ui.LayoutView(timeout=None)
     view.add_item(container)
     return view

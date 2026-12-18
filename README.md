@@ -188,6 +188,26 @@ a private preview of the last days; `post:True` posts it in the recap channel ri
 - The recap replaces the old weekly stats post: servers that had `/redbot stats weekly` switch over automatically
   (same channel, every Monday at 10:00, kept).
 
+### Easter eggs ("nice.")
+
+A few small 69 jokes for the Redemption guild (Dominik). They stay tasteful because the bot posts in shared
+channels: the only joke word is "nice." plus a gold 69 medal, and nobody is pinged for them.
+
+- **Nice award in the recap:** a gold card under the recap poster lists members who
+  - played exactly **69 h** (or 6 h 9 min) in the recap period, as the poster shows it (68.5 to 69.4 h reads "69 h"),
+  - crossed **69 h** (or 690 h) in one game, counted over all time,
+  - started their **69th** (or 690th) game session, counted over all time.
+
+  Each award is given once per member and reason, so a recap with a long look-back doesn't repeat it. Exact hits
+  are rare; the all-time milestones make sure every regular gets one eventually. When the whole server played
+  69 h, the poster's PLAYED number turns gold.
+- **/stats:** any time that reads 69 gets "(nice)", the server-wide `/stats` poster shows the gold card for exact
+  hits, and `/stats member:` shows how many nice awards the member has collected.
+- **Event calendar:** 6 September (6.9.) is Nice Day, a gold tile.
+- **Blackboard:** a Steam sale of exactly -69 % or a price ending in 69 cents gets a "nice price" tag.
+
+Admins switch all of it off (or on again) with `/redbot easter-eggs on:False`. It's on by default.
+
 **Looking for players?** That moved to the [Blackboard](#blackboard) in 0.24 (Dominik): the board shows who
 plays what, the Blackboard who *wants* to play what. Cards no longer have an LFG button or "looking for players"
 lines.
@@ -347,6 +367,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot backup now` | Manage Server | Back up the database now (saved on the server and posted to the backup channel). |
 | `/redbot backup status` | Manage Server | When the last backups were made, how many are kept, and whether a copy goes off the server. |
 | `/redbot private-replies minutes` | Manage Server | How many minutes the bot's private replies ("Only you can see this") stay before they disappear (default 5, `0` = never, max 14). |
+| `/redbot easter-eggs [on]` | Manage Server | Turn the 69 easter eggs ("nice.": recap Nice awards, "(nice)" in /stats, Nice Day, nice price) on or off. Without `on`: show the setting. On by default. |
 | `/redbot board debug member` | Manage Server | Show which activities the bot sees for a member and why they are or aren't on the board. |
 
 All server management commands start with `/redbot`. Discord shows them only to people with the **Manage Server**
@@ -810,7 +831,8 @@ and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (S
 `redbot/cogs/sessions.py` + `redbot/planner.py` + `redbot/timeparse.py` (planned events and the calendar),
 `redbot/calendar_image.py` (the calendar picture, drawn with Pillow and the bundled Inter font in
 `redbot/assets/fonts`, SIL Open Font License), `redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/cogs/recap.py` + `redbot/recap.py` +
-`redbot/recap_image.py` (activity recap: schedule, numbers, poster picture), `redbot/members.py` (member name lookup),
+`redbot/recap_image.py` (activity recap: schedule, numbers, poster picture), `redbot/nice.py` (the 69 easter eggs:
+Nice awards, nice price, Nice Day; medal picture in `redbot/assets/nice-medal.png`), `redbot/members.py` (member name lookup),
 `redbot/cogs/wishlist.py` + `redbot/wishlist.py` + `redbot/wishdates.py` + `redbot/wishlist_image.py` (release
 calendar, called wishlist in the code: message and card, date parsing, timeline picture),
 `redbot/cogs/blackboard.py` + `redbot/blackboard.py` (Blackboard notes, Steam prices, Plan event).

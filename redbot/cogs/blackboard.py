@@ -12,6 +12,7 @@ from typing import Any
 import discord
 from discord.ext import commands, tasks
 
+from .. import nice
 from ..blackboard import (NOTE_DAYS, PRICE_COUNTRIES, NoteValues, PinModal, RemoveNoteView, count_text,
                           is_ready, parse_players, render_footer, render_note)
 from ..board import NO_PING, RESOLVE_MENTIONS, card_game, get_text_channel
@@ -59,7 +60,8 @@ class Blackboard(commands.Cog):
 
     # ------------------------------------------------------------------ messages
     async def _view(self, n: BlackboardNote) -> discord.ui.LayoutView:
-        return render_note(n, await card_game(self.bot, n.game_key), await self.bot.db.note_joins(n.id))
+        return render_note(n, await card_game(self.bot, n.game_key), await self.bot.db.note_joins(n.id),
+                           nice=await nice.enabled(self.bot.db, n.guild_id))
 
     async def _post_note(self, channel, n: BlackboardNote, silent: bool) -> None:
         """A new message for the note. Not silent for new notes: Dominik wants members notified. Names are

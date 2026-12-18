@@ -227,6 +227,16 @@ CREATE TABLE IF NOT EXISTS blackboard_joins (
     PRIMARY KEY (note_id, user_id)
 );
 
+-- 69 easter eggs (nice.py): which "Nice award" a member already got, so nobody gets the same one twice.
+CREATE TABLE IF NOT EXISTS nice_awards (
+    guild_id   INTEGER NOT NULL,
+    user_id    INTEGER NOT NULL,
+    award_key  TEXT    NOT NULL,
+    text       TEXT    NOT NULL,
+    awarded_at REAL    NOT NULL,
+    PRIMARY KEY (guild_id, user_id, award_key)
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -255,6 +265,7 @@ GUILD_SETTING_COLUMNS = {
     "recap_last_slot": "REAL",    # posting time of the last recap (done or skipped)
     "blackboard_channel_id": "INTEGER",
     "blackboard_footer_id": "INTEGER",   # the "Pin a note" message, always the newest in the channel
+    "easter_eggs": "INTEGER",            # 0 = the 69 easter eggs are off (nice.py); NULL = on
 }
 
 # How long a game stays on the board after a member last played it (per server: /redbot board retention).
@@ -888,6 +899,28 @@ class Database:
         async with self.conn.execute(
             "SELECT COUNT(*) FROM planned_sessions WHERE guild_id = ? AND status != 'cancelled' "
             "AND starts_at >= ? AND starts_at < ?", (guild_id, since, until)
+        ) as cur:
+            row = await cur.fetchone()
+        return row[0] if row else 0
+
+    async def given_awards(self, guild_id: int) -> set[tuple[int, str]]:
+        """(user id, award key) of every Nice award already given on this server."""
+        async with self.conn.execute(
+            "SELECT user_id, award_key FROM nice_awards WHERE guild_id = ?", (guild_id,)
+        ) as cur:
+            return {(r[0], r[1]) for r in await cur.fetchall()}
+
+    async def add_awards(self, guild_id: int, awards: list[tuple[int, str, str]]) -> None:
+        """awards: (user id, award key, text). Already given ones are left as they are."""
+        now = time.time()
+        await self.conn.executemany(
+            "INSERT OR IGNORE INTO nice_awards (guild_id, user_id, award_key, text, awarded_at) VALUES (?, ?, ?, ?, ?)",
+            [(guild_id, uid, key, text, now) for uid, key, text in awards])
+        await self.conn.commit()
+
+    async def count_awards(self, guild_id: int, user_id: int) -> int:
+        async with self.conn.execute(
+            "SELECT COUNT(*) FROM nice_awards WHERE guild_id = ? AND user_id = ?", (guild_id, user_id)
         ) as cur:
             row = await cur.fetchone()
         return row[0] if row else 0

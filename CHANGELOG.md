@@ -8,6 +8,17 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **69 easter eggs ("nice.")** for the Redemption vibe (Dominik picked design C from the mockups):
+  - **Nice award in the recap:** a gold card with a 69 medal under the poster lists members who played exactly
+    69 h in the period, crossed 69 h (or 690 h) in one game all time, or started their 69th (690th) game session.
+    Each award is given once per member and reason. Names are clickable but nobody is pinged. When the whole server
+    played 69 h, the poster's PLAYED number turns gold.
+  - **/stats:** "(nice)" after any time that reads 69; `/stats member:` shows the member's collected nice awards.
+  - **Event calendar:** 6 September (6.9.) is a gold Nice Day tile.
+  - **Blackboard:** "nice price" tag for a Steam sale of -69 % or a price ending in 69 cents.
+  - **`/redbot easter-eggs on:False`** switches all of it off (on by default).
+
 ## [0.24.1] - 2026-12-18
 
 ### Changed

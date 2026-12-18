@@ -16,6 +16,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from ..board import NO_PING, RESOLVE_MENTIONS, get_text_channel, card_game
+from .. import nice
 from ..calendar_image import CalendarEntry, render_calendar_png
 from ..members import display_names
 from ..db import PlannedSession
@@ -328,7 +329,8 @@ class Sessions(commands.Cog):
         if with_image:
             entries = [CalendarEntry(s.starts_at, s.ends_at, s.game_key, s.game_name,
                                      len(signups[s.id].get("going", [])), s.slots) for s in planned]
-            png = await asyncio.to_thread(render_calendar_png, entries, now, tz)
+            png = await asyncio.to_thread(render_calendar_png, entries, now, tz,
+                                          await nice.enabled(self.bot.db, guild_id))
         # Only online/offline here, no player count: the calendar is edited only when the status flips.
         server_lines = {s.game_key: line for s in planned
                         if (line := server_status_line(self.bot, guild_id, s.game_key, players=False))}
