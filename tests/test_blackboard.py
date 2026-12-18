@@ -176,14 +176,18 @@ async def test_join_leave_and_remove(bot, bb):  # noqa: F811
     await bot.db.set_setting(1, "blackboard_channel_id", 55)
     await pin(bb, players="2")
     [n] = await bot.db.guild_notes(1)
+    bb._dm = AsyncMock(return_value=True)
     i = interaction(20)
     await bb.handle_button(i, "join", n.id)
     assert "You're in" in said(i) and "enough players" in said(i)
+    # Dominik: whoever pinned it hears about it, to get talking
+    assert bb._dm.await_args.args[0] == 10 and "<@20> is in" in bb._dm.await_args.args[1]
+    assert "2 of 2" in bb._dm.await_args.args[1] and f"/55/{n.message_id}" in bb._dm.await_args.args[1]
     assert await bot.db.note_joins(n.id) == [10, 20]
     assert "READY TO PLAN" in texts(bb.channel.edits[-1][1]["view"])
     i = interaction(20)
     await bb.handle_button(i, "join", n.id)
-    assert "already in" in said(i)
+    assert "already in" in said(i) and bb._dm.await_count == 1
     i = interaction(10)
     await bb.handle_button(i, "leave", n.id)
     assert "You pinned this note" in said(i)

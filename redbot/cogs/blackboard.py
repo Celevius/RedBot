@@ -173,6 +173,7 @@ class Blackboard(commands.Cog):
                 f"✋ You're in for **{name}**." + (" That's enough players: anyone who's in can press "
                                                    "**📅 Plan event**." if ready else ""), ephemeral=True)
             await self.refresh_note(n.id)
+            await self._tell_author(n, uid, len(joined) + 1)
         elif action == "leave":
             if uid == n.author_id:
                 await interaction.response.send_message(
@@ -242,6 +243,18 @@ class Blackboard(commands.Cog):
         if not joined:
             return ""
         return f"\n✋ Everyone from the blackboard note ({len(joined)}) is signed up as Going and got a DM."
+
+    async def _tell_author(self, n: BlackboardNote, joiner_id: int, count: int) -> None:
+        """Dominik: whoever pinned the note gets a DM when someone joins, so they can talk and start playing."""
+        channel_id = await self.bot.db.get_setting(n.guild_id, "blackboard_channel_id")
+        link = f"https://discord.com/channels/{n.guild_id}/{channel_id}/{n.message_id}" \
+            if channel_id and n.message_id else ""
+        ready = count >= n.players
+        text = (f"✋ <@{joiner_id}> is in for **{discord.utils.escape_markdown(n.game_name)}** "
+                f"({count} of {n.players}). Click the name to send them a message."
+                + (" That's enough players: press **📅 Plan event** on your note to pick a time." if ready else "")
+                + (f"\n{link}" if link else ""))
+        await self._dm(n.author_id, text)
 
     async def _dm(self, user_id: int, text: str) -> bool:
         try:

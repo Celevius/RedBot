@@ -16,6 +16,7 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
   there are enough players, and show the **Steam price in € and £**, with discount and old price during a sale.
   Buttons: **✋ I'm in**, **📅 Plan event** (opens the event date picker; everyone who's in is signed up as Going
   and gets a DM, the note comes off), **Leave**, **🗑️ Remove** (whoever pinned it and admins), **📋 My notes**.
+  Whoever pinned a note gets a DM when someone joins it (Dominik), so they can talk and start playing.
   Notes come off by themselves after 21 days.
 
 ### Changed

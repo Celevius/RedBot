@@ -206,6 +206,8 @@ lines.
   who's in, the note, and for Steam games the **Steam price in € and £**, with the discount and old price during a
   sale (checked every 6 hours, no API key needed). It turns green with **READY TO PLAN** once enough people are in.
 - Buttons: **✋ I'm in**, **📅 Plan event**, **Leave**, **🗑️ Remove** (whoever pinned it and admins).
+  When someone presses **✋ I'm in**, whoever pinned the note gets a DM with their (clickable) name and a link to
+  the note, so they can get talking.
 - **📅 Plan event** (anyone who's in) opens the usual event date picker with the game and note filled in. When the
   event is saved, everyone who was in is signed up as **Going** and gets a DM, and the note comes off the board.
   Needs an events channel (`/redbot events channel`).
