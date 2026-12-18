@@ -142,13 +142,44 @@ are known; those lines say "from before the journal started".
 ### Stats
 
 `/stats` shows the most-played games (hours and number of players) and the most active members of the last
-7 days, 30 days or all time. `/stats member:@someone` shows one member's games. Optionally the bot posts last
-week's stats every **Monday at 10:00** in a channel of your choice.
+7 days, 30 days or all time. `/stats member:@someone` shows one member's games. For a regular post in a channel,
+see the activity recap below.
 
 Play time comes from automatic detection only. Manual entries (`/playing`, **Add a game**) say "I'm playing this
 these days" and can stay on the board for days, so they don't count as play time. A single stretch counts
 at most 12 hours (a game left running overnight), and anything under a minute is ignored. Stats start counting
 with this version, older play time wasn't recorded.
+
+### Activity recap
+
+A regular post that sums up what the server played: one picture with the hours played, members, games and events,
+a podium with the artwork of the three most played games, the most active members and the games that were new
+on the server. Below the picture the top members are clickable names (no pings). Admins choose with
+`/redbot recap setup`:
+
+| Option | What it does | Default |
+| --- | --- | --- |
+| `channel` | Where the recap is posted (needed the first time) | |
+| `every` | Every week, every 2 weeks or every month | every week |
+| `weekday` / `month_day` | Which weekday, or which day of the month (1-28) | Monday / 1 |
+| `time` | Time of day in server time (`TIMEZONE`), e.g. `20:00` | 10:00 |
+| `look_back_days` | How many days it covers. `0` = everything since the previous recap | 0 |
+| `keep_for` | How long the post stays up: `2h`, `90m`, `3d`, `1w`, or `keep` | keep |
+
+Example: a monthly post that's only up for 2 hours:
+`/redbot recap setup channel:#general every:Every month month_day:1 time:20:00 keep_for:2h`.
+Every option you leave out keeps its saved value, so `/redbot recap setup keep_for:1d` only changes that.
+`/redbot recap setup` without options shows the settings and when the next recap comes. `/redbot recap now` shows
+a private preview of the last days; `post:True` posts it in the recap channel right away.
+
+- A recap covers whole days up to midnight before the post (a monthly recap on the 1st covers the whole previous month).
+- Posts that should disappear are remembered in the database, so they are deleted even after a restart.
+- If the bot was offline when a recap was due, it posts the newest missed one when it's back (only one).
+- "New" games are games nobody on the server played before. The first recap after the bot started counting play
+  time shows no new games, because every game would look new.
+- The bot needs **Attach Files** in the channel for the picture; without it the recap is posted as text.
+- The recap replaces the old weekly stats post: servers that had `/redbot stats weekly` switch over automatically
+  (same channel, every Monday at 10:00, kept).
 
 ### Game wishlist
 
@@ -260,7 +291,9 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/stats [period] [member]` | everyone | Most played games and most active members (last 7 days, 30 days or all time), or one member's games. |
 | `/redbot events channel channel` | Manage Server | Choose the channel for the event calendar. The old calendar message is removed. |
 | `/redbot events journal [start] [end]` | Manage Server | Event journal for a date range (e.g. `start:01.12. end:17.12.`, default the last 30 days): every event, who signed up, switched or dropped out, and when. Pick an event for its timeline; **📄 Download CSV** for everything. |
-| `/redbot stats weekly [channel]` | Manage Server | Post last week's stats every Monday at 10:00 in this channel. Without a channel: turn it off. |
+| `/redbot recap setup [channel] [every] [weekday] [month_day] [time] [look_back_days] [keep_for]` | Manage Server | Activity recap: where and when it's posted, how many days it covers, how long it stays up (e.g. `keep_for:2h`). Without options: show the settings and the next post. |
+| `/redbot recap now [post]` | Manage Server | Private preview of the recap; `post:True` posts it in the recap channel now. |
+| `/redbot recap off` | Manage Server | Stop posting the recap. |
 | `/redbot board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
 | `/redbot board refresh` | Manage Server | Rebuild the board right now. |
 | `/redbot board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. It replaces the artwork on the game's card (and its icon). Use a direct image link (`.png`/`.jpg`/`.webp`). |
@@ -385,12 +418,13 @@ Steam and the Discord CDN), and no database server.
 In Discord, create a channel such as `#now-playing`, ideally where only the bot can post, then run
 `/redbot board channel #now-playing`.
 
-### 4. Optional: events and weekly stats
+### 4. Optional: events and the activity recap
 
 - Create a channel such as `#events` (again best if only the bot can post there) and run
   `/redbot events channel #events`. The calendar appears there right away. The bot needs **Attach Files**
   there for the calendar picture; without it the calendar is shown as text and the log says so once.
-- For a weekly summary run `/redbot stats weekly #general` (or any channel).
+- For a regular recap run `/redbot recap setup channel:#general` (every Monday at 10:00 by default; see
+  "Activity recap" for monthly posts and posts that disappear after a while).
 
 ### 5. Optional: game wishlist
 
@@ -665,7 +699,8 @@ Code layout: `redbot/cogs/playing.py` (member commands and activity detection),
 and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (SQLite),
 `redbot/cogs/sessions.py` + `redbot/planner.py` + `redbot/timeparse.py` (planned events and the calendar),
 `redbot/calendar_image.py` (the calendar picture, drawn with Pillow and the bundled Inter font in
-`redbot/assets/fonts`, SIL Open Font License), `redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/members.py` (member name lookup),
+`redbot/assets/fonts`, SIL Open Font License), `redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/cogs/recap.py` + `redbot/recap.py` +
+`redbot/recap_image.py` (activity recap: schedule, numbers, poster picture), `redbot/members.py` (member name lookup),
 `redbot/cogs/wishlist.py` + `redbot/wishlist.py` + `redbot/wishdates.py` + `redbot/wishlist_image.py` (game wishlist:
 message and card, date parsing, timeline picture).
 `tests/test_integration.py` runs the features together on a real bot; features must only use each other's public
