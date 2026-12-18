@@ -96,10 +96,19 @@ def price_line(prices: dict, nice: bool = False) -> str | None:
     return f"💶 Steam: {now}" + (" · *nice price*" if nice and nice_price(0, [p["final"] for p in priced]) else "")
 
 
+def sale_badge(prices: dict) -> str | None:
+    """'-50%' while the game is on sale on Steam (for the picture strip), else None."""
+    discounts = [p.get("discount", 0) for c in PRICE_COUNTRIES if isinstance(p := prices.get(c), dict)]
+    best = max(discounts, default=0)
+    return f"-{best}%" if best else None
+
+
 def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: float | None = None,
-                nice: bool = False, number_69: bool = False) -> ui.LayoutView:
+                nice: bool = False, number_69: bool = False, banner: str | None = None) -> ui.LayoutView:
     """One note in the blackboard channel, with its buttons. nice: the 69 easter eggs are on (nice.py);
-    number_69: this is the 69th note pinned on the server (gold frame, with nice on)."""
+    number_69: this is the 69th note pinned on the server (gold frame, with nice on).
+    banner: file name of the flat picture strip attached to the message (Dominik: every note equally wide).
+    Without it (no Attach Files permission) the game's picture shows small on the right."""
     now = now or time.time()
     ready = is_ready(n, len(joined))
     state = "READY TO PLAN" if ready else "LOOKING FOR PLAYERS"
@@ -108,7 +117,11 @@ def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: fl
     gold = nice and number_69
     container = ui.Container(accent_colour=COLOR_NICE if gold else COLOR_READY if ready else COLOR_OPEN)
     picture = game.wide_picture or game.icon_url if game else None
-    if picture:
+    if banner:
+        container.add_item(header)
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{banner}",
+                                                                    description=n.game_name[:100])))
+    elif picture:
         container.add_item(ui.Section(header, accessory=ui.Thumbnail(picture)))
     else:
         container.add_item(header)

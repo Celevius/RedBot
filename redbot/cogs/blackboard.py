@@ -5,6 +5,7 @@ Design and layout: blackboard.py."""
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import time
 from typing import Any
@@ -14,12 +15,13 @@ from discord.ext import commands, tasks
 
 from .. import nice
 from ..blackboard import (NOTE_DAYS, PRICE_COUNTRIES, NoteValues, PinModal, RemoveNoteView, count_text,
-                          is_ready, parse_players, render_footer, render_note)
-from ..board import NO_PING, RESOLVE_MENTIONS, card_game, get_text_channel
+                          is_ready, parse_players, render_footer, render_note, sale_badge)
+from ..banner_image import Banners, file_name, strip
+from ..board import NO_PING, RESOLVE_MENTIONS, card_game, card_picture, get_text_channel
 from ..db import BlackboardNote, PlannedSession
 from ..games import lookup_steam_price, steam_appid
 from ..plan_form import FormValues
-from .sessions import NEEDED_PERMISSIONS, check_channel
+from .sessions import CALENDAR_PERMISSIONS, check_channel
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +46,7 @@ class Blackboard(commands.Cog):
     def __init__(self, bot) -> None:
         self.bot = bot
         self._locks: dict[int, asyncio.Lock] = {}
+        self._banners: Banners | None = None
 
     async def cog_load(self) -> None:
         self.loop.start()
@@ -59,16 +62,33 @@ class Blackboard(commands.Cog):
         return await get_text_channel(self.bot, channel_id) if channel_id else None
 
     # ------------------------------------------------------------------ messages
-    async def _view(self, n: BlackboardNote) -> discord.ui.LayoutView:
-        return render_note(n, await card_game(self.bot, n.game_key), await self.bot.db.note_joins(n.id),
+    def _banner_maker(self) -> Banners:
+        if self._banners is None:  # the web session exists only once the bot has started
+            self._banners = Banners(getattr(self.bot, "http_session", None))
+        return self._banners
+
+    async def _view(self, n: BlackboardNote, channel) -> tuple[discord.ui.LayoutView, discord.File | None]:
+        """The note's card and its picture strip (Dominik picked design B: every note equally wide). Without the
+        Attach Files permission the card shows the game's picture small instead."""
+        game = await card_game(self.bot, n.game_key)
+        me = getattr(getattr(channel, "guild", None), "me", None)
+        attach = not isinstance(me, discord.Member) or channel.permissions_for(me).attach_files
+        file = name = None
+        if attach:
+            _, banner = await self._banner_maker().get(card_picture(game), game.display_name if game else n.game_name)
+            png = await asyncio.to_thread(strip, banner, sale_badge(n.prices))
+            name = file_name(png)
+            file = discord.File(io.BytesIO(png), filename=name)
+        view = render_note(n, game, await self.bot.db.note_joins(n.id),
                            nice=await nice.enabled(self.bot.db, n.guild_id),
-                           number_69=await self.bot.db.is_note_69(n.guild_id, n.id))
+                           number_69=await self.bot.db.is_note_69(n.guild_id, n.id), banner=name)
+        return view, file
 
     async def _post_note(self, channel, n: BlackboardNote, silent: bool) -> None:
         """A new message for the note. Not silent for new notes: Dominik wants members notified. Names are
         mentions without pings (posted with no mentions allowed, then edited so they become clickable)."""
-        view = await self._view(n)
-        msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=silent)
+        view, file = await self._view(n, channel)
+        msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=silent, **({"file": file} if file else {}))
         await self.bot.db.update_note(n.id, message_id=msg.id)
         await msg.edit(view=view, allowed_mentions=RESOLVE_MENTIONS)
 
@@ -83,8 +103,9 @@ class Blackboard(commands.Cog):
                 return
             if n.message_id:
                 try:
-                    await channel.get_partial_message(n.message_id).edit(view=await self._view(n),
-                                                                         allowed_mentions=RESOLVE_MENTIONS)
+                    view, file = await self._view(n, channel)
+                    await channel.get_partial_message(n.message_id).edit(
+                        view=view, attachments=[file] if file else [], allowed_mentions=RESOLVE_MENTIONS)
                     return
                 except discord.NotFound:
                     pass
@@ -359,7 +380,7 @@ class Blackboard(commands.Cog):
     async def configure_channel(self, interaction: discord.Interaction, channel: Any) -> None:
         await interaction.response.defer(ephemeral=True)
         gid = interaction.guild_id
-        target, error = await check_channel(self.bot, self.bot.get_guild(gid), channel.id, NEEDED_PERMISSIONS)
+        target, error = await check_channel(self.bot, self.bot.get_guild(gid), channel.id, CALENDAR_PERMISSIONS)
         if error:
             await interaction.followup.send(error, ephemeral=True)
             return

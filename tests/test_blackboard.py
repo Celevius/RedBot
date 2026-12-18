@@ -181,6 +181,12 @@ async def test_pin_posts_a_loud_note_then_moves_the_button_to_the_bottom(bot, bb
     assert note_kw["silent"] is False  # Dominik: members get notified of a new note
     assert note_kw["allowed_mentions"].users is False  # ...but nobody is pinged
     assert "bb:join:" in texts(note_kw["view"]) and "-50%" in texts(note_kw["view"])
+    # Dominik picked the flat picture strip: every note has the same 1200x300 picture, with the sale badge
+    from PIL import Image
+    import io
+    picture = note_kw["file"]
+    assert Image.open(io.BytesIO(picture.fp.getvalue())).size == (1200, 300)
+    assert f"attachment://{picture.filename}" in texts(note_kw["view"])
     assert footer_kw["silent"] is True and "bb:pin" in texts(footer_kw["view"])
     assert bb.channel.deleted == [900]  # the old button message is gone, the new one is the newest
     assert await bot.db.get_setting(1, "blackboard_footer_id") == footer_id
