@@ -339,7 +339,7 @@ class BoardManager:
                 title = game.display_name if game else g.name
                 name, png = await self._banner_maker().get(card_picture(game), title)
                 if discount:
-                    png = await asyncio.to_thread(with_badge, png, f"-{discount}% on Steam")
+                    png = await asyncio.to_thread(with_badge, png, f"-{discount}%")
                     name = banner_file_name(png)
                 file = (name, png)
             wanted[g.key] = (render_card(game, g.live, g.recent, banner=name,
