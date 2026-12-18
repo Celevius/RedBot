@@ -37,6 +37,7 @@ def test_note_shows_game_when_players_who_and_buttons():
     assert "LOOKING FOR PLAYERS" in text and "pinned by <@10>" in text
     assert f"[Deep Rock Galactic]({DRG})" in text and "This weekend" in text
     assert "2 of 4 · 2 more wanted" in text and "<@10> <@20>" in text and "Fresh save" in text
+    assert "📝 Fresh save" in text and "„" not in text  # Dominik: no quotation marks around the note
     assert "https://icon.png" in text
     for action in ("join", "plan", "leave", "remove"):
         assert f"bb:{action}:7" in text

@@ -10,7 +10,7 @@ which the bot moves down (deletes and posts again) whenever a note is added, so 
     │ 👥 Players: 🟢🟢⚪⚪ 2 of 4 · 2 more wanted                  │
     │ ✋ In: @garkan17 @Luna                                       │
     │ 🏷️ Steam: -50% 14,99€ · £12.49 (was 29,99€ · £24.99)        │
-    │ 📝 „Fresh save, any level welcome“                          │
+    │ 📝 Fresh save, any level welcome                          │
     │ [✋ I'm in] [📅 Plan event] [Leave] [🗑️ Remove]              │
     │ -# Expires in 21 days unless it's planned                   │
     └──────────────────────────────────────────────────────────────┘
@@ -119,7 +119,7 @@ def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: fl
     if price:
         lines.append(price)
     if n.note:
-        lines.append(f"📝 „{_esc(n.note)}“")
+        lines.append(f"📝 {_esc(n.note)}")
     if gold:
         lines.append("-# 🏅 Note #69 on this blackboard. nice.")
     container.add_item(ui.TextDisplay("\n".join(lines)))

@@ -167,7 +167,7 @@ def render_wish_card(w: WishGame, game: Game | None, people: list[WishInterest],
     if w.links:
         lines.append("🔗 " + " · ".join(f"[{_esc(name)}]({url})" for name, url in w.links))
     if w.note:
-        lines.append(f"📝 „{_esc(w.note)}“")
+        lines.append(f"📝 {_esc(w.note)}")
 
     def who(p: WishInterest, with_part: bool) -> str:
         name = names.get(p.user_id)
