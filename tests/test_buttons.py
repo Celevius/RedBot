@@ -81,18 +81,13 @@ async def test_join_and_leave(setup):
     assert "not on this card" in said(i)
 
 
-async def test_lfg_opens_modal_then_toggles_off(setup):
+async def test_old_lfg_button_points_to_the_blackboard(setup):
     bot, db, cog = setup
+    bot.db.get_setting = AsyncMock(return_value=555)
     i = interaction()
     await cog.handle_board_button(i, "lfg", "worldofwarcraftclassic")
-    i.response.send_modal.assert_awaited_once()
-    await cog.set_lfg(interaction(), "worldofwarcraftclassic", "need a healer")
-    s = await one(db)
-    assert s.lfg and s.note == "need a healer"
-    i = interaction()
-    await cog.handle_board_button(i, "lfg", "worldofwarcraftclassic")
-    s = await one(db)
-    assert not s.lfg and s.note is None
+    assert "Blackboard" in said(i) and "<#555>" in said(i)
+    assert await one(db) is None  # nothing was added
 
 
 async def test_leave_on_detected_game_stays_hidden_until_game_changes(setup):
@@ -123,7 +118,7 @@ async def test_unknown_game_button(setup):
 
 
 def test_button_custom_id_roundtrip():
-    item = BoardButton("lfg", "x" * 120)
+    item = BoardButton("join", "x" * 120)
     assert len(item.item.custom_id) <= 100
     assert BoardButton.__discord_ui_compiled_template__.fullmatch(item.item.custom_id)
 
@@ -221,8 +216,7 @@ async def test_add_game_form_puts_member_on_board_for_days(setup):
     modal = AddGameModal(cog, 3)
     assert [o.value for o in modal.days.options if o.default] == ["3"]
     modal.game._value = "  World of Warcraft Classic "
-    modal.lfg._value = True
-    modal.note._value = "raid tonight"
+    assert not hasattr(modal, "lfg") and not hasattr(modal, "note")  # looking for players moved to the Blackboard
     modal.days._values = ["7"]
     i = interaction()
     i.guild.id = 1
@@ -230,7 +224,7 @@ async def test_add_game_form_puts_member_on_board_for_days(setup):
     i.followup.send = AsyncMock()
     await modal.on_submit(i)
     s = await one(db)
-    assert s.game_key == "worldofwarcraftclassic" and s.lfg and s.note == "raid tonight" and s.source == "manual"
+    assert s.game_key == "worldofwarcraftclassic" and not s.lfg and s.note is None and s.source == "manual"
     assert s.expires_at - s.started_at == 7 * 86400
     assert "World of Warcraft Classic" in i.followup.send.await_args.args[0]
 
@@ -257,7 +251,7 @@ async def test_detected_play_replaces_the_manual_entry(setup):
     i.guild.id = 1
     i.response.defer = AsyncMock()
     i.followup.send = AsyncMock()
-    await cog.add_manual(i, "World of Warcraft Classic", False, None, 14)
+    await cog.add_manual(i, "World of Warcraft Classic", 14)
     s = await one(db)
     assert "🕒 **Played recently:** <@10> 📌" in player_text([s]) and "Playing now" not in player_text([s])
 
@@ -287,9 +281,9 @@ async def test_adding_a_game_you_are_playing_keeps_you_live(setup):
     i.guild.id = 1
     i.response.defer = AsyncMock()
     i.followup.send = AsyncMock()
-    await cog.add_manual(i, "World of Warcraft Classic", True, "raid", 7)
+    await cog.add_manual(i, "World of Warcraft Classic", 7)
     s = await one(db)
-    assert s.source == "auto" and s.lfg and s.note == "raid" and not s.listed_until
+    assert s.source == "auto" and not s.listed_until
     assert "already shows you playing" in i.followup.send.await_args.args[0]
     await db.delete_auto_sessions_except(1, set())  # e.g. after a restart, they stopped meanwhile
     assert await one(db) is None
@@ -367,7 +361,7 @@ async def test_adding_a_game_without_store_link_offers_to_add_one(setup):
     i.guild.id = 1
     i.response.defer = AsyncMock()
     i.followup.send = AsyncMock()
-    await cog.add_manual(i, "World of Warcraft Classic", False, None, 1)
+    await cog.add_manual(i, "World of Warcraft Classic", 1)
     assert "couldn't find **World of Warcraft Classic** on Steam" in i.followup.send.await_args.args[0]
     assert isinstance(i.followup.send.await_args.kwargs["view"], AddLinkView)
 
@@ -387,5 +381,5 @@ async def test_adding_a_game_without_store_link_offers_to_add_one(setup):
     i.guild.id = 1
     i.response.defer = AsyncMock()
     i.followup.send = AsyncMock()
-    await cog.add_manual(i, "World of Warcraft Classic", False, None, 1)
+    await cog.add_manual(i, "World of Warcraft Classic", 1)
     assert "view" not in i.followup.send.await_args.kwargs  # has a link now: no question

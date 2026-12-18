@@ -193,7 +193,7 @@ async def test_add_game_fills_release_date_and_link_from_steam(bot, wl, monkeypa
     # Adding the same game again is refused.
     i2 = interaction(20)
     await wl.save_main(i2, MainValues(game="Subnautica 2"), None)
-    assert "already on the wishlist" in i2.followup.send.await_args.args[0]
+    assert "already on the release calendar" in i2.followup.send.await_args.args[0]
 
 
 async def test_typed_release_wins_over_steam(bot, wl, monkeypatch):  # noqa: F811

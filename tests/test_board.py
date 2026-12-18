@@ -22,18 +22,19 @@ def _texts(view):
     return json.dumps(view.to_components(), ensure_ascii=False)
 
 
-def test_render_card_shows_icon_lfg_players_and_buttons():
+def test_render_card_shows_icon_players_and_buttons():
     game = Game("cs2", "Counter-Strike 2", "https://img/x.jpg", "https://store/730", False, None)
-    players = [make(1, source="auto"), make(2, lfg=True, note="need 2 more", source="auto")]
+    # An old entry still flagged "looking for players" (before 0.24) shows like any other player.
+    players = [make(1, source="auto", started=900.0), make(2, lfg=True, note="need 2 more", source="auto")]
     view = render_card(game, players)
     text = _texts(view)
-    assert "2 PLAYING NOW" in text and "1 LOOKING FOR PLAYERS" in text
+    assert "2 PLAYING NOW" in text and "LOOKING FOR PLAYERS" not in text
     assert "[Counter-Strike 2](https://store/730)" in text
     assert "https://img/x.jpg" in text
-    assert "„need 2 more“" in text
-    assert text.index("<@2>") < text.index("<@1>")  # looking-for-players first, names are clickable mentions
+    assert "need 2 more" not in text and "🔎" not in text
+    assert text.index("<@1>") < text.index("<@2>")  # who started first, names are clickable mentions
     ids = [c["custom_id"] for c in view.to_components()[0]["components"][-1]["components"]]
-    assert ids == ["board:join:cs2", "board:lfg:cs2", "board:all:cs2", "board:leave:cs2"]
+    assert ids == ["board:join:cs2", "board:all:cs2", "board:leave:cs2"]
     assert card_hash(view) == card_hash(render_card(game, players))
     assert card_hash(view).startswith("v2:")
 
@@ -199,7 +200,7 @@ async def test_alias_groups_with_official_name(db, monkeypatch):
     assert typed.game_key == detected.game_key and typed.display_name == "League of Legends"
 
 
-def test_big_card_uses_banner_and_lists_lfg():
+def test_big_card_uses_banner_and_lists_players():
     game = Game("wowf", "World of Warcraft: Forever", "https://icon.png", None, False, None,
                 banner_url="https://banner.jpg")
     players = [make(1, "wowf"), make(2, "wowf", lfg=True, note="Raid tonight")]
@@ -207,8 +208,8 @@ def test_big_card_uses_banner_and_lists_lfg():
     assert [c["type"] for c in comps] == [10, 12, 10, 14, 1]  # header, gallery, players, separator, buttons
     assert comps[1]["items"][0]["media"]["url"] == "https://banner.jpg"
     text = comps[2]["content"]
-    assert "🕒 **Played recently:** <@2> 📌 · <@1> 📌" in text and "-# 📌 added manually" in text
-    assert "🔎 <@2> is **looking for players**: „Raid tonight“" in text
+    assert "🕒 **Played recently:** <@1> 📌 · <@2> 📌" in text and "-# 📌 added manually" in text
+    assert "looking for players" not in text and "Raid tonight" not in text
 
 
 async def test_old_database_gets_banner_column(tmp_path):

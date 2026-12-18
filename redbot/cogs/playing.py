@@ -11,7 +11,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from ..board import get_text_channel
-from ..cards import AddLinkView, LeaveConfirm, LfgNoteModal, all_players_text, still_playing_view
+from ..cards import AddLinkView, LeaveConfirm, all_players_text, still_playing_view
 from ..db import Session
 from ..games import clean_name, game_key
 
@@ -187,22 +187,17 @@ class Playing(commands.Cog):
     @app_commands.command(name="playing", description="Show the server what you're playing right now")
     @app_commands.describe(
         game="The game you're playing",
-        looking_for_players="Do you want others to join you?",
-        note="Optional: e.g. 'ranked, need 2 more' or 'chilling, anyone welcome'",
         days="How many days to keep this on the board (default from settings)",
     )
     async def playing(
         self,
         interaction: discord.Interaction,
         game: app_commands.Range[str, 1, 100],
-        looking_for_players: bool = False,
-        note: app_commands.Range[str, 1, 150] | None = None,
         days: app_commands.Range[int, 1, 14] | None = None,
     ) -> None:
-        await self.add_manual(interaction, game, looking_for_players, note, days)
+        await self.add_manual(interaction, game, days)
 
-    async def add_manual(self, interaction: discord.Interaction, game: str, looking_for_players: bool,
-                         note: str | None, days: int | None) -> None:
+    async def add_manual(self, interaction: discord.Interaction, game: str, days: int | None) -> None:
         """/playing and the board's "Add a game" form."""
         if not await self._guild_only(interaction):
             return
@@ -212,24 +207,20 @@ class Playing(commands.Cog):
         duration = (days or self.bot.config.default_days) * 86400
         current = await self.bot.db.get_session(interaction.guild.id, interaction.user.id, resolved.game_key)
         playing_now = current is not None and current.source == "auto"
-        if playing_now:
-            # Discord shows them playing it right now: the detected entry stays (afterwards "Played recently", like
-            # every detected player). Only the note and "looking for players" are taken over.
-            current.note, current.lfg = note, looking_for_players
-            await self.bot.db.upsert_session(current)
-        else:
+        if not playing_now:
+            # When Discord already shows them playing it, the detected entry stays (afterwards "Played recently",
+            # like every detected player).
             await self.bot.db.upsert_session(Session(
                 guild_id=interaction.guild.id, user_id=interaction.user.id, game_key=resolved.game_key,
-                game_name=resolved.display_name, note=note, lfg=looking_for_players, source="manual",
+                game_name=resolved.display_name, note=None, lfg=False, source="manual",
                 started_at=now, expires_at=now + duration,
             ))
         await self.bot.db.set_dismissed(interaction.guild.id, interaction.user.id, None)
-        lfg = " and that you're looking for players" if looking_for_players else ""
         if playing_now:
             text = (f"Discord already shows you playing **{resolved.display_name}**, so you're on the board as "
-                    f"playing now{lfg}. When you stop, you're listed under \"Played recently\".")
+                    f"playing now. When you stop, you're listed under \"Played recently\".")
         else:
-            text = f"Got it: you're playing **{resolved.display_name}**{lfg} until <t:{int(now + duration)}:f>."
+            text = f"Got it: you're playing **{resolved.display_name}** until <t:{int(now + duration)}:f>."
         text += await self._board_hint(interaction.guild.id)
         if resolved.store_url:
             await interaction.followup.send(text, ephemeral=True)
@@ -360,7 +351,7 @@ class Playing(commands.Cog):
             await sessions.refresh_event_pictures(interaction.guild.id, resolved.game_key)
         await interaction.followup.send(
             f"Picture for **{resolved.display_name}** updated. It's used everywhere this game is shown: board card, "
-            "game server card, event and wishlist cards, Discord events and the recap. If a card shows the "
+            "game server card, event and release calendar cards, Discord events and the recap. If a card shows the "
             "game's name instead, the link isn't a direct picture (it should end in .png, .jpg or .webp; right-click "
             "the image → Copy image address).", ephemeral=True)
 
@@ -544,14 +535,8 @@ class Playing(commands.Cog):
                 lfg=False, source="manual", started_at=now, expires_at=now + days * 86400))
             await self.bot.db.set_dismissed(gid, uid, None)
             await self._refresh_soon(interaction, f"Added you to **{game.display_name}** for {days} day{'s' if days != 1 else ''}.")
-        elif action == "lfg":
-            if on_this and current.lfg:
-                current.lfg = False
-                current.note = None
-                await self.bot.db.upsert_session(current)
-                await self._refresh_soon(interaction, "You're no longer marked as looking for players.")
-            else:
-                await interaction.response.send_modal(LfgNoteModal(self, game.game_key))
+        elif action == "lfg":  # a card from before 0.24 that wasn't re-edited yet
+            await interaction.response.send_message(await self.blackboard_hint(gid), ephemeral=True)
         elif action == "leave":
             days = await self.bot.db.retention_days(gid)
             recent = days and any(
@@ -595,22 +580,12 @@ class Playing(commands.Cog):
                                                 view=None)
         await self.bot.board.sync(gid)
 
-    async def set_lfg(self, interaction: discord.Interaction, game_key: str, note: str | None) -> None:
-        game = await self.bot.db.get_game(game_key)
-        gid, uid = interaction.guild_id, interaction.user.id
-        current = await self.bot.db.get_session(gid, uid, game_key)
-        now = time.time()
-        if current:
-            current.lfg, current.note = True, note
-            if current.source == "manual":
-                current.expires_at = max(current.expires_at or 0, now + self.bot.config.default_days * 86400)
-            await self.bot.db.upsert_session(current)
-        else:
-            await self.bot.db.upsert_session(Session(
-                guild_id=gid, user_id=uid, game_key=game_key, game_name=game.display_name if game else game_key,
-                note=note, lfg=True, source="manual", started_at=now,
-                expires_at=now + self.bot.config.default_days * 86400))
-        await self._refresh_soon(interaction, "You're marked as **looking for players**. Have fun!")
+    async def blackboard_hint(self, guild_id: int) -> str:
+        """"Looking for players" moved from the board to the Blackboard (Dominik, 0.24)."""
+        channel_id = await self.bot.db.get_setting(guild_id, "blackboard_channel_id")
+        where = f"on the Blackboard in <#{channel_id}>" if channel_id else "on the Blackboard (an admin sets it " \
+            "up with `/redbot blackboard channel`)"
+        return f"Looking for players moved {where}: pin a note there with **📌 Pin a note** and others can join."
 
     async def _refresh_soon(self, interaction: discord.Interaction, text: str) -> None:
         await interaction.response.send_message(text, ephemeral=True)

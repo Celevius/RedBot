@@ -80,14 +80,16 @@ class Sessions(commands.Cog):
                 pass
         return self.tz
 
-    async def open_plan_form(self, interaction: discord.Interaction) -> None:
-        """The "Plan a session" form. The very first time, the member is asked for their time zone first."""
+    async def open_plan_form(self, interaction: discord.Interaction, values: FormValues | None = None) -> None:
+        """The "Plan a session" form. The very first time, the member is asked for their time zone first.
+        values: prefilled, e.g. from a blackboard note."""
+        values = values or FormValues()
         if await self.bot.db.get_user_timezone(interaction.user.id) is None:
             guess = guess_zone(interaction.locale, self.tz.key)
-            await interaction.response.send_message(zone_question(guess), view=ZonePickView(self, guess),
+            await interaction.response.send_message(zone_question(guess), view=ZonePickView(self, guess, values),
                                                     ephemeral=True)
             return
-        await self.open_picker(interaction, FormValues())
+        await self.open_picker(interaction, values)
 
     async def open_picker(self, interaction: discord.Interaction, values: FormValues, error: str | None = None,
                           edit: bool = False) -> None:
@@ -170,8 +172,9 @@ class Sessions(commands.Cog):
         return await playing.game_autocomplete(interaction, current) if playing else []
 
     async def plan(self, interaction: discord.Interaction, game: str, when: str | datetime, note: str | None,
-                   slots: int | None, hours: int | None, remind: bool = False) -> None:
-        """when: what was typed in /session, or the moment picked in the form."""
+                   slots: int | None, hours: int | None, remind: bool = False, note_id: int | None = None) -> None:
+        """when: what was typed in /session, or the moment picked in the form.
+        note_id: the blackboard note this event comes from (everyone in it is signed up)."""
         if interaction.guild_id is None:
             await interaction.response.send_message("This only works inside a server.", ephemeral=True)
             return
@@ -191,7 +194,7 @@ class Sessions(commands.Cog):
         except TimeParseError as e:
             # Not a dead end: "Fix it" opens the form again with everything filled in.
             values = FormValues(game=game, note=note or "", slots=str(slots) if slots else "none", remind=remind,
-                                hours=str(hours or DEFAULT_SESSION_HOURS))
+                                hours=str(hours or DEFAULT_SESSION_HOURS), note_id=note_id)
             if isinstance(when, datetime):
                 local_when = when.astimezone(tz)
                 values.day, values.time = local_when.date().isoformat(), f"{local_when:%H:%M}"
@@ -206,6 +209,8 @@ class Sessions(commands.Cog):
                                                    remind=remind)
         log.info("%s planned %s for %s (event %s)", interaction.user, resolved.display_name,
                  start.isoformat(), planned.id)
+        blackboard = self.bot.get_cog("Blackboard")
+        from_note = await blackboard.note_planned(note_id, planned) if note_id and blackboard else ""
         event_note = await self._create_event(planned, channel_id)
         await self.sync_calendar(gid)
         if not isinstance(when, datetime) and await self.bot.db.get_user_timezone(interaction.user.id) is None:
@@ -214,7 +219,7 @@ class Sessions(commands.Cog):
                          "minutes before it starts." if remind else "")
         await interaction.followup.send(
             f"Planned **{resolved.display_name}** for <t:{int(starts_at)}:F> (<t:{int(starts_at)}:R>). "
-            f"You're signed up. It's in the calendar in <#{channel_id}>." + reminder_note + event_note
+            f"You're signed up. It's in the calendar in <#{channel_id}>." + from_note + reminder_note + event_note
             + "\n-# Not the day you meant? Press **Change date or time**.",
             view=AddNoteView(self, planned.id, note), ephemeral=True)
 
@@ -230,7 +235,7 @@ class Sessions(commands.Cog):
             return
         slots = None if values.slots == "none" else int(values.slots)
         await self.plan(interaction, values.game, start_of(values, await self.user_tz(interaction.user.id)),
-                        values.note or None, slots, int(values.hours), remind=values.remind)
+                        values.note or None, slots, int(values.hours), remind=values.remind, note_id=values.note_id)
 
     # ------------------------------------------------------------------ moving an event
     async def _movable(self, interaction: discord.Interaction, session_id: int) -> PlannedSession | None:

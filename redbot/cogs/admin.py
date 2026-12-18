@@ -177,14 +177,26 @@ class Admin(commands.Cog):
     async def _server_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self.bot.get_cog("Servers").server_autocomplete(interaction, current)
 
-    # ------------------------------------------------------------------ /redbot wishlist ...
-    wishlist = app_commands.Group(name="wishlist", description="The game wishlist (upcoming games)", parent=redbot)
+    # ------------------------------------------------------------------ /redbot release-calendar ...
+    # Called "wishlist" until 0.24 (Dominik: it's a release calendar); code and database keep the old name.
+    wishlist = app_commands.Group(name="release-calendar", description="The release calendar (upcoming games)",
+                                  parent=redbot)
 
-    @wishlist.command(name="channel", description="Pick the channel for the game wishlist and release timeline")
+    @wishlist.command(name="channel", description="Pick the channel for the release calendar")
     @app_commands.describe(channel="A text channel, ideally one where only the bot can post")
     async def wishlist_channel(self, interaction: discord.Interaction,
                                channel: app_commands.Transform[Any, TextChannelOption]) -> None:
         await self.bot.get_cog("Wishlist").configure_channel(interaction, channel)
+
+    # ------------------------------------------------------------------ /redbot blackboard ...
+    blackboard = app_commands.Group(name="blackboard", description="The blackboard (who wants to play what)",
+                                    parent=redbot)
+
+    @blackboard.command(name="channel", description="Pick the channel for the blackboard notes")
+    @app_commands.describe(channel="A text channel, ideally one where only the bot can post")
+    async def blackboard_channel(self, interaction: discord.Interaction,
+                                 channel: app_commands.Transform[Any, TextChannelOption]) -> None:
+        await self.bot.get_cog("Blackboard").configure_channel(interaction, channel)
 
     # ------------------------------------------------------------------ /redbot backup ...
     backup = app_commands.Group(name="backup", description="Database backups", parent=redbot)

@@ -3,7 +3,7 @@
 <img src="assets/icon/redbot-icon-bot-512.png" alt="RedBot icon" width="128" align="right">
 
 A Discord bot for the **Redemption** community server. It helps members see at a glance who is playing what
-right now and who is looking for people to play with, so it's easy to get together.
+right now and who wants to play something together (the **Blackboard**), so it's easy to get together.
 
 Current version: **0.23.3** (see [CHANGELOG.md](CHANGELOG.md)).
 
@@ -24,13 +24,10 @@ A **board channel** shows one big card per game that members of the server have 
   playing right now turn grey,
 - player names are clickable: click one to open the profile and send a message. Nobody gets pinged by the
   board,
-- who is **looking for players** (🔎, card turns green), with their note, e.g. "ranked, need 2 more" (2 lines, then
-  "+N more looking for players"),
-- four buttons:
+- three buttons:
   - **🎮 Join**: puts you on the card (for 1 day by default),
-  - **🔎 LFG**: asks for an optional note and marks you as looking for players. Press it again to stop looking,
   - **👥 All players (N)**: shows you privately everyone on the card, with since when they play or when they last
-    played, who is looking for players and until when manual entries last,
+    played and until when manual entries last,
   - **Leave**: asks first, then takes you off this one card (also your manual entry and "Played recently"), your
     other games stay. For a game that is
     detected automatically while you're still in it, it stays hidden until you play something else. If you play
@@ -41,12 +38,11 @@ name is on the card; only a very full line (about 60 names) ends with "+N more" 
 
 Games get on the board in two ways:
 
-1. **Manually** with the **➕ Add a game** button under the board (or `/playing`). A form asks for the game,
-   whether you're looking for players, an optional note and how many days to show it (1 day by default, up to
-   14). Works for every game, also console and mobile games. You're listed under "Played recently" (marked 📌) for that
+1. **Manually** with the **➕ Add a game** button under the board (or `/playing`). A form asks for the game and
+   how many days to show it (1 day by default, up to 14). Works for every game, also console and mobile games. You're listed under "Played recently" (marked 📌) for that
    long. When Discord detects you in the game, the detected entry replaces the manual one: you show under "Playing
    now", and when you quit you're under "Played recently" like any detected player (no 📌, no end date, no "Are you
-   still playing it?" DM). Your note and "looking for players" are kept.
+   still playing it?" DM).
 
    **"Are you still playing it?"** Shortly before a manual entry ends, the bot sends you a DM with two buttons:
    - **Yes, keep me on it** starts your time again (same number of days as before),
@@ -192,10 +188,37 @@ a private preview of the last days; `post:True` posts it in the recap channel ri
 - The recap replaces the old weekly stats post: servers that had `/redbot stats weekly` switch over automatically
   (same channel, every Monday at 10:00, kept).
 
-### Game wishlist
+**Looking for players?** That moved to the [Blackboard](#blackboard) in 0.24 (Dominik): the board shows who
+plays what, the Blackboard who *wants* to play what. Cards no longer have an LFG button or "looking for players"
+lines.
 
-Games members are **waiting for** (not out yet, early access, or a DLC coming) live in a **wishlist channel**, in
-one message that the bot edits in place (no new posts, no pings):
+### Blackboard
+
+"I'd like to play X, who's in?" A **blackboard channel** collects these notes, also for games nobody plays yet:
+
+- **📌 Pin a note** (always the newest message, at the bottom of the channel) opens a form: the **game**, **when,
+  roughly** (optional, e.g. "this weekend", "sometime in January"), **how many players in total** (2-10, you
+  included) and an optional **note**.
+- Each note is **its own message**, posted normally so members get a notification that someone wants to play
+  something (names are clickable but nobody is pinged). After a new note the bot moves the **📌 Pin a note** message
+  below it (deletes and posts it again silently), so the button stays at the bottom.
+- A note shows the game (with its picture and store link), when, who pinned it, **🟢🟢⚪⚪ 2 of 4** with everyone
+  who's in, the note, and for Steam games the **Steam price in € and £**, with the discount and old price during a
+  sale (checked every 6 hours, no API key needed). It turns green with **READY TO PLAN** once enough people are in.
+- Buttons: **✋ I'm in**, **📅 Plan event**, **Leave**, **🗑️ Remove** (whoever pinned it and admins).
+  When someone presses **✋ I'm in**, whoever pinned the note gets a DM with their (clickable) name and a link to
+  the note, so they can get talking.
+- **📅 Plan event** (anyone who's in) opens the usual event date picker with the game and note filled in. When the
+  event is saved, everyone who was in is signed up as **Going** and gets a DM, and the note comes off the board.
+  Needs an events channel (`/redbot events channel`).
+- A note comes off the blackboard by itself **21 days** after it was pinned unless it's planned before.
+- **📋 My notes**: the notes you pinned or are in, with links.
+
+### Release calendar
+
+(Called "Game wishlist" until 0.24; only the name changed.) Games members are **waiting for** (not out yet, early
+access, or a DLC coming) live in a **release calendar channel**, in one message that the bot edits in place (no new
+posts, no pings):
 
 - a **release timeline** picture: one row per game, the next 12 months as columns, a coloured dot for each date
   (🟠 beta / early access, 🟢 release, 🔵 DLC/season), a red "today" line, and how many will buy it. Rough dates
@@ -208,12 +231,12 @@ one message that the bot edits in place (no new posts, no pings):
   release, a DLC), **⭐ Interested** and **Not for me**. **Everyone** can **✏️ Edit game & dates** and **📝 Links & note** (dates move,
   and whoever added it may not be around); the card shows who changed it last. **🗑️ Remove** (the game and
   everyone's sign-ups) is only for whoever added it and admins,
-- **➕ Add a game** and **📋 My wishlist**.
+- **➕ Add a game** and **📋 My games**.
 
 **➕ Add a game** opens one form with everything needed: the **game**, its dates in one field each
 (**🧪 Beta / Early access**, **🚀 Release**, **➕ DLC / Seasons**) and the **platforms**. All dates are optional. A date
 can carry a name (`Open beta: 9 Jan 2027`, `Season 1: Q3 2027`); DLC / Seasons takes one per line. Submit, and the
-game is on the wishlist.
+game is on the release calendar.
 
 **Links and a note** are optional extras: the **📝 Links & note** button on the game's card opens a second small form
 (Discord can't open it straight from the first form's Submit).
@@ -228,7 +251,7 @@ if no release date was typed (or it was typed as TBA), Steam's release date, mar
 once a day. Platforms come from Steam too if none were typed (Steam only knows PC/Mac/Linux, so type consoles
 yourself). Steam doesn't know betas or DLC seasons: those are typed.
 
-A game leaves the wishlist by itself **30 days after its last date has passed**. Games with a TBA date stay.
+A game leaves the release calendar by itself **30 days after its last date has passed**. Games with a TBA date stay.
 
 ### Game servers
 
@@ -292,7 +315,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 
 | Command | Who | What it does |
 | --- | --- | --- |
-| `/playing game [looking_for_players] [note] [days]` | everyone | Same as the **Add a game** button: show yourself as playing a game, for `days` (default 1, max 14). Use it once per game; running it again for the same game updates that entry. |
+| `/playing game [days]` | everyone | Same as the **Add a game** button: show yourself as playing a game, for `days` (default 1, max 14). Use it once per game; running it again for the same game updates that entry. |
 | `/stop-playing` | everyone | Removes all your entries. Games Discord detected stay under "Played recently" (use **Leave** on a card to remove yourself from a game); games you added by hand are gone. |
 | `/version` | everyone | Show which version of the bot is running and since when. |
 | `/auto-detect enabled` | everyone | Turn automatic detection of your Discord activity off or on for yourself. |
@@ -307,14 +330,15 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot recap off` | Manage Server | Stop posting the recap. |
 | `/redbot board channel channel` | Manage Server | Choose the board channel. Old board messages are removed. |
 | `/redbot board refresh` | Manage Server | Rebuild the board right now. |
-| `/redbot board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. It replaces the automatic artwork everywhere the game is shown: board card, game server card, event and wishlist cards, Discord events (also ones already planned) and the recap picture. Use a direct image link (`.png`/`.jpg`/`.webp`). |
+| `/redbot board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. It replaces the automatic artwork everywhere the game is shown: board card, game server card, event and release calendar cards, Discord events (also ones already planned) and the recap picture. Use a direct image link (`.png`/`.jpg`/`.webp`). |
 | `/redbot board game-link game [url]` | Manage Server | Set the store link behind a game's name on the cards, e.g. Battle.net for WoW (`https://` only). Kept when the game is looked up again. Leave `url` empty to go back to the automatic (Steam) link. |
 | `/redbot board remove game [ignore]` | Manage Server | Take a game's card off the board right away, even with people on it (pick it from the list). Everyone is removed from it; members still in the game aren't put back until they play something else. The card returns when someone plays it again or adds it by hand. `ignore:True` also puts it on the ignore list, so playing it never brings it back (adding it by hand still works). |
 | `/redbot board ignore game` | Manage Server | Never pick up this game automatically (e.g. launchers like CurseForge). `/playing` still works for it. |
 | `/redbot board unignore game` | Manage Server | Detect an ignored game automatically again. |
 | `/redbot board retention days` | Manage Server | How many days a game stays on the board after someone last played it (default 7, max 30). `0` shows only what people play right now. |
 | `/redbot servers channel channel` | Manage Server | Choose the channel for the game server list. The old list messages are removed. |
-| `/redbot wishlist channel channel` | Manage Server | Choose the channel for the game wishlist (release timeline). The old wishlist message is removed. |
+| `/redbot release-calendar channel channel` | Manage Server | Choose the channel for the release calendar (was `/redbot wishlist channel` before 0.24). The old message is removed. |
+| `/redbot blackboard channel channel` | Manage Server | Choose the channel for the Blackboard. Notes already pinned move over; the **📌 Pin a note** button goes to the bottom. |
 | `/redbot servers host-role [role]` | Manage Server | Members with this role can add their own game servers. Without a role: only admins. |
 | `/redbot servers list` | Manage Server | Show every saved game server (also dead ones) with status and since when, when players were last on it, status check address and host, and pick one to change, check or remove. |
 | `/redbot servers remove server` | Manage Server | Remove a saved game server, e.g. one that doesn't exist any more. Pick it from the list Discord suggests. |
@@ -440,11 +464,14 @@ In Discord, create a channel such as `#now-playing`, ideally where only the bot 
 - For a regular recap run `/redbot recap setup channel:#general` (every Monday at 10:00 by default; see
   "Activity recap" for monthly posts and posts that disappear after a while).
 
-### 5. Optional: game wishlist
+### 5. Optional: release calendar and Blackboard
 
-- Create a channel such as `#wishlist` (only the bot posts there) and run `/redbot wishlist channel #wishlist`.
-  The bot needs **Attach Files** there for the timeline picture (it's already in the invite link).
-- Members press **➕ Add a game** in the channel.
+- Create a channel such as `#release-calendar` (only the bot posts there) and run
+  `/redbot release-calendar channel #release-calendar`. The bot needs **Attach Files** there for the timeline
+  picture (it's already in the invite link). Members press **➕ Add a game** in the channel. A channel that was set
+  up as the wishlist before 0.24 keeps working; you may want to rename it in Discord.
+- Create a channel such as `#blackboard` (only the bot posts there) and run `/redbot blackboard channel #blackboard`.
+  Members press **📌 Pin a note** there.
 
 ### 6. Optional: game servers
 
@@ -783,15 +810,16 @@ and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (S
 `redbot/calendar_image.py` (the calendar picture, drawn with Pillow and the bundled Inter font in
 `redbot/assets/fonts`, SIL Open Font License), `redbot/cogs/stats.py` + `redbot/stats.py` (play-time stats), `redbot/cogs/recap.py` + `redbot/recap.py` +
 `redbot/recap_image.py` (activity recap: schedule, numbers, poster picture), `redbot/members.py` (member name lookup),
-`redbot/cogs/wishlist.py` + `redbot/wishlist.py` + `redbot/wishdates.py` + `redbot/wishlist_image.py` (game wishlist:
-message and card, date parsing, timeline picture).
+`redbot/cogs/wishlist.py` + `redbot/wishlist.py` + `redbot/wishdates.py` + `redbot/wishlist_image.py` (release
+calendar, called wishlist in the code: message and card, date parsing, timeline picture),
+`redbot/cogs/blackboard.py` + `redbot/blackboard.py` (Blackboard notes, Steam prices, Plan event).
 `redbot/backup.py` + `redbot/cogs/backup.py` (daily database backups, `/redbot backup`, `python -m redbot.backup`).
 `tests/test_integration.py` runs the features together on a real bot; features must only use each other's public
 functions.
 
 **Stability checks** (run with everything else by `pytest`):
 - `tests/test_board_check.py` builds the whole board of a busy server (12 messages, 80 players on one game, manual
-  entries, LFG, missing, broken and admin pictures) with the real board code and checks every message the way Discord
+  entries, old LFG entries, missing, broken and admin pictures) with the real board code and checks every message the way Discord
   would: 40 components, 4000 characters, button and menu limits, every shown picture attached, all pictures
   1200x480, every name listed, 📌 only on manual entries, no needless edits.
 - `tests/test_recap_check.py` does the same for the recap post and `/stats` (every period, one member, no Attach

@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS user_settings (
     timezone TEXT
 );
 
--- Game wishlist: upcoming games members are waiting for (/redbot wishlist channel).
+-- Game wishlist: upcoming games members are waiting for (/redbot release-calendar channel).
 -- milestones: JSON list of wishdates.Milestone (beta / early access / release / DLC dates, possibly vague).
 -- platforms: JSON list of names; links: JSON list of [name, url].
 CREATE TABLE IF NOT EXISTS wishlist (
@@ -201,6 +201,32 @@ CREATE TABLE IF NOT EXISTS recap_posts (
     delete_at  REAL    NOT NULL
 );
 
+-- Blackboard (/redbot blackboard channel): "I'd like to play X, who's in?" notes. One channel message per note.
+-- prices: JSON {country: {"final": "€14.99", "initial": "€29.99", "discount": 50} or {"free": true}}, from Steam.
+CREATE TABLE IF NOT EXISTS blackboard_notes (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id          INTEGER NOT NULL,
+    game_key          TEXT    NOT NULL,
+    game_name         TEXT    NOT NULL,
+    author_id         INTEGER NOT NULL,
+    time_frame        TEXT,
+    players           INTEGER NOT NULL,
+    note              TEXT,
+    created_at        REAL    NOT NULL,
+    expires_at        REAL    NOT NULL,
+    message_id        INTEGER,
+    prices            TEXT,
+    prices_checked_at REAL
+);
+
+-- Who pressed "I'm in" on a note (the author is in from the start).
+CREATE TABLE IF NOT EXISTS blackboard_joins (
+    note_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    at      REAL    NOT NULL,
+    PRIMARY KEY (note_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -227,6 +253,8 @@ GUILD_SETTING_COLUMNS = {
     "wishlist_hash": "TEXT",
     "recap_config": "TEXT",       # JSON, see recap.RecapConfig
     "recap_last_slot": "REAL",    # posting time of the last recap (done or skipped)
+    "blackboard_channel_id": "INTEGER",
+    "blackboard_footer_id": "INTEGER",   # the "Pin a note" message, always the newest in the channel
 }
 
 # How long a game stays on the board after a member last played it (per server: /redbot board retention).
@@ -354,6 +382,23 @@ class WishGame:
     created_at: float
     steam_checked_at: float | None
     edited_by: int | None = None
+
+
+@dataclass
+class BlackboardNote:
+    id: int
+    guild_id: int
+    game_key: str
+    game_name: str
+    author_id: int
+    time_frame: str | None
+    players: int
+    note: str | None
+    created_at: float
+    expires_at: float
+    message_id: int | None
+    prices: dict
+    prices_checked_at: float | None
 
 
 @dataclass
@@ -1163,6 +1208,73 @@ class Database:
         ) as cur:
             return [(_wish(r), WishInterest(user_id, r["i_status"], r["i_part"], r["i_at"]))
                     for r in await cur.fetchall()]
+
+
+    # ---- blackboard --------------------------------------------------------
+    async def add_note(self, guild_id: int, game_key: str, game_name: str, author_id: int, time_frame: str | None,
+                       players: int, note: str | None, expires_at: float) -> BlackboardNote:
+        now = time.time()
+        cur = await self.conn.execute(
+            "INSERT INTO blackboard_notes (guild_id, game_key, game_name, author_id, time_frame, players, note, "
+            "created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (guild_id, game_key, game_name, author_id, time_frame, players, note, now, expires_at))
+        await self.conn.execute("INSERT INTO blackboard_joins (note_id, user_id, at) VALUES (?, ?, ?)",
+                                (cur.lastrowid, author_id, now))
+        await self.conn.commit()
+        return await self.get_note(cur.lastrowid)
+
+    async def get_note(self, note_id: int) -> BlackboardNote | None:
+        async with self.conn.execute("SELECT * FROM blackboard_notes WHERE id = ?", (note_id,)) as cur:
+            row = await cur.fetchone()
+        return _note(row) if row else None
+
+    async def guild_notes(self, guild_id: int) -> list[BlackboardNote]:
+        async with self.conn.execute("SELECT * FROM blackboard_notes WHERE guild_id = ? ORDER BY id",
+                                     (guild_id,)) as cur:
+            return [_note(r) for r in await cur.fetchall()]
+
+    async def all_notes(self) -> list[BlackboardNote]:
+        async with self.conn.execute("SELECT * FROM blackboard_notes ORDER BY id") as cur:
+            return [_note(r) for r in await cur.fetchall()]
+
+    async def update_note(self, note_id: int, **fields) -> None:
+        allowed = {"message_id", "prices", "prices_checked_at"}
+        if not fields or set(fields) - allowed:
+            raise ValueError(fields)
+        if "prices" in fields:
+            fields["prices"] = json.dumps(fields["prices"])
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        await self.conn.execute(f"UPDATE blackboard_notes SET {sets} WHERE id = ?", (*fields.values(), note_id))
+        await self.conn.commit()
+
+    async def delete_note(self, note_id: int) -> None:
+        await self.conn.execute("DELETE FROM blackboard_joins WHERE note_id = ?", (note_id,))
+        await self.conn.execute("DELETE FROM blackboard_notes WHERE id = ?", (note_id,))
+        await self.conn.commit()
+
+    async def set_note_join(self, note_id: int, user_id: int, joined: bool) -> bool:
+        """True if something changed."""
+        if joined:
+            cur = await self.conn.execute(
+                "INSERT OR IGNORE INTO blackboard_joins (note_id, user_id, at) VALUES (?, ?, ?)",
+                (note_id, user_id, time.time()))
+        else:
+            cur = await self.conn.execute("DELETE FROM blackboard_joins WHERE note_id = ? AND user_id = ?",
+                                          (note_id, user_id))
+        await self.conn.commit()
+        return cur.rowcount > 0
+
+    async def note_joins(self, note_id: int) -> list[int]:
+        """Who is in, in the order they joined."""
+        async with self.conn.execute("SELECT user_id FROM blackboard_joins WHERE note_id = ? ORDER BY at, user_id",
+                                     (note_id,)) as cur:
+            return [r[0] for r in await cur.fetchall()]
+
+
+def _note(row) -> BlackboardNote:
+    return BlackboardNote(row["id"], row["guild_id"], row["game_key"], row["game_name"], row["author_id"],
+                          row["time_frame"], row["players"], row["note"], row["created_at"], row["expires_at"],
+                          row["message_id"], json.loads(row["prices"] or "{}"), row["prices_checked_at"])
 
 
 def _wish(row) -> WishGame:

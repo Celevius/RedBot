@@ -1,6 +1,6 @@
 """Game wishlist: the wishlist message, the per-game card, the add/edit form and their buttons (design B).
 
-The wishlist channel holds ONE message that the bot edits in place:
+The release calendar channel (called "wishlist" in the code) holds ONE message that the bot edits in place:
 
     ┌────────────────────────────────────────────────────┐
     │ 🎮 Games we're waiting for                         │
@@ -13,7 +13,7 @@ The wishlist channel holds ONE message that the bot edits in place:
     │ 🛒 @UseLess (Deluxe) @Luna  ·  ⭐ @Dominik           │
     │ ────────────────────────────────────────────────── │
     │ [ Open a game for dates, links and to sign up  ▾]  │
-    │ [➕ Add a game] [📋 My wishlist]                   │
+    │ [➕ Add a game] [📋 My games]                      │
     └────────────────────────────────────────────────────┘
 
 Picking a game opens its card just for you, with 🛒 I'll buy it / ⭐ Interested / Not for me, ✏️ Edit game & dates
@@ -99,7 +99,7 @@ def render_wishlist(wishes: list[WishGame], people: dict[int, list[WishInterest]
     soon = any((n := next_milestone(w.milestones, today)) and n.start and
                (n.start_date() - today).days <= SOON_DAYS for w in wishes)
     container = ui.Container(accent_colour=COLOR_SOON if soon else COLOR_WISHLIST)
-    container.add_item(ui.TextDisplay("-# GAME WISHLIST\n## 🎮 Games we're waiting for"))
+    container.add_item(ui.TextDisplay("-# RELEASE CALENDAR\n## 🎮 Games we're waiting for"))
     if with_image:
         container.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{WISHLIST_FILE}",
                                                                     description="Release timeline")))
@@ -355,7 +355,7 @@ class PickWish(ui.DynamicItem[ui.Select], template=r"wl:pick"):
 
 class WishlistButton(ui.DynamicItem[ui.Button], template=r"wl:(?P<action>add|mine)"):
     LABELS = {"add": ("Add a game", "➕", discord.ButtonStyle.success),
-              "mine": ("My wishlist", "📋", discord.ButtonStyle.secondary)}
+              "mine": ("My games", "📋", discord.ButtonStyle.secondary)}
 
     def __init__(self, action: str) -> None:
         label, emoji, style = self.LABELS[action]

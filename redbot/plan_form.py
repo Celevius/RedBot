@@ -45,6 +45,7 @@ class FormValues:
     remind: bool = False        # DM everyone signed up shortly before the start
     hours: str = "2"            # duration
     session_id: int | None = None  # set when an existing event is moved ("Change date or time")
+    note_id: int | None = None     # set when a blackboard note is planned: everyone in it gets signed up
 
 
 DURATIONS = ["1", "2", "3", "4", "5", "6", "7", "8", "10", "12"]
@@ -113,7 +114,7 @@ class DatePicker(ui.LayoutView):
         v = self.values
         return FormValues(game=v.game, day=self.picked.isoformat() if self.picked else None,
                           time=f"{self.hour:02d}:{self.minute:02d}", note=v.note, slots=v.slots, remind=v.remind,
-                          hours=v.hours, session_id=v.session_id)
+                          hours=v.hours, session_id=v.session_id, note_id=v.note_id)
 
     def build(self) -> None:
         self.clear_items()
@@ -268,7 +269,7 @@ class PlanModal(ui.Modal):
         v = self.form
         return FormValues(game=self.game.value.strip(), day=v.day, time=v.time, note=self.note.value.strip(),
                           slots=v.slots, remind=bool(self.remind.value), hours=(self.hours.values or [v.hours])[0],
-                          session_id=v.session_id)
+                          session_id=v.session_id, note_id=v.note_id)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.cog.plan_from_form(interaction, self.values())
@@ -342,10 +343,11 @@ def zone_title(zone: str, now: datetime | None = None) -> str:
 class ZonePickView(ui.View):
     """Shown once, before the first "Plan a session" form: confirm the guessed time zone or pick another."""
 
-    def __init__(self, cog: Any, guess: str) -> None:
+    def __init__(self, cog: Any, guess: str, values: FormValues | None = None) -> None:
         super().__init__(timeout=600)
         self.cog = cog
         self.guess = guess
+        self.form_values = values or FormValues()  # e.g. the game of a blackboard note, kept for the picker
         self.confirm.label = f"Yes, {zone_title(guess)}"[:80]
         zones = [z for z, _ in COMMON_ZONES]
         if guess not in zones:
@@ -354,7 +356,7 @@ class ZonePickView(ui.View):
 
     async def _pick(self, interaction: discord.Interaction, zone: str) -> None:
         await self.cog.bot.db.set_user_timezone(interaction.user.id, zone)
-        await self.cog.open_picker(interaction, FormValues(), edit=True)
+        await self.cog.open_picker(interaction, self.form_values, edit=True)
 
     @ui.button(label="Yes", emoji="✅", style=discord.ButtonStyle.success)
     async def confirm(self, interaction: discord.Interaction, button: ui.Button) -> None:

@@ -74,9 +74,9 @@ def test_card_shows_every_name():
     assert len(huge) < 2000 and huge.endswith("more")
 
 
-def test_lfg_lines_are_capped():
+def test_old_lfg_entries_show_no_lfg_lines():
     text = player_text([s(i, lfg=True, note=f"note {i}") for i in range(1, 5)])
-    assert text.count("looking for players**") == 2 and "+2 more looking for players" in text
+    assert "looking for players" not in text and "note 1" not in text and text.count("<@") == 4
 
 
 def test_all_players_lists_everyone_with_times():
