@@ -22,10 +22,9 @@ from ..db import PlannedSession
 from ..server_cards import server_status_line
 from ..planner import (CALENDAR_FILE, my_events_picker, render_all_upcoming, render_calendar, render_session_card,
                        view_hash)
-from ..plan_form import (AddNoteView, FixItView, FormValues, PlanModal, ZonePickView, form_values_for, guess_zone,
+from ..plan_form import (AddNoteView, DatePicker, FixItView, FormValues, ZonePickView, guess_zone, start_of,
                          zone_question)
-from ..timeparse import (TimeParseError, all_zones, check_future, find_zone, parse_date_time, parse_when,
-                         zone_label)
+from ..timeparse import TimeParseError, all_zones, check_future, find_zone, parse_when, zone_label
 from ..journal import JournalEvent, JournalView, RangeError, date_range, journal_csv as build_journal_csv
 from .playing import NOT_IN_SERVER
 
@@ -88,7 +87,23 @@ class Sessions(commands.Cog):
             await interaction.response.send_message(zone_question(guess), view=ZonePickView(self, guess),
                                                     ephemeral=True)
             return
-        await interaction.response.send_modal(PlanModal(self, tz=await self.user_tz(interaction.user.id)))
+        await self.open_picker(interaction, FormValues())
+
+    async def open_picker(self, interaction: discord.Interaction, values: FormValues, error: str | None = None,
+                          edit: bool = False) -> None:
+        """The private date picker (design C). edit=True turns the message the button was on into the picker."""
+        tz = await self.user_tz(interaction.user.id)
+        busy: set = set()
+        if interaction.guild_id is not None:
+            busy = {datetime.fromtimestamp(s.starts_at, tz).date()
+                    for s in await self.bot.db.upcoming_planned(interaction.guild_id, time.time())
+                    if s.id != values.session_id}
+        view = DatePicker(self, values, tz, datetime.now(tz).date(), busy, error)
+        file = await asyncio.to_thread(view.file)
+        if edit:
+            await interaction.response.edit_message(content=None, view=view, attachments=[file])
+        else:
+            await interaction.response.send_message(view=view, file=file, ephemeral=True)
 
     # ------------------------------------------------------------------ /timezone
     @app_commands.command(name="timezone", description="Set your time zone for planning events")
@@ -178,7 +193,8 @@ class Sessions(commands.Cog):
             values = FormValues(game=game, note=note or "", slots=str(slots) if slots else "none", remind=remind,
                                 hours=str(hours or DEFAULT_SESSION_HOURS))
             if isinstance(when, datetime):
-                values.date, values.time = form_values_for(when.astimezone(tz))
+                local_when = when.astimezone(tz)
+                values.day, values.time = local_when.date().isoformat(), f"{local_when:%H:%M}"
             await self._offer_fix(interaction, values, str(e))
             return
         await interaction.response.defer(ephemeral=True)
@@ -202,26 +218,19 @@ class Sessions(commands.Cog):
             + "\n-# Not the day you meant? Press **Change date or time**.",
             view=AddNoteView(self, planned.id, note), ephemeral=True)
 
-    async def _offer_fix(self, interaction: discord.Interaction, values: FormValues, error: str,
-                         field: str = "date") -> None:
-        """Nothing is saved: the member gets the reason and a button that reopens the form filled in."""
+    async def _offer_fix(self, interaction: discord.Interaction, values: FormValues, error: str) -> None:
+        """Nothing is saved: the member gets the reason and a button that reopens the date picker filled in."""
         await interaction.response.send_message(
-            f"⚠️ {error}\n**Nothing was saved.** Press **Fix it**, everything you typed is still there.",
-            view=FixItView(self, values, error, field), ephemeral=True)
+            f"⚠️ {error}\n**Nothing was saved.** Press **Fix it** to pick the date and time.",
+            view=FixItView(self, values, error), ephemeral=True)
 
     async def plan_from_form(self, interaction: discord.Interaction, values: FormValues) -> None:
-        tz = await self.user_tz(interaction.user.id)
-        try:
-            start = parse_date_time(values.date, values.time, datetime.now(timezone.utc), tz)
-        except TimeParseError as e:
-            await self._offer_fix(interaction, values, str(e), e.field)
-            return
-        if values.session_id is not None:
-            await self.reschedule(interaction, values.session_id, start, float(values.hours))
+        if not values.day:
+            await self._offer_fix(interaction, values, "Please pick a day.")
             return
         slots = None if values.slots == "none" else int(values.slots)
-        await self.plan(interaction, values.game, start, values.note or None, slots, int(values.hours),
-                        remind=values.remind)
+        await self.plan(interaction, values.game, start_of(values, await self.user_tz(interaction.user.id)),
+                        values.note or None, slots, int(values.hours), remind=values.remind)
 
     # ------------------------------------------------------------------ moving an event
     async def _movable(self, interaction: discord.Interaction, session_id: int) -> PlannedSession | None:
@@ -238,16 +247,14 @@ class Sessions(commands.Cog):
         return s
 
     async def open_move_form(self, interaction: discord.Interaction, session_id: int) -> None:
-        """ "Change date or time": the form with only date, time and duration, filled in with the current ones."""
+        """ "Change date or time": the date picker, set to the event's current date and time."""
         s = await self._movable(interaction, session_id)
         if s is None:
             return
-        tz = await self.user_tz(interaction.user.id)
-        day, clock = form_values_for(datetime.fromtimestamp(s.starts_at, tz))
-        hours = f"{(s.ends_at - s.starts_at) / 3600:g}"
-        values = FormValues(game=s.game_name, date=day, time=clock, note=s.note or "", remind=s.remind,
-                            hours=hours, session_id=s.id)
-        await interaction.response.send_modal(PlanModal(self, values, tz=tz))
+        when = datetime.fromtimestamp(s.starts_at, await self.user_tz(interaction.user.id))
+        values = FormValues(game=s.game_name, day=when.date().isoformat(), time=f"{when:%H:%M}", note=s.note or "",
+                            remind=s.remind, hours=f"{(s.ends_at - s.starts_at) / 3600:g}", session_id=s.id)
+        await self.open_picker(interaction, values)
 
     async def reschedule(self, interaction: discord.Interaction, session_id: int, start: datetime,
                          hours: float) -> None:

@@ -17,13 +17,12 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
   signed up and is recorded in the event journal.
 
 ### Changed
-- **Plan an event: date and time are typed again** (Luna: the time list started at 10:00, the day list reached only
-  25 days ahead and had no year, scrolling to an event 6 months away was painful). Dominik's reason for the
-  dropdowns still holds: nothing wrong is ever saved and nothing is filled in with a default. If the date or time
-  can't be read, has passed or is too far ahead, the bot says why and **Fix it** reopens the form filled in, with
-  the problem under the wrong field. Dates: `25.12.`, `25.12.2027`, `25 Dec`, `Friday`, `tomorrow`, `in 3 weeks`,
-  `in 6 months`, ...; times: `20:00`, `20.15`, `8pm`, `20 Uhr`, ... A bare `8` is refused (morning or evening?).
-  The "Planned ..." answer spells out the full date so a misread stands out.
+- **Plan an event starts with a date picker** (Luna: the time list started at 10:00, the day list reached only 25
+  days ahead and had no year, so an event 6 months away meant endless scrolling; Dominik picked design C). A private
+  message shows the month as a picture (dots on days that already have events) with menus for the month (next 12),
+  the day, the hour (00-23) and the minutes (:00/:15/:30/:45). Nothing is typed, so nothing can be wrong, and a time
+  that has already passed is caught before the form opens. Then a short form asks for game, duration, reminder and,
+  back again, the **note**.
 - Events can be planned up to **400 days** ahead (was 120), in the form and in `/event`.
 
 ## [0.22.1] - 2026-12-18
