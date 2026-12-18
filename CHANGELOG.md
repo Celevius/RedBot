@@ -8,6 +8,24 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **📋 All upcoming** button on the event calendar (Luna): every planned event, also the ones months ahead that the
+  two-week picture doesn't show, grouped by month with weekday, date and time in your own time zone, just for you.
+  A menu opens any event's card; with more than 25 events a month menu comes first.
+- **🗓️ Change date or time** (organizer and admins): under the "Planned ..." answer and on the event's card. Moving
+  an event updates the calendar and the Discord event, sends the reminder again before the new start, DMs everyone
+  signed up and is recorded in the event journal.
+
+### Changed
+- **Plan an event: date and time are typed again** (Luna: the time list started at 10:00, the day list reached only
+  25 days ahead and had no year, scrolling to an event 6 months away was painful). Dominik's reason for the
+  dropdowns still holds: nothing wrong is ever saved and nothing is filled in with a default. If the date or time
+  can't be read, has passed or is too far ahead, the bot says why and **Fix it** reopens the form filled in, with
+  the problem under the wrong field. Dates: `25.12.`, `25.12.2027`, `25 Dec`, `Friday`, `tomorrow`, `in 3 weeks`,
+  `in 6 months`, ...; times: `20:00`, `20.15`, `8pm`, `20 Uhr`, ... A bare `8` is refused (morning or evening?).
+  The "Planned ..." answer spells out the full date so a misread stands out.
+- Events can be planned up to **400 days** ahead (was 120), in the form and in `/event`.
+
 ## [0.22.1] - 2026-12-18
 
 ### Fixed

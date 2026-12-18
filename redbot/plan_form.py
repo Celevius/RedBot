@@ -1,14 +1,17 @@
-"""The "Plan a session" form: game, day and time picked from lists, so a wrong date can't be typed.
+"""The "Plan an event" form: date and time are typed, then checked by the bot.
 
-Discord forms (modals) have no date picker and always close when sent. So the day and time are dropdowns
-(nothing to mistype), and the one thing that can still be wrong after sending (a time that already passed today)
-is answered with a "Fix it" button that opens the form again, filled in as before.
+Discord forms (modals) have no date picker, can't check anything before they close, and their dropdowns hold at
+most 25 entries (the old Day list reached only 25 days ahead, the Time list started at 10:00). So the date and time
+are typed (any day up to 400 days ahead, any minute), and read only after sending. If they can't be read, NOTHING is
+saved and no default is guessed (Dominik: nobody would fix a wrong default): the member gets a "Fix it" button that
+reopens the form filled in as before, with the problem written under the wrong field. A planned event says its date in full
+(weekday, month, year), and the organizer can move it with "Change date or time".
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -17,112 +20,99 @@ from discord import ui
 
 from .timeparse import zone_label
 
-FORM_DAYS = 25        # a dropdown holds at most 25 entries
-WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-# Typical gaming times. Times after midnight belong to the night of the chosen day.
-TIMES = ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "16:30", "17:00", "17:30", "18:00", "18:30",
-         "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30", "00:00", "00:30",
-         "01:00"]
-AFTER_MIDNIGHT = {"00:00", "00:30", "01:00"}
-DEFAULT_TIME = "20:00"
-
 
 @dataclass
 class FormValues:
     """What a member entered, so the form can be reopened filled in."""
     game: str = ""
-    day: str | None = None      # ISO date
-    time: str = DEFAULT_TIME
+    date: str = ""              # as typed, e.g. "25.12." or "Friday"
+    time: str = ""              # as typed, e.g. "20:00" or "8pm"
     note: str = ""
-    slots: str = "none"         # only set from /session (the form has no room for it, see PlanModal)
+    slots: str = "none"         # only set from /event (the form has no room for it, see PlanModal)
     remind: bool = False        # DM everyone signed up shortly before the start
     hours: str = "2"            # duration
+    session_id: int | None = None  # set when an existing event is moved ("Change date or time")
 
 
 DURATIONS = ["1", "2", "3", "4", "5", "6", "7", "8", "10", "12"]
+DATE_HINT = "e.g. 25.12. · 25.12.2027 · 25 Dec · Friday · tomorrow · in 3 weeks"
 
 
 def duration_options(selected: str) -> list[discord.SelectOption]:
+    """The duration list; an event's own duration (e.g. 9 hours via /event) is added so moving keeps it."""
+    hours = DURATIONS if selected in DURATIONS else sorted([*DURATIONS, selected], key=float)
     return [discord.SelectOption(label=f"{h} hour{'s' if h != '1' else ''}", value=h, default=h == selected)
-            for h in DURATIONS]
+            for h in hours]
 
 
-def day_options(today: date, selected: str | None) -> list[discord.SelectOption]:
-    options = []
-    for i in range(FORM_DAYS):
-        d = today + timedelta(days=i)
-        label = f"{WEEKDAYS[d.weekday()]}, {d:%d.%m.}"
-        if i == 0:
-            label = f"Today ({label})"
-        elif i == 1:
-            label = f"Tomorrow ({label})"
-        options.append(discord.SelectOption(label=label, value=d.isoformat(), default=d.isoformat() == selected))
-    return options
+def form_values_for(when: datetime) -> tuple[str, str]:
+    """A moment as the form's Date and Time text, e.g. ("25.12.2026", "20:00")."""
+    return f"{when:%d.%m.%Y}", f"{when:%H:%M}"
 
 
-def time_options(selected: str) -> list[discord.SelectOption]:
-    return [discord.SelectOption(label=t + (" (after midnight)" if t in AFTER_MIDNIGHT else ""), value=t,
-                                 default=t == selected) for t in TIMES]
-
-
-def start_time(day_iso: str, clock: str, tz: ZoneInfo) -> datetime:
-    """The chosen day and time as a moment in the server's time zone. 00:00-01:00 = the night after that day."""
-    day = date.fromisoformat(day_iso)
-    hour, minute = map(int, clock.split(":"))
-    if clock in AFTER_MIDNIGHT:
-        day += timedelta(days=1)
-    return datetime.combine(day, time(hour, minute), tz)
-
-
-class PlanModal(ui.Modal, title="Plan an event"):
-    def __init__(self, cog: Any, values: FormValues | None = None, today: date | None = None,
-                 tz: ZoneInfo | None = None) -> None:
-        """tz: the member's own time zone (/timezone), else the server's."""
-        super().__init__(timeout=900)
+class PlanModal(ui.Modal):
+    def __init__(self, cog: Any, values: FormValues | None = None, tz: ZoneInfo | None = None,
+                 error: str | None = None, error_field: str = "date") -> None:
+        """tz: the member's own time zone (/timezone), else the server's. error: why the last try wasn't saved,
+        shown in place of the hint under the wrong field ("date" or "time"; a form holds only 5 items, so there's
+        no room for a separate line). With values.session_id the form moves that event and only asks for date,
+        time and duration."""
+        v = values or FormValues()
+        moving = v.session_id is not None
+        super().__init__(title="Change date or time" if moving else "Plan an event", timeout=900)
         self.cog = cog
         tz = tz or cog.tz
-        v = values or FormValues()
-        today = today or datetime.now(tz).date()
+        self.form = v
         self.game = ui.TextInput(max_length=100, placeholder="e.g. World of Warcraft", default=v.game or None)
-        self.day = ui.Select(options=day_options(today, v.day), placeholder="Pick the day")
-        self.time = ui.Select(options=time_options(v.time))
+        self.date = ui.TextInput(max_length=40, placeholder="e.g. 25.12. or Friday", default=v.date or None)
+        self.time = ui.TextInput(max_length=20, placeholder="e.g. 20:00 or 8pm", default=v.time or None)
+        self.hours = ui.Select(options=duration_options(v.hours or "2"))
+        self.remind = ui.Checkbox(default=v.remind)
+        zone = (f"In your time zone: {zone_label(tz)}" if tz.key != cog.tz.key
+                else f"In {zone_label(tz)}. Other zone? Use /timezone")
         # A form holds at most 5 fields. Dominik's picks: the reminder checkbox took the place of "Max. players"
         # (still /event slots), and the duration took the place of the note (added with a button after planning,
         # or /event note). Values set via /event survive "Fix it".
-        self.hours = ui.Select(options=duration_options(v.hours if v.hours in DURATIONS else "2"))
-        self.note_value = v.note
-        self.slots_value = v.slots
-        self.remind = ui.Checkbox(default=v.remind)
-        self.add_item(ui.Label(text="Game", component=self.game))
-        self.add_item(ui.Label(text="Day", component=self.day))
-        self.add_item(ui.Label(text="Time", description=(f"In your time zone: {zone_label(tz)}" if tz.key != cog.tz.key
-                                            else f"In {zone_label(tz)}. Other zone? Use /timezone"), component=self.time))
+        if not moving:
+            self.add_item(ui.Label(text="Game", component=self.game))
+        date_hint, time_hint = DATE_HINT, f"{zone} · e.g. 20:00, 8pm"
+        problem = f"⚠️ {error.replace('`', '')}"[:100] if error else None
+        self.add_item(ui.Label(text="Date", description=problem if problem and error_field != "time" else date_hint,
+                               component=self.date))
+        self.add_item(ui.Label(text="Time", description=problem if problem and error_field == "time" else time_hint,
+                               component=self.time))
         self.add_item(ui.Label(text="Duration", description="About how long it goes", component=self.hours))
-        self.add_item(ui.Label(text="🔔 Reminder", description="DM everyone signed up shortly before it starts",
-                               component=self.remind))
+        if not moving:
+            self.add_item(ui.Label(text="🔔 Reminder", description="DM everyone signed up shortly before it starts",
+                                   component=self.remind))
 
     def values(self) -> FormValues:
-        return FormValues(game=self.game.value.strip(), day=(self.day.values or [None])[0],
-                          time=(self.time.values or [DEFAULT_TIME])[0], note=self.note_value,
-                          slots=self.slots_value, remind=bool(self.remind.value),
-                          hours=(self.hours.values or ["2"])[0])
+        v = self.form
+        moving = v.session_id is not None
+        return FormValues(game=v.game if moving else self.game.value.strip(), date=self.date.value.strip(),
+                          time=self.time.value.strip(), note=v.note, slots=v.slots,
+                          remind=v.remind if moving else bool(self.remind.value),
+                          hours=(self.hours.values or [v.hours or "2"])[0], session_id=v.session_id)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.cog.plan_from_form(interaction, self.values())
 
 
 class FixItView(ui.View):
-    """Under an error message: reopens the form with everything the member already entered."""
+    """Under an error message: reopens the form with everything the member already entered and the problem on
+    top."""
 
-    def __init__(self, cog: Any, values: FormValues) -> None:
+    def __init__(self, cog: Any, values: FormValues, error: str | None = None, error_field: str = "date") -> None:
         super().__init__(timeout=900)
         self.cog = cog
         self.form_values = values
+        self.error, self.error_field = error, error_field
 
     @ui.button(label="Fix it", emoji="✏️", style=discord.ButtonStyle.primary)
     async def fix(self, interaction: discord.Interaction, button: ui.Button) -> None:
         await interaction.response.send_modal(PlanModal(self.cog, self.form_values,
-                                                        tz=await self.cog.user_tz(interaction.user.id)))
+                                                        tz=await self.cog.user_tz(interaction.user.id),
+                                                        error=self.error, error_field=self.error_field))
 
 
 # ---------------------------------------------------------------- time zone, asked once
@@ -221,12 +211,17 @@ class NoteModal(ui.Modal, title="Note for your event"):
 
 
 class AddNoteView(ui.View):
-    """Under the "Planned ..." confirmation: the note left the form to make room for the duration."""
+    """Under the "Planned ..." confirmation: move it if the date was misread, and add a note (the note left the
+    form to make room for the duration)."""
 
     def __init__(self, cog: Any, session_id: int, current: str | None) -> None:
         super().__init__(timeout=900)
         self.cog, self.session_id, self.current = cog, session_id, current
         self.note.label = "Edit the note" if current else "Add a note"
+
+    @ui.button(label="Change date or time", emoji="🗓️", style=discord.ButtonStyle.primary)
+    async def move(self, interaction: discord.Interaction, button: ui.Button) -> None:
+        await self.cog.open_move_form(interaction, self.session_id)
 
     @ui.button(label="Add a note", emoji="📝", style=discord.ButtonStyle.secondary)
     async def note(self, interaction: discord.Interaction, button: ui.Button) -> None:

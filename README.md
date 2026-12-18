@@ -91,13 +91,24 @@ older ones out of sight):
   the organizer and admins),
 - **🗓️ My events** lists the events you're going to or maybe joining (in your own time) with a menu to reopen
   any of them and change your sign-up, also after you dismissed its card.
-- **➕ Plan an event**. The form asks for the game (typed) and has dropdowns for the
-  **day** (today and the next 24 days), the **time** (10:00 to 01:00; 00:00 to 01:00 count as the night after the
-  chosen day), the **duration** (1 to 12 hours, 2 by default) and a **🔔 Reminder** checkbox. Nothing can be
-  mistyped. A form holds at most 5 fields, so the optional **note** is added with the **📝 Add a note** button
-  under the "Planned ..." confirmation (organizer and admins; it also updates the calendar and the Discord event),
-  and a player limit is set with `/event ... slots:5`. If the chosen time has already
-  passed, the bot says so with a **Fix it** button that opens the form again, filled in as before.
+- **📋 All upcoming** lists every planned event, also those months ahead that the two-week picture doesn't show,
+  grouped by month with weekday, date and time (in your own time zone), just for you. A menu under it opens any
+  event's card. With more than 25 events a month menu comes first (a Discord menu holds 25 entries).
+- **➕ Plan an event**. The form asks for the **game**, the **date** and the **time** (all typed), the **duration**
+  (1 to 12 hours, 2 by default) and has a **🔔 Reminder** checkbox. The date can be anything up to 400 days ahead:
+  `25.12.`, `25.12.2027`, `2027-06-14`, `25 Dec`, `14. Juni`, `Friday`, `tomorrow`, `morgen`, `in 3 weeks`,
+  `in 6 months` (day first: `03.04.` is 3 April; a date without a year means the next one). The time: `20:00`,
+  `20.15`, `2015`, `20 Uhr`, `8pm`, `8:30pm`. A bare `8` is refused (morning or evening?) instead of guessed.
+  **Nothing wrong is ever saved, and nothing is filled in with a default**: if the date or time can't be read,
+  has passed or is too far ahead, the bot answers privately with the reason and a **✏️ Fix it** button that
+  reopens the form filled in as before, with the problem written under the wrong field. (A Discord form can't
+  check anything before it closes, and its menus hold only 25 entries, which is why it no longer uses dropdowns.)
+- The "Planned ..." answer spells the date out in full (weekday, day, month, year, in each reader's own time), so a
+  misread is easy to spot, and has **🗓️ Change date or time** and **📝 Add a note**. The organizer and admins also
+  find **🗓️ Change date or time** on the event's card. Moving an event updates the calendar and the Discord event,
+  sends the reminder again before the new start and DMs everyone signed up; the event journal records it. A form
+  holds at most 5 fields, so the optional **note** is added with the button, and a player limit is set with
+  `/event ... slots:5`.
 
 **Every member sees event times in their own time zone.** The "Who's coming" list, event cards, reminder DMs
 and confirmations use Discord timestamps, so an event planned for 20:00 Berlin time shows as 19:00 for a member in
@@ -109,13 +120,13 @@ no clock time; in your private `/events` view the menu shows the time in your ow
 **➕ Plan an event**, the bot asks once: "Is it London (UK, Ireland, Portugal) · now 23:48?" with a **Yes** button
 and a list of common zones. The guess comes from their Discord language (English UK → London, German → Berlin;
 US English says nothing, so it suggests server time). The pick is remembered; `/timezone` changes it (e.g.
-`/timezone zone:Scotland`, `Europe/London`, `reset` = server time). Then the times they pick in the form
-or type in `/event` are their own (Luna picks 19:00 → the event is at 20:00 Berlin), and their private
+`/timezone zone:Scotland`, `Europe/London`, `reset` = server time). Then the times they type in the form
+or type in `/event` are their own (Luna types 19:00 → the event is at 20:00 Berlin), and their private
 `/events` calendar, picture included, is drawn in their time zone. The form says which zone it uses.
 
 Without `/timezone`, times are typed in server time (Europe/Berlin by default), in English or German: `Friday 20:00`, `fr 20 uhr`,
 `tomorrow 19:30`, `morgen 19.30`, `24.12. 18:00`, `20:00` (today, or tomorrow if that's passed), `in 2h`. If the bot
-can't read the time, its answer has a **Fix it** button that opens the form with the dropdowns.
+can't read the time, its answer has a **Fix it** button that opens the form, filled in.
 
 **Reminders are opt-in:** only when the organizer ticks **🔔 Reminder** (or uses `/event ... reminder:True`),
 everyone who is going or maybe gets a **DM 15 minutes before** the start. There is no ping in the channel, so

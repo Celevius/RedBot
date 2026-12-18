@@ -133,6 +133,8 @@ def _line_text(at: float, uid: int | None, action: str, detail: str | None, old:
         text = f"{who} planned it" + (" (🔔 reminder on)" if detail == "reminder" else "")
     elif action == "cancelled":
         text = f"🗑️ {who} cancelled it"
+    elif action == "moved":
+        text = f"🗓️ {who} moved it to " + (f"<t:{detail}:f>" if detail and detail.isdigit() else "another time")
     elif action == "reminded":
         text = f"🔔 Reminder DM sent to {detail or 0} member{'s' if detail != '1' else ''}"
     else:

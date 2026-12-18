@@ -255,31 +255,50 @@ async def test_session_card_buttons():
     assert "CANCELLED" in text and "ps:going" not in text
 
 
-def test_plan_form_has_pickers_and_reopens_filled_in():
-    from datetime import date
+def test_plan_form_has_typed_date_and_time_and_reopens_filled_in():
+    """Luna: the old dropdowns stopped at 25 days and started at 10:00. Date and time are typed now."""
     from types import SimpleNamespace
     from redbot.plan_form import FormValues, PlanModal
     cog = SimpleNamespace(tz=TZ)
-    modal = PlanModal(cog, FormValues(game="WoW", day="2026-12-18", time="21:30", note="raid", slots="5",
-                                      remind=True, hours="3"), today=date(2026, 12, 16))
+    modal = PlanModal(cog, FormValues(game="WoW", date="25.12.", time="8pm", note="raid", slots="5",
+                                      remind=True, hours="3"))
     data = modal.to_components()
     assert len(data) == 5 and all(c["type"] == 18 for c in data)  # five labelled fields
     text = str(data)
-    assert "Today (Wednesday, 16.12.)" in text and "Tomorrow (Thursday, 17.12.)" in text
+    assert [c["component"]["type"] for c in data] == [4, 4, 4, 3, 23]  # game, date, time, duration, reminder
+    assert "'value': '25.12.'" in text and "'value': '8pm'" in text and "'value': 'WoW'" in text
     picked = [o["value"] for c in data if c["component"]["type"] == 3 for o in c["component"]["options"]
               if o.get("default")]
-    assert picked == ["2026-12-18", "21:30", "3"]  # day, time, duration
-    assert "Duration" in text and "Note" not in text
+    assert picked == ["3"]
     (box,) = [c["component"] for c in data if c["component"]["type"] == 23]  # the Reminder checkbox
-    assert box["default"] is True and "Reminder" in text
+    assert box["default"] is True and "Note" not in text
     assert modal.values().slots == "5" and modal.values().note == "raid"  # /event values survive "Fix it"
-    assert "'value': 'WoW'" in text
 
 
-def test_start_time_after_midnight_is_the_same_night():
-    from redbot.plan_form import start_time
-    assert start_time("2026-12-18", "20:00", TZ).isoformat() == "2026-12-18T20:00:00+01:00"
-    assert start_time("2026-12-18", "00:30", TZ).isoformat() == "2026-12-19T00:30:00+01:00"
+def test_plan_form_shows_the_problem_under_the_wrong_field():
+    from types import SimpleNamespace
+    from redbot.plan_form import FormValues, PlanModal
+    modal = PlanModal(SimpleNamespace(tz=TZ), FormValues(game="WoW", date="31.02.", time="20:00"),
+                      error="31.02. isn't a valid date. " + "x" * 200)
+    data = modal.to_components()
+    assert len(data) == 5 and data[1]["description"].startswith("⚠️ 31.02. isn't a valid date")
+    assert len(data[1]["description"]) <= 100 and "⚠️" not in data[2]["description"]
+    modal = PlanModal(SimpleNamespace(tz=TZ), FormValues(game="WoW", date="25.12.", time="8"),
+                      error="Is `8` in the morning or the evening?", error_field="time")
+    data = modal.to_components()
+    assert data[2]["description"] == "⚠️ Is 8 in the morning or the evening?" and "⚠️" not in data[1]["description"]
+
+
+def test_move_form_only_asks_for_date_time_and_duration():
+    from types import SimpleNamespace
+    from redbot.plan_form import FormValues, PlanModal
+    modal = PlanModal(SimpleNamespace(tz=TZ), FormValues(game="WoW", date="25.12.2026", time="20:00", hours="9",
+                                                         remind=True, session_id=7))
+    data = modal.to_components()
+    assert modal.title == "Change date or time" and len(data) == 3
+    assert "9 hours" in str(data)  # an unusual duration from /event is kept
+    v = modal.values()
+    assert v.game == "WoW" and v.remind is True and v.session_id == 7
 
 
 async def test_form_with_a_past_time_offers_fix_it(setup):
@@ -287,18 +306,34 @@ async def test_form_with_a_past_time_offers_fix_it(setup):
     from datetime import datetime, timedelta
     bot, db, cog = setup
     await db.set_setting(1, "sessions_channel_id", 55)
-    yesterday = (datetime.now(TZ) - timedelta(days=1)).date().isoformat()
+    yesterday = (datetime.now(TZ) - timedelta(days=1)).strftime("%d.%m.%Y")
     i = interaction()
-    await cog.plan_from_form(i, FormValues(game="WoW", day=yesterday, time="10:00", note="raid", slots="5"))
+    await cog.plan_from_form(i, FormValues(game="WoW", date=yesterday, time="10:00", note="raid", slots="5"))
     kwargs = i.response.send_message.await_args.kwargs
     assert "already passed" in i.response.send_message.await_args.args[0]
+    assert "Nothing was saved" in i.response.send_message.await_args.args[0]
     view = kwargs["view"]
     assert isinstance(view, FixItView) and view.form_values.game == "WoW" and view.form_values.slots == "5"
     fix = interaction()
     fix.response.send_modal = AsyncMock()
     await view.fix.callback(fix)
     modal = fix.response.send_modal.await_args.args[0]
-    assert "WoW" in str(modal.to_components())
+    assert "WoW" in str(modal.to_components()) and "already passed" in str(modal.to_components())
+    assert fix.response.send_modal.await_args.args[0].children  # opens fine
+    assert await db.upcoming_planned(1) == []
+
+
+async def test_unreadable_date_saves_nothing_and_guesses_nothing(setup):
+    """Dominik: no fallback defaults, nobody would fix them."""
+    from redbot.plan_form import FixItView, FormValues
+    bot, db, cog = setup
+    await db.set_setting(1, "sessions_channel_id", 55)
+    for date_text, time_text, hint in [("31.02.", "20:00", "valid date"), ("someday", "20:00", "can't read the date"),
+                                       ("25.12.", "8", "morning or the evening"), ("25.12.", "", "type a time")]:
+        i = interaction()
+        await cog.plan_from_form(i, FormValues(game="WoW", date=date_text, time=time_text))
+        assert hint in i.response.send_message.await_args.args[0]
+        assert isinstance(i.response.send_message.await_args.kwargs["view"], FixItView)
     assert await db.upcoming_planned(1) == []
 
 
@@ -309,10 +344,25 @@ async def test_form_creates_session(setup):
     await db.set_setting(1, "sessions_channel_id", 55)
     bot.resolver.resolve = AsyncMock(return_value=MagicMock(game_key="wow", display_name="World of Warcraft"))
     cog._create_event = AsyncMock(return_value="")
-    day = (datetime.now(TZ) + timedelta(days=2)).date().isoformat()
-    await cog.plan_from_form(interaction(), FormValues(game="WoW", day=day, time="20:30", slots="none"))
+    day = (datetime.now(TZ) + timedelta(days=2)).date()
+    await cog.plan_from_form(interaction(), FormValues(game="WoW", date=f"{day:%d.%m.%Y}", time="20:30",
+                                                       slots="none"))
     (s,) = await db.upcoming_planned(1)
     assert datetime.fromtimestamp(s.starts_at, TZ).strftime("%Y-%m-%d %H:%M") == f"{day} 20:30" and s.slots is None
+
+
+async def test_form_plans_half_a_year_ahead(setup):
+    """Luna: planning 6 months ahead must not mean scrolling, and must not be refused (old limit: 120 days)."""
+    from redbot.plan_form import FormValues
+    from datetime import datetime
+    bot, db, cog = setup
+    await db.set_setting(1, "sessions_channel_id", 55)
+    bot.resolver.resolve = AsyncMock(return_value=MagicMock(game_key="wow", display_name="World of Warcraft"))
+    cog._create_event = AsyncMock(return_value="")
+    await cog.plan_from_form(interaction(), FormValues(game="WoW", date="in 6 months", time="9:30pm"))
+    (s,) = await db.upcoming_planned(1)
+    start = datetime.fromtimestamp(s.starts_at, TZ)
+    assert start.strftime("%H:%M") == "21:30" and 170 <= (start.date() - datetime.now(TZ).date()).days <= 190
 
 
 async def test_typed_time_error_offers_the_form(setup):
@@ -351,9 +401,8 @@ async def test_member_time_zone_is_used_for_planning(setup):
     assert "London" in i.response.send_message.await_args.args[0]
     assert await db.get_user_timezone(20) == "Europe/London"
     london = ZoneInfo("Europe/London")
-    day = (datetime.now(london).date().toordinal() + 2)
-    day_iso = datetime.fromordinal(day).date().isoformat()
-    await cog.plan_from_form(interaction(), FormValues(game="WoW", day=day_iso, time="19:00"))
+    day = datetime.fromordinal(datetime.now(london).date().toordinal() + 2).date()
+    await cog.plan_from_form(interaction(), FormValues(game="WoW", date=f"{day:%d.%m.%Y}", time="19:00"))
     (s,) = await db.upcoming_planned(1)
     assert datetime.fromtimestamp(s.starts_at, TZ).strftime("%H:%M") == "20:00"  # 19:00 London = 20:00 Berlin
     await cog.timezone_command.callback(cog, interaction(), "reset")
@@ -505,9 +554,9 @@ async def test_form_duration_and_add_note_button(setup):
     bot, db, cog = setup
     await db.set_setting(1, "sessions_channel_id", 55)
     bot.resolver.resolve = AsyncMock(return_value=MagicMock(game_key="wow", display_name="World of Warcraft"))
-    day = (datetime.now(TZ) + timedelta(days=2)).date().isoformat()
+    day = (datetime.now(TZ) + timedelta(days=2)).strftime("%d.%m.%Y")
     i = interaction()
-    await cog.plan_from_form(i, FormValues(game="WoW", day=day, time="20:00", hours="4"))
+    await cog.plan_from_form(i, FormValues(game="WoW", date=day, time="20:00", hours="4"))
     (s,) = await db.upcoming_planned(1)
     assert s.ends_at - s.starts_at == 4 * 3600 and s.note is None
     view = i.followup.send.await_args.kwargs["view"]
@@ -540,3 +589,90 @@ async def test_my_events_can_reopen_the_sign_up_card(setup):
     pick = interaction()
     await cog.show_session(pick, s.id)  # what the menu calls
     assert pick.response.send_message.await_args.kwargs["ephemeral"]
+
+
+# ---------------------------------------------------------------- moving an event, all upcoming (v0.23)
+async def test_organizer_moves_an_event_and_signed_up_members_hear_about_it(setup):
+    from datetime import datetime, timedelta
+    from redbot.plan_form import FormValues, PlanModal
+    bot, db, cog = setup
+    s = await planned(db, remind=True)
+    await db.set_signup(s.id, 30, "maybe")
+    await db.update_planned(s.id, reminded=1)
+    cog._dm = AsyncMock(return_value=True)
+    i = interaction(user_id=10)
+    await cog.handle_session_button(i, "move", s.id)  # the card's "Change date or time"
+    modal = i.response.send_modal.await_args.args[0]
+    assert isinstance(modal, PlanModal) and modal.title == "Change date or time"
+    assert modal.form.date == datetime.fromtimestamp(s.starts_at, TZ).strftime("%d.%m.%Y")
+    new_day = (datetime.now(TZ) + timedelta(days=200)).strftime("%d.%m.%Y")
+    done = interaction(user_id=10)
+    await cog.plan_from_form(done, FormValues(game=s.game_name, date=new_day, time="21:15", hours="3",
+                                              session_id=s.id))
+    moved = await db.get_planned(s.id)
+    start = datetime.fromtimestamp(moved.starts_at, TZ)
+    assert start.strftime("%d.%m.%Y %H:%M") == f"{new_day} 21:15" and moved.ends_at - moved.starts_at == 3 * 3600
+    assert moved.reminded is False and moved.remind is True  # the reminder goes out again before the new start
+    (uid, text), _ = cog._dm.await_args
+    assert uid == 30 and "moved" in text
+    assert "I sent a DM to 1 member" in done.followup.send.await_args.args[0]
+    log = await db.conn.execute_fetchall("SELECT action FROM event_log WHERE session_id = ?", (s.id,))
+    assert ("moved",) in [tuple(r) for r in log]
+
+
+async def test_only_the_organizer_or_an_admin_can_move_an_event(setup):
+    from datetime import datetime, timedelta
+    from redbot.plan_form import FormValues
+    bot, db, cog = setup
+    s = await planned(db)
+    i = interaction(user_id=99)
+    await cog.handle_session_button(i, "move", s.id)
+    assert "Only the organizer" in i.response.send_message.await_args.args[0]
+    day = (datetime.now(TZ) + timedelta(days=3)).strftime("%d.%m.%Y")
+    await cog.plan_from_form(interaction(user_id=99), FormValues(date=day, time="20:00", session_id=s.id))
+    assert (await db.get_planned(s.id)).starts_at == s.starts_at
+
+
+def test_session_card_has_change_date_button_for_the_organizer_only():
+    from redbot.db import PlannedSession
+    now = time.time()
+    s = PlannedSession(id=7, guild_id=1, organizer_id=10, game_key="wow", game_name="WoW", note=None,
+                       starts_at=now + 3600, ends_at=now + 7200, slots=None, status="planned", reminded=False,
+                       reminder_channel_id=None, reminder_message_id=None, event_id=None, created_at=now,
+                       remind=False)
+    assert "ps:move:7" in str(render_session_card(s, None, {}, {}, now, True).to_components())
+    assert "ps:move:7" not in str(render_session_card(s, None, {}, {}, now, False).to_components())
+
+
+async def test_all_upcoming_lists_every_event_by_month(setup):
+    """Luna: a button that shows all future events, with their day."""
+    from redbot.planner import render_all_upcoming
+    bot, db, cog = setup
+    near = await planned(db, starts_in=3600)
+    far = await planned(db, starts_in=200 * 86400)
+    calendar = str(render_calendar([near, far], {}, time.time(), TZ).to_components())
+    assert "cal:all" in calendar
+    i = interaction()
+    await cog.show_all_upcoming(i)
+    view = i.response.send_message.await_args.kwargs["view"]
+    text = str(view.to_components())
+    assert "ALL UPCOMING EVENTS · 2" in text and "cal:allmonth" not in text
+    from datetime import datetime
+    far_day = datetime.fromtimestamp(far.starts_at, TZ)
+    assert f"{far_day:%d.%m.}" in text and str(far_day.year) in text  # the date of every event is shown
+
+
+async def test_all_upcoming_offers_months_when_there_are_many(setup):
+    from datetime import datetime
+    from redbot.planner import render_all_upcoming
+    bot, db, cog = setup
+    events = [await planned(db, starts_in=3600 + d * 86400 * 3) for d in range(30)]
+    view = render_all_upcoming(events, {}, time.time(), TZ)
+    text = str(view.to_components())
+    assert "cal:allmonth" in text and "ALL UPCOMING EVENTS · 30" in text
+    last_month = f"{datetime.fromtimestamp(events[-1].starts_at, TZ):%Y-%m}"
+    view = render_all_upcoming(events, {}, time.time(), TZ, month=last_month)
+    picks = [c for c in view.walk_children() if getattr(c, "custom_id", None) == "cal:pick"]
+    assert picks and all(f"{datetime.fromtimestamp(e.starts_at, TZ):%Y-%m}" == last_month
+                         for e in events if str(e.id) in [o.value for o in picks[0].item.options])
+    assert 0 < len(picks[0].item.options) <= 25
