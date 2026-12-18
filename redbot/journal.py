@@ -172,7 +172,7 @@ def render_timeline(e: JournalEvent, now: float, container: ui.Container) -> Non
     head = (f"-# EVENT JOURNAL · {state.upper()}\n## {_icon(state)} {discord.utils.escape_markdown(s.game_name)}\n"
             f"<t:{int(s.starts_at)}:F> – <t:{int(s.ends_at)}:t>")
     if s.note:
-        head += f"\n📝 „{discord.utils.escape_markdown(s.note)}“"
+        head += f"\n📝 {discord.utils.escape_markdown(s.note)}"
     container.add_item(ui.TextDisplay(head))
     # Discord allows 4000 characters of text per message: keep the timeline well below that.
     body, shown = "", 0

@@ -303,7 +303,7 @@ class Sessions(commands.Cog):
             return
         await self.bot.db.update_planned(s.id, note=note)
         await interaction.response.send_message(
-            f"📝 Note saved: „{discord.utils.escape_markdown(note)}“" if note else "📝 Note removed.", ephemeral=True)
+            f"📝 Note saved: {discord.utils.escape_markdown(note)}" if note else "📝 Note removed.", ephemeral=True)
         await self.sync_calendar(s.guild_id)
         await self._update_event_description(await self.bot.db.get_planned(s.id))
 
@@ -640,7 +640,7 @@ class Sessions(commands.Cog):
             base = (f"⏰ **{discord.utils.escape_markdown(s.game_name)}** starts <t:{int(s.starts_at)}:R>"
                     f" (<t:{int(s.starts_at)}:t>){where}.")
             if s.note:
-                base += f"\n📝 „{discord.utils.escape_markdown(s.note)}“"
+                base += f"\n📝 {discord.utils.escape_markdown(s.note)}"
             if channel_id:
                 base += f"\nCalendar: <#{channel_id}>"
             failed = sent = 0

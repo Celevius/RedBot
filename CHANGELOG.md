@@ -13,6 +13,10 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
   every member's nice awards, most first, with each member's latest award and your own count. Says "Nothing to
   see here." when an admin switched the easter eggs off.
 
+### Changed
+- **No more „German“ quotation marks** (Dominik). Notes on Blackboard notes, events (calendar, event card, journal,
+  reminders), release calendar cards and game server names are shown as plain text after the 📝, without quotes.
+
 ## [0.25.0] - 2026-12-18
 
 ### Added
