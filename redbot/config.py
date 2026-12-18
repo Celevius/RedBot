@@ -86,7 +86,7 @@ class Config:
     default_days: int
     # Seconds between board refreshes (edits are batched to stay within rate limits).
     refresh_seconds: int
-    # Time zone for planned sessions and the weekly stats (what members type is read in this zone).
+    # Time zone for planned sessions and the activity recap (what members type is read in this zone).
     timezone: str = "Europe/Berlin"
     # How many minutes before a planned session the reminder goes out.
     session_reminder_minutes: int = 15

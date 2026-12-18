@@ -14,6 +14,7 @@ from discord.ext import commands
 
 from ..db import DEFAULT_RETENTION_DAYS, MAX_RETENTION_DAYS
 from ..private_replies import DEFAULT_MINUTES, MAX_MINUTES, meta_key
+from ..recap import MAX_LOOKBACK_DAYS, MAX_MONTH_DAY, WEEKDAYS
 from .playing import Playing, TextChannelOption
 
 
@@ -112,14 +113,42 @@ class Admin(commands.Cog):
                                end: str | None = None) -> None:
         await self.bot.get_cog("Sessions").journal(interaction, start, end)
 
-    # ------------------------------------------------------------------ /redbot stats ...
-    stats = app_commands.Group(name="stats", description="Play-time statistics", parent=redbot)
+    # ------------------------------------------------------------------ /redbot recap ...
+    recap = app_commands.Group(name="recap", description="The activity recap post (top games, most active, new games)",
+                               parent=redbot)
 
-    @stats.command(name="weekly", description="Post a stats summary every Monday (leave empty to turn it off)")
-    @app_commands.describe(channel="Where to post it. Leave empty to turn the weekly post off.")
-    async def stats_weekly(self, interaction: discord.Interaction,
-                           channel: app_commands.Transform[Any, TextChannelOption] | None = None) -> None:
-        await self.bot.get_cog("Stats").configure_weekly(interaction, channel)
+    @recap.command(name="setup", description="Where and when the recap is posted, how far back it looks, how long it stays")
+    @app_commands.describe(
+        channel="Where to post it (needed the first time)",
+        every="How often (default: every week)",
+        weekday="Weekly / every 2 weeks: which day (default: Monday)",
+        month_day=f"Monthly: which day of the month, 1-{MAX_MONTH_DAY} (default: 1)",
+        time="Time of day in server time, e.g. 10:00 (default: 10:00)",
+        look_back_days="How many days it covers. 0 = everything since the previous recap (default)",
+        keep_for="How long the post stays up, e.g. 2h, 90m, 3d, 1w, or keep (default: keep)")
+    @app_commands.choices(
+        every=[app_commands.Choice(name="Every week", value="week"),
+               app_commands.Choice(name="Every 2 weeks", value="2weeks"),
+               app_commands.Choice(name="Every month", value="month")],
+        weekday=[app_commands.Choice(name=day, value=i) for i, day in enumerate(WEEKDAYS)])
+    async def recap_setup(self, interaction: discord.Interaction,
+                          channel: app_commands.Transform[Any, TextChannelOption] | None = None,
+                          every: str | None = None, weekday: int | None = None,
+                          month_day: app_commands.Range[int, 1, MAX_MONTH_DAY] | None = None,
+                          time: str | None = None,
+                          look_back_days: app_commands.Range[int, 0, MAX_LOOKBACK_DAYS] | None = None,
+                          keep_for: str | None = None) -> None:
+        await self.bot.get_cog("Recap").setup_recap(interaction, channel, every, weekday, month_day, time,
+                                                    look_back_days, keep_for)
+
+    @recap.command(name="now", description="Preview the recap (only you see it), or post it right away")
+    @app_commands.describe(post="Post it in the recap channel now instead of a private preview")
+    async def recap_now(self, interaction: discord.Interaction, post: bool = False) -> None:
+        await self.bot.get_cog("Recap").preview(interaction, post)
+
+    @recap.command(name="off", description="Stop posting the recap")
+    async def recap_off(self, interaction: discord.Interaction) -> None:
+        await self.bot.get_cog("Recap").turn_off(interaction)
 
     # ------------------------------------------------------------------ /redbot servers ...
     servers = app_commands.Group(name="servers", description="Game servers that members host", parent=redbot)

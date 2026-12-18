@@ -193,6 +193,14 @@ CREATE TABLE IF NOT EXISTS wishlist_interest (
     PRIMARY KEY (wish_id, user_id)
 );
 
+-- Recap posts that delete themselves (/redbot recap ... keep_for). Kept here so a restart doesn't forget them.
+CREATE TABLE IF NOT EXISTS recap_posts (
+    guild_id   INTEGER NOT NULL,
+    channel_id INTEGER NOT NULL,
+    message_id INTEGER PRIMARY KEY,
+    delete_at  REAL    NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS board_messages (
     guild_id     INTEGER NOT NULL,
     game_key     TEXT    NOT NULL,
@@ -217,6 +225,8 @@ GUILD_SETTING_COLUMNS = {
     "wishlist_channel_id": "INTEGER",
     "wishlist_message_id": "INTEGER",
     "wishlist_hash": "TEXT",
+    "recap_config": "TEXT",       # JSON, see recap.RecapConfig
+    "recap_last_slot": "REAL",    # posting time of the last recap (done or skipped)
 }
 
 # How long a game stays on the board after a member last played it (per server: /redbot board retention).
@@ -802,6 +812,49 @@ class Database:
                 if end > since and end - r[3] >= MIN_PLAY_SECONDS:
                     entries.append(PlayEntry(r[0], r[1], r[2], r[3], end))
         return entries
+
+    # ---- activity recap --------------------------------------------------
+    async def games_played_before(self, guild_id: int, before: float) -> set[str]:
+        """Games with detected play on this server that started before `before` (for "new games" in the recap)."""
+        async with self.conn.execute(
+            "SELECT DISTINCT game_key FROM play_log WHERE guild_id = ? AND source = 'auto' AND started_at < ?",
+            (guild_id, before)
+        ) as cur:
+            return {r[0] for r in await cur.fetchall()}
+
+    async def first_play_at(self, guild_id: int) -> float | None:
+        """When the earliest recorded detected play on this server started."""
+        async with self.conn.execute(
+            "SELECT MIN(started_at) FROM play_log WHERE guild_id = ? AND source = 'auto'", (guild_id,)
+        ) as cur:
+            row = await cur.fetchone()
+        return row[0] if row else None
+
+    async def count_events(self, guild_id: int, since: float, until: float) -> int:
+        """Planned events (not cancelled) that started in [since, until)."""
+        async with self.conn.execute(
+            "SELECT COUNT(*) FROM planned_sessions WHERE guild_id = ? AND status != 'cancelled' "
+            "AND starts_at >= ? AND starts_at < ?", (guild_id, since, until)
+        ) as cur:
+            row = await cur.fetchone()
+        return row[0] if row else 0
+
+    async def add_recap_post(self, guild_id: int, channel_id: int, message_id: int, delete_at: float) -> None:
+        await self.conn.execute(
+            "INSERT OR REPLACE INTO recap_posts (guild_id, channel_id, message_id, delete_at) VALUES (?, ?, ?, ?)",
+            (guild_id, channel_id, message_id, delete_at))
+        await self.conn.commit()
+
+    async def due_recap_posts(self, now: float) -> list[tuple[int, int, int]]:
+        """(guild id, channel id, message id) of recap posts whose time is up."""
+        async with self.conn.execute(
+            "SELECT guild_id, channel_id, message_id FROM recap_posts WHERE delete_at <= ?", (now,)
+        ) as cur:
+            return [(r[0], r[1], r[2]) for r in await cur.fetchall()]
+
+    async def remove_recap_post(self, message_id: int) -> None:
+        await self.conn.execute("DELETE FROM recap_posts WHERE message_id = ?", (message_id,))
+        await self.conn.commit()
 
     # ---- small key/value store ------------------------------------------
     async def get_meta(self, key: str) -> str | None:
