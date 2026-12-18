@@ -5,8 +5,9 @@ made narrow ones. So the bot redraws every game's artwork onto one fixed canvas 
 
 - wide art (Steam headers) is cropped to fill the canvas,
 - tall or square art (Discord covers, icons) sits in the middle on a blurred, darkened copy of itself,
-- a game without any art gets the "confused Travolta" GIF (Dominik), animated, between plain dark sides; the
-  game's name is already in the card's heading. If that GIF file is missing, a dark banner with the name is drawn.
+- a game without any art gets an animated "confused 69" (a 69 with eyes, arms and legs looking around and shrugging,
+  Dominik picked cartoon design A); the game's name is already in the card's heading. If that GIF file is missing,
+  a dark banner with the name is drawn.
 
 Pictures are cached in memory, keyed by their source, so a card only downloads its art once.
 """
@@ -33,7 +34,7 @@ CACHE_SIZE = 60
 RETRY_AFTER = 30 * 60             # a picture that didn't download is tried again after this
 VERSION = "1"                      # bump to redraw every banner after changing the drawing
 FONT_DIR = Path(__file__).parent / "assets" / "fonts"
-NO_ART_GIF = Path(__file__).parent / "assets" / "no-art-confused.gif"  # Dominik: shown for games without any art
+NO_ART_GIF = Path(__file__).parent / "assets" / "no-art-69.gif"  # shown for games without any art (Dominik)
 BG = (43, 45, 49)
 
 
@@ -62,9 +63,9 @@ def no_art_picture(title: str) -> bytes:
 
 @lru_cache(maxsize=1)
 def _no_art_gif() -> bytes | None:
-    """NO_ART_GIF redrawn onto the board's fixed canvas (so the card is as wide as the others), still animated.
-    Drawn once. Plain dark sides and a pixel-doubling (nearest) zoom keep it near 1 MB; a blurred backdrop and a
-    smooth zoom made it 10 MB, over Discord's upload limit. The source is only 220 px wide, so it looks the same."""
+    """NO_ART_GIF fitted onto the board's fixed canvas (so the card is as wide as the others), still animated.
+    Drawn once. The file is already 1200x480; a different file is centred full height between plain dark sides with
+    a nearest zoom, which keeps GIFs small (a blurred backdrop and smooth zoom made a 220 px clip 10 MB)."""
     try:
         with Image.open(NO_ART_GIF) as gif:
             frames = [(f.convert("RGB"), f.info.get("duration", gif.info.get("duration", 80)))
@@ -145,9 +146,14 @@ def _png(img: Image.Image) -> bytes:
 
 def _gif(frames: list[Image.Image], durations: list[int]) -> bytes:
     """Animated GIF with one shared palette and no dithering: per-frame palettes made the dither noise change from
-    frame to frame (e.g. after drawing a sale badge), which tripled the file."""
-    first = frames[0].quantize(256, dither=Image.Dither.NONE)
-    indexed = [first] + [f.quantize(palette=first, dither=Image.Dither.NONE) for f in frames[1:]]
+    frame to frame (e.g. after drawing a sale badge), which tripled the file. The palette is made from a sample of
+    all frames, so colours that only show up later (the yellow question marks) aren't lost."""
+    sample = frames[::max(1, len(frames) // 8)]
+    sheet = Image.new("RGB", (frames[0].width, frames[0].height * len(sample)))
+    for i, f in enumerate(sample):
+        sheet.paste(f, (0, i * f.height))
+    palette = sheet.quantize(256, dither=Image.Dither.NONE)
+    indexed = [f.quantize(palette=palette, dither=Image.Dither.NONE) for f in frames]
     for f in indexed:
         f.info.pop("transparency", None)
     out = io.BytesIO()

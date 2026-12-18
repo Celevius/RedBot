@@ -171,7 +171,7 @@ def test_add_a_game_wording():
 
 
 def test_games_without_art_get_the_animated_confused_gif():
-    """Dominik: a game without any art shows the confused Travolta GIF, still moving and as wide as the other cards."""
+    """Dominik: a game without any art shows the confused 69 GIF, still moving and as wide as the other cards."""
     from redbot.banner_image import STRIP_HEIGHT, strip, with_badge
     gif = compose(None, "Some Indie Game")
     img = Image.open(io.BytesIO(gif))
