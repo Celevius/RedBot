@@ -298,7 +298,7 @@ async def test_game_on_sale_gets_badge_line_and_store_button(board):
     name, png = drg["files"][0]
     assert Image.open(io.BytesIO(png)).size == (WIDTH, HEIGHT) and f"attachment://{name}" in text
     plain = banner_image.compose(ART["https://steam/wide.jpg"], "Deep Rock Galactic")
-    assert png == banner_image.with_badge(plain, "-50% on Steam")
+    assert png == banner_image.with_badge(plain, "-50%")
     assert discord_problems(drg["view"], drg["file_objects"]) == []
     valheim = text_of(next(m for k, m in cards.items() if "Valheim" in k))
     assert "on Steam" not in valheim

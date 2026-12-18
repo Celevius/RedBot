@@ -216,7 +216,7 @@ channels: the only joke word is "nice." plus a gold 69 medal, and nobody is ping
 Admins switch all of it off (or on again) with `/redbot easter-eggs on:False`. It's on by default.
 
 **Steam sales** (Dominik picked design 2): while a board game is on sale on Steam, its card gets a red
-**"-50% on Steam"** badge in the picture, a line under the names with the sale price in € and £ and the old price
+**"-50%"** badge (like the Blackboard notes) in the picture, a line under the names with the sale price in € and £ and the old price
 (`🏷️ -50% on Steam: 14,99€ · £12.49 (was 29,99€ · £24.99)`), and a **🏷️ -50% on Steam** button that opens the store
 page (Discord draws link buttons grey, so the red is in the picture). Prices are checked in the background, two games
 per board refresh and each game every 6 hours, so the board never waits for Steam. Games that aren't on Steam get
