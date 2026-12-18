@@ -8,6 +8,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-18
+
 ### Added
 - **Daily database backups** (Dominik). Every day after 4:00 the bot saves a checked copy of everything (board,
   stats, events, recaps, wishlist, game servers) into `backups` in the data volume and keeps 14 days. The Windows
