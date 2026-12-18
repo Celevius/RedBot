@@ -42,6 +42,8 @@ PALETTE = [(0, 140, 255), (205, 140, 60), (240, 180, 40), (90, 180, 80), (230, 9
            (170, 90, 200), (220, 80, 140), (120, 130, 240), (60, 190, 150), (200, 200, 70), (160, 110, 80)]
 WEEKDAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+               "November", "December"]
 
 
 @dataclass
@@ -97,7 +99,16 @@ def render_calendar_png(entries: list[CalendarEntry], now_ts: float, tz: ZoneInf
         return empty_h if n == 0 else n * chip_h + (n - 1) * chip_gap + 10
 
     rows = [row_height(day) for day in days]
-    height = 46 + sum(rows) + row_gap * 14 + week_head + 28
+
+    def section(i: int) -> str | None:
+        """The small heading above day i: "NEXT WEEK" and/or the new month's name where the month changes (the
+        rows show only the day number, the month is the title)."""
+        parts = (["NEXT WEEK"] if i == 7 else []) + (
+            [MONTH_NAMES[days[i].month - 1].upper()] if i and days[i].month != days[i - 1].month else [])
+        return " · ".join(parts) or None
+
+    heads = sum(1 for i in range(14) if section(i))
+    height = 46 + sum(rows) + row_gap * 14 + week_head * heads + 28
     img = Image.new("RGB", (int(WIDTH * SCALE), int(height * SCALE)), BG)
     d = ImageDraw.Draw(img)
 
@@ -121,19 +132,22 @@ def render_calendar_png(entries: list[CalendarEntry], now_ts: float, tz: ZoneInf
         return s + "…"
 
     end = days[-1]
-    text(pad, 15, "This week & next", _font(18, "Bold"))
+    # The month is the title; the rows show only the day number. Two months when the two weeks cross into the next.
+    title = f"{MONTH_NAMES[start.month - 1]} {start.year}"
+    if (end.year, end.month) != (start.year, start.month):
+        title = (f"{MONTH_NAMES[start.month - 1]} – {MONTH_NAMES[end.month - 1]} {end.year}" if end.year == start.year
+                 else f"{title} – {MONTH_NAMES[end.month - 1]} {end.year}")
+    text(pad, 15, title, _font(18, "Bold"))
     # One picture for everyone, so it states its time zone. The text list below it shows each member's own time.
-    text(WIDTH - pad, 19, f"{MONTHS[start.month - 1]} {start.day} – {MONTHS[end.month - 1]} {end.day}"
-         f" · {zone_label(tz, now)}",
-         _font(12), MUTED, "ra")
+    text(WIDTH - pad, 19, f"This week & next · {zone_label(tz, now)}", _font(12), MUTED, "ra")
 
     time_font, game_font, count_font = _font(15, "Bold"), _font(15), _font(13, "SemiBold")
     chip_x0, chip_x1 = pad + label_w, WIDTH - pad - 5
     time_w = width_of("00:00", time_font) + 14
     y = 46
     for i, day in enumerate(days):
-        if i == 7:
-            text(pad, y + 2, "NEXT WEEK", _font(12, "Bold"), MUTED)
+        if heading := section(i):
+            text(pad, y + 2, heading, _font(12, "Bold"), MUTED)
             y += week_head
         h = rows[i]
         past, is_today = day < today, day == today
@@ -144,7 +158,7 @@ def render_calendar_png(entries: list[CalendarEntry], now_ts: float, tz: ZoneInf
         label_y = y + 16 if todays else y + h / 2
         text(pad + 12, label_y, WEEKDAYS[day.weekday()], _font(14, "Bold"),
              RED if is_today else (GOLD if nice_day else MUTED if past else TXT), "lm")
-        text(pad + 56, label_y, f"{day.day}.{day.month}.", _font(14),
+        text(pad + 60, label_y, str(day.day), _font(14, "Bold"),
              RED if is_today else (GOLD if nice_day else MUTED), "lm")
         if is_today or nice_day:
             tag = "TODAY" if is_today else "nice."

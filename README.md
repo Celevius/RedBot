@@ -81,7 +81,9 @@ older ones out of sight):
 - a **calendar picture** of this week and next as a **day list**: one full-width row per day, each event on one
   line as a coloured chip with its time, the whole game name and how many are going (`4/5 going`, `FULL 5/5`).
   Discord shows pictures only about 565 pixels wide on PC, so a row per day (instead of seven narrow day tiles)
-  keeps names readable. Today is outlined in red and marked TODAY, past days are dimmed, a running event shows
+  keeps names readable. The month is the picture's title (e.g. "December 2026"), the rows show only weekday and
+  day number, and a new month inside the two weeks gets its own heading ("JANUARY"). Today is outlined in red
+  and marked TODAY, past days are dimmed, a running event shows
   **NOW**, and more than 3 events on a day show as "+N more". Every game keeps its own colour,
 - **Who's coming** for the next 7 days: per event the time, game, count, organizer and note, and everyone going (✅)
   or maybe (🤔) as clickable names. Nobody gets pinged by this list,

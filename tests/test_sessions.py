@@ -247,6 +247,11 @@ def test_calendar_picture():
     assert empty.height < one.height < busy.height
     more = entries + [CalendarEntry(now + 29 * 3600, now + 30 * 3600, "wow", "World of Warcraft", 1, None)]
     assert Image.open(io.BytesIO(render_calendar_png(more, now, TZ))).height == busy.height  # still 3 + "+N more"
+    # Rows show only the day number; the month is the title, and a new month inside the two weeks gets its own heading.
+    from datetime import datetime
+    same_month = render_calendar_png([], datetime(2026, 12, 16, 12, tzinfo=TZ).timestamp(), TZ)
+    two_months = render_calendar_png([], datetime(2026, 12, 30, 12, tzinfo=TZ).timestamp(), TZ)
+    assert Image.open(io.BytesIO(two_months)).height > Image.open(io.BytesIO(same_month)).height
 
 
 async def test_session_card_buttons():
