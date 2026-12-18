@@ -15,7 +15,7 @@ out of sight:
     │ ✅ @Luna @garkan17 @Seraneri  ·  🤔 @Dominik        │
     │ ────────────────────────────────────────────────── │
     │ [ Pick a session to sign up or see who's coming ▾] │
-    │ [➕ Plan a session] [🗓️ My sessions]               │
+    │ [➕ Plan an event] [🗓️ My events] [📋 All upcoming]  │
     └────────────────────────────────────────────────────┘
 
 Picking a session opens its card just for you (with Going / Maybe / Can't make it buttons).
@@ -37,6 +37,7 @@ from .db import Game, PlannedSession
 COLOR_SESSION = 0xFF4B55
 COLOR_RUNNING = 0x3DDC84
 MAX_CALENDAR_TEXT = 3400
+MAX_LIST_TEXT = 3400       # Discord allows 4000 characters of text per message
 WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
@@ -143,7 +144,7 @@ def render_calendar(sessions: list[PlannedSession], signups: dict[int, dict[str,
     if pickable:
         counts = {s.id: (len(signups.get(s.id, {}).get("going", [])), 0) for s in pickable}
         container.add_item(ui.ActionRow(PickSession(_options(pickable, counts, tz, clock=private))))
-    container.add_item(ui.ActionRow(CalendarButton("new"), CalendarButton("mine")))
+    container.add_item(ui.ActionRow(CalendarButton("new"), CalendarButton("mine"), CalendarButton("all")))
     view = ui.LayoutView(timeout=None)
     view.add_item(container)
     return view
@@ -214,9 +215,9 @@ def render_session_card(s: PlannedSession, game: Game | None, signups: dict[str,
     if s.status == "planned" and s.ends_at > now:
         container.add_item(ui.Separator())
         buttons = [SessionButton("going", s.id), SessionButton("maybe", s.id), SessionButton("out", s.id)]
-        if can_cancel:
-            buttons.append(SessionButton("cancel", s.id))
         container.add_item(ui.ActionRow(*buttons))
+        if can_cancel:
+            container.add_item(ui.ActionRow(SessionButton("move", s.id), SessionButton("cancel", s.id)))
     view = ui.LayoutView(timeout=None)
     view.add_item(container)
     return view
@@ -242,6 +243,79 @@ def my_events_picker(sessions: list[PlannedSession], signups: dict[int, dict[str
     return view
 
 
+MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+               "November", "December"]
+
+
+def render_all_upcoming(sessions: list[PlannedSession], signups: dict[int, dict[str, list[int]]], now: float,
+                        tz: ZoneInfo, month: str | None = None) -> ui.LayoutView:
+    """ "All upcoming" (Luna): every planned event, not just the calendar's two weeks, grouped by month, private
+    and in the member's own time zone. A select menu holds 25 entries, so with more events a month list comes
+    first and the event list shows the picked month ("2027-06")."""
+    months: dict[str, list[PlannedSession]] = {}
+    for s in sessions:
+        months.setdefault(f"{local(s.starts_at, tz):%Y-%m}", []).append(s)
+    many = len(sessions) > 25
+    if month not in months:
+        month = next(iter(months), None) if many else None
+    shown = months.get(month, []) if month else sessions
+
+    container = ui.Container(accent_colour=COLOR_SESSION)
+    head = f"-# ALL UPCOMING EVENTS · {len(sessions)}"
+    if not sessions:
+        container.add_item(ui.TextDisplay(head + "\nNothing planned yet. Press **➕ Plan an event** to plan one."))
+    else:
+        body, current, left = "", None, 0
+        for i, s in enumerate(shown):
+            when = local(s.starts_at, tz)
+            line = ""
+            if (when.year, when.month) != current:
+                current = (when.year, when.month)
+                line += f"{chr(10) if body else ''}### {MONTH_NAMES[when.month - 1]} {when.year}\n"
+            going = len(signups.get(s.id, {}).get("going", []))
+            clock = "🔴 now" if s.starts_at <= now else f"{when:%H:%M}"
+            line += (f"**{WEEKDAY_NAMES[when.weekday()][:3]} {when:%d.%m.}** · {clock} · **{_esc(s.game_name)}**"
+                     f"{' 🔔' if s.remind else ''} · {going_text(s, going)} · by <@{s.organizer_id}>")
+            if len(body) + len(line) > MAX_LIST_TEXT:
+                left = len(shown) - i
+                break
+            body += ("\n" if body else "") + line
+        if left:
+            body += f"\n-# … and {left} more, pick a month below."
+        zone = tz.key.split("/")[-1].replace("_", " ")
+        container.add_item(ui.TextDisplay(f"{head}\n{body}\n-# Times in your time zone ({zone} time). "
+                                          "Pick one to sign up or see who's coming."))
+        container.add_item(ui.Separator())
+        if many:
+            options = [discord.SelectOption(
+                label=f"{MONTH_NAMES[int(m[5:]) - 1]} {m[:4]}", value=m, default=m == month,
+                description=f"{len(items)} event{'s' if len(items) != 1 else ''}") for m, items in months.items()]
+            container.add_item(ui.ActionRow(AllMonthPick(options[:25])))
+        pickable = shown[:25]
+        counts = {s.id: (len(signups.get(s.id, {}).get("going", [])), 0) for s in pickable}
+        container.add_item(ui.ActionRow(PickSession(_options(pickable, counts, tz, clock=True),
+                                                    placeholder="Pick an event to sign up or see who's coming")))
+    view = ui.LayoutView(timeout=None)
+    view.add_item(container)
+    return view
+
+
+class AllMonthPick(ui.DynamicItem[ui.Select], template=r"cal:allmonth"):
+    """Month list in "All upcoming" when there are more than 25 events."""
+
+    def __init__(self, options: list[discord.SelectOption] | None = None) -> None:
+        super().__init__(ui.Select(custom_id="cal:allmonth", placeholder="Pick a month",
+                                   options=options or [discord.SelectOption(label="-", value="-")]))
+
+    @classmethod
+    async def from_custom_id(cls, interaction: discord.Interaction, item: ui.Select, match: re.Match[str], /):
+        return cls()
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        values = (interaction.data or {}).get("values") or [None]
+        await _cog(interaction).show_all_upcoming(interaction, month=values[0], edit=True)
+
+
 class PickSession(ui.DynamicItem[ui.Select], template=r"cal:pick"):
     """The dropdown under the calendar. Persistent: works after restarts."""
 
@@ -259,9 +333,10 @@ class PickSession(ui.DynamicItem[ui.Select], template=r"cal:pick"):
         await _cog(interaction).show_session(interaction, int(values[0]))
 
 
-class CalendarButton(ui.DynamicItem[ui.Button], template=r"cal:(?P<action>new|mine)"):
+class CalendarButton(ui.DynamicItem[ui.Button], template=r"cal:(?P<action>new|mine|all)"):
     LABELS = {"new": ("Plan an event", "➕", discord.ButtonStyle.success),
-              "mine": ("My events", "🗓️", discord.ButtonStyle.secondary)}
+              "mine": ("My events", "🗓️", discord.ButtonStyle.secondary),
+              "all": ("All upcoming", "📋", discord.ButtonStyle.secondary)}
 
     def __init__(self, action: str) -> None:
         label, emoji, style = self.LABELS[action]
@@ -276,15 +351,18 @@ class CalendarButton(ui.DynamicItem[ui.Button], template=r"cal:(?P<action>new|mi
         cog = _cog(interaction)
         if self.action == "new":
             await cog.open_plan_form(interaction)
+        elif self.action == "all":
+            await cog.show_all_upcoming(interaction)
         else:
             await cog.show_my_sessions(interaction)
 
 
-class SessionButton(ui.DynamicItem[ui.Button], template=r"ps:(?P<action>going|maybe|out|cancel):(?P<id>\d+)"):
+class SessionButton(ui.DynamicItem[ui.Button], template=r"ps:(?P<action>going|maybe|out|move|cancel):(?P<id>\d+)"):
     LABELS = {
         "going": ("Going", "✅", discord.ButtonStyle.success),
         "maybe": ("Maybe", "🤔", discord.ButtonStyle.secondary),
         "out": ("Can't make it", None, discord.ButtonStyle.secondary),
+        "move": ("Change date or time", "🗓️", discord.ButtonStyle.secondary),
         "cancel": ("Cancel event", "🗑️", discord.ButtonStyle.danger),
     }
 

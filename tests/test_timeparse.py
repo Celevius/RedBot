@@ -31,6 +31,7 @@ def p(text):
     ("2.1. 20:00", datetime(2027, 1, 2, 20, 0)),          # date passed this year -> next year
     ("05.01.2027 20:15", datetime(2027, 1, 5, 20, 15)),
     ("2027-01-05 20:15", datetime(2027, 1, 5, 20, 15)),
+    ("14.06.2027 20:00", datetime(2027, 6, 14, 20, 0)),   # half a year ahead (the limit was 120 days)
     ("in 2h", datetime(2026, 12, 16, 19, 0)),
     ("in 45 min", datetime(2026, 12, 16, 17, 45)),
 ])
@@ -47,6 +48,7 @@ def test_uses_server_time_zone_across_dst():
 @pytest.mark.parametrize("text, hint", [
     ("", "say when"),
     ("Friday", "time of day"),
+    ("01.03.2028 20:00", "days ahead"),
     ("someday 20:00", "someday"),
     ("31.02. 20:00", "valid date"),
     ("25:00", "valid time"),

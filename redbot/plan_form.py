@@ -1,128 +1,271 @@
-"""The "Plan a session" form: game, day and time picked from lists, so a wrong date can't be typed.
+"""Planning an event: a private date picker first, then a short form (Dominik picked design C, 2026-12-18).
 
-Discord forms (modals) have no date picker and always close when sent. So the day and time are dropdowns
-(nothing to mistype), and the one thing that can still be wrong after sending (a time that already passed today)
-is answered with a "Fix it" button that opens the form again, filled in as before.
+Discord forms (modals) have no date picker, can't check anything before they close, and their menus hold at most
+25 entries (the old form's Day list reached only 25 days ahead and its Time list started at 10:00). So "Plan an
+event" first shows a private message with a picture of the month (past days dimmed, a dot on days that already
+have events, the picked day in red) and menus for the month (the next 12), the day (two menus, 1-16 and 17-31,
+since a month has up to 31 days), the hour (00-23) and the minutes (:00 :15 :30 :45). Nothing can be mistyped, and
+a time that has already passed is caught right there, before the form opens. "Next" opens the form with what can't
+be wrong: game, duration, reminder and the note. "Change date or time" moves an event with the same picker.
 """
 
 from __future__ import annotations
 
+import calendar
+import io
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import discord
 from discord import ui
 
-from .timeparse import zone_label
+from .month_image import MONTH_NAMES, render_month_png
+from .timeparse import TimeParseError, check_future, zone_label
 
-FORM_DAYS = 25        # a dropdown holds at most 25 entries
-WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-# Typical gaming times. Times after midnight belong to the night of the chosen day.
-TIMES = ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "16:30", "17:00", "17:30", "18:00", "18:30",
-         "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30", "00:00", "00:30",
-         "01:00"]
-AFTER_MIDNIGHT = {"00:00", "00:30", "01:00"}
+PICKER_FILE = "month.png"
+PICKER_MONTHS = 12
+MINUTES = [0, 15, 30, 45]
 DEFAULT_TIME = "20:00"
+WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+COLOR = 0xFF4B55
 
 
 @dataclass
 class FormValues:
-    """What a member entered, so the form can be reopened filled in."""
+    """What a member picked and entered, so the picker and form can be reopened filled in."""
     game: str = ""
-    day: str | None = None      # ISO date
-    time: str = DEFAULT_TIME
+    day: str | None = None      # ISO date picked in the date picker
+    time: str = DEFAULT_TIME    # "HH:MM"
     note: str = ""
-    slots: str = "none"         # only set from /session (the form has no room for it, see PlanModal)
+    slots: str = "none"         # only set from /event (the form has no room for it)
     remind: bool = False        # DM everyone signed up shortly before the start
     hours: str = "2"            # duration
+    session_id: int | None = None  # set when an existing event is moved ("Change date or time")
 
 
 DURATIONS = ["1", "2", "3", "4", "5", "6", "7", "8", "10", "12"]
 
 
 def duration_options(selected: str) -> list[discord.SelectOption]:
+    """The duration list; an event's own duration (e.g. 9 hours via /event) is added so it is kept."""
+    hours = DURATIONS if selected in DURATIONS else sorted([*DURATIONS, selected], key=float)
     return [discord.SelectOption(label=f"{h} hour{'s' if h != '1' else ''}", value=h, default=h == selected)
-            for h in DURATIONS]
+            for h in hours]
 
 
-def day_options(today: date, selected: str | None) -> list[discord.SelectOption]:
-    options = []
-    for i in range(FORM_DAYS):
-        d = today + timedelta(days=i)
-        label = f"{WEEKDAYS[d.weekday()]}, {d:%d.%m.}"
-        if i == 0:
-            label = f"Today ({label})"
-        elif i == 1:
-            label = f"Tomorrow ({label})"
-        options.append(discord.SelectOption(label=label, value=d.isoformat(), default=d.isoformat() == selected))
-    return options
+def start_of(values: FormValues, tz: ZoneInfo) -> datetime:
+    """The picked day and time as a moment in the member's time zone."""
+    hour, minute = map(int, values.time.split(":"))
+    return datetime.combine(date.fromisoformat(values.day), time(hour, minute), tz)
 
 
-def time_options(selected: str) -> list[discord.SelectOption]:
-    return [discord.SelectOption(label=t + (" (after midnight)" if t in AFTER_MIDNIGHT else ""), value=t,
-                                 default=t == selected) for t in TIMES]
+def spelled_out(when: datetime) -> str:
+    """'Monday, 14 June 2027 at 20:30': weekday, month and year, so the date can't be misread."""
+    return f"{WEEKDAY_NAMES[when.weekday()]}, {when.day} {MONTH_NAMES[when.month - 1]} {when.year} at {when:%H:%M}"
 
 
-def start_time(day_iso: str, clock: str, tz: ZoneInfo) -> datetime:
-    """The chosen day and time as a moment in the server's time zone. 00:00-01:00 = the night after that day."""
-    day = date.fromisoformat(day_iso)
-    hour, minute = map(int, clock.split(":"))
-    if clock in AFTER_MIDNIGHT:
-        day += timedelta(days=1)
-    return datetime.combine(day, time(hour, minute), tz)
+def _hour_label(hour: int) -> str:
+    twelve = hour % 12 or 12
+    return f"{hour:02d}:00 · {twelve} {'am' if hour < 12 else 'pm'}" if hour not in (0, 12) else (
+        f"{hour:02d}:00 · {'midnight' if hour == 0 else 'noon'}")
 
 
-class PlanModal(ui.Modal, title="Plan an event"):
-    def __init__(self, cog: Any, values: FormValues | None = None, today: date | None = None,
-                 tz: ZoneInfo | None = None) -> None:
-        """tz: the member's own time zone (/timezone), else the server's."""
+class DatePicker(ui.LayoutView):
+    """The private date picker. Each pick redraws the month picture; "Next" opens the form (or moves the event).
+    Lives as long as the message (15 minutes), it isn't needed after a restart: "Plan an event" opens a new one."""
+
+    def __init__(self, cog: Any, values: FormValues, tz: ZoneInfo, today: date, busy: set[date],
+                 error: str | None = None) -> None:
         super().__init__(timeout=900)
+        self.cog, self.values, self.tz, self.today, self.busy, self.error = cog, values, tz, today, busy, error
+        self.months = [_add_months(today.replace(day=1), i) for i in range(PICKER_MONTHS)]
+        picked = date.fromisoformat(values.day) if values.day else None
+        self.picked = picked if picked and today <= picked < _add_months(self.months[-1], 1) else None
+        self.month = (self.picked or today).replace(day=1)
+        hour, minute = map(int, (values.time or DEFAULT_TIME).split(":"))
+        self.hour, self.minute = hour, minute
+        self.build()
+
+    @property
+    def moving(self) -> bool:
+        return self.values.session_id is not None
+
+    def png(self) -> bytes:
+        return render_month_png(self.month.year, self.month.month, self.today, self.picked, self.busy,
+                                zone_label(self.tz))
+
+    def file(self) -> discord.File:
+        return discord.File(io.BytesIO(self.png()), filename=PICKER_FILE)
+
+    def picked_values(self) -> FormValues:
+        v = self.values
+        return FormValues(game=v.game, day=self.picked.isoformat() if self.picked else None,
+                          time=f"{self.hour:02d}:{self.minute:02d}", note=v.note, slots=v.slots, remind=v.remind,
+                          hours=v.hours, session_id=v.session_id)
+
+    def build(self) -> None:
+        self.clear_items()
+        zone = zone_label(self.tz)
+        head = "-# CHANGE DATE OR TIME" if self.moving else "-# PLAN AN EVENT"
+        if self.values.game:
+            head += f" · {discord.utils.escape_markdown(self.values.game)}"
+        if self.picked:
+            when = datetime.combine(self.picked, time(self.hour, self.minute))
+            line = f"Picked: **{spelled_out(when)}** ({zone})"
+        else:
+            line = f"Pick the month and the day, then the time ({zone})."
+        if self.error:
+            line = f"⚠️ **{self.error}**\n" + line
+        container = ui.Container(accent_colour=COLOR)
+        container.add_item(ui.TextDisplay(f"{head}\n## 📅 When is it?\n{line}"))
+        container.add_item(ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{PICKER_FILE}",
+                                                                    description="Month calendar")))
+
+        month = ui.Select(placeholder="Month", options=[
+            discord.SelectOption(label=f"{MONTH_NAMES[m.month - 1]} {m.year}", value=m.isoformat(),
+                                 default=m == self.month) for m in self.months])
+        month.callback = self._on_month
+        container.add_item(ui.ActionRow(month))
+
+        last = calendar.monthrange(self.month.year, self.month.month)[1]
+        days = [self.month.replace(day=n) for n in range(1, last + 1) if self.month.replace(day=n) >= self.today]
+        for low, high in ((1, 16), (17, 31)):
+            part = [d for d in days if low <= d.day <= high]
+            if not part:  # e.g. the first half of this month has passed
+                continue
+            select = ui.Select(placeholder=f"Day {low}-{min(high, last)}", options=[
+                discord.SelectOption(label=f"{d.day} · {WEEKDAY_NAMES[d.weekday()]}"
+                                     + (" · today" if d == self.today else ""),
+                                     value=d.isoformat(), default=d == self.picked) for d in part])
+            select.callback = self._on_day
+            container.add_item(ui.ActionRow(select))
+
+        hour = ui.Select(placeholder="Hour", options=[
+            discord.SelectOption(label=_hour_label(h), value=str(h), default=h == self.hour) for h in range(24)])
+        hour.callback = self._on_hour
+        container.add_item(ui.ActionRow(hour))
+        minutes = sorted({*MINUTES, self.minute})
+        minute = ui.Select(placeholder="Minutes", options=[
+            discord.SelectOption(label=f"Minutes :{m:02d}", value=str(m), default=m == self.minute)
+            for m in minutes])
+        minute.callback = self._on_minute
+        container.add_item(ui.ActionRow(minute))
+
+        go = ui.Button(label="Move it" if self.moving else "Next: game and details",
+                       emoji="🗓️" if self.moving else "➡️", style=discord.ButtonStyle.primary,
+                       disabled=self.picked is None)
+        go.callback = self._on_next
+        cancel = ui.Button(label="Cancel", style=discord.ButtonStyle.secondary)
+        cancel.callback = self._on_cancel
+        container.add_item(ui.ActionRow(go, cancel))
+        self.add_item(container)
+
+    async def refresh(self, interaction: discord.Interaction) -> None:
+        self.build()
+        await interaction.response.edit_message(view=self, attachments=[self.file()])
+
+    @staticmethod
+    def _value(interaction: discord.Interaction) -> str:
+        return ((interaction.data or {}).get("values") or [""])[0]
+
+    async def _on_month(self, interaction: discord.Interaction) -> None:
+        self.month = date.fromisoformat(self._value(interaction))
+        if self.picked and self.picked.replace(day=1) != self.month:
+            self.picked = None  # a day of another month would be confusing under this month's picture
+        self.error = None
+        await self.refresh(interaction)
+
+    async def _on_day(self, interaction: discord.Interaction) -> None:
+        self.picked = date.fromisoformat(self._value(interaction))
+        self.error = None
+        await self.refresh(interaction)
+
+    async def _on_hour(self, interaction: discord.Interaction) -> None:
+        self.hour, self.error = int(self._value(interaction)), None
+        await self.refresh(interaction)
+
+    async def _on_minute(self, interaction: discord.Interaction) -> None:
+        self.minute, self.error = int(self._value(interaction)), None
+        await self.refresh(interaction)
+
+    async def _on_next(self, interaction: discord.Interaction) -> None:
+        values = self.picked_values()
+        if values.day is None:
+            self.error = "Please pick a day first."
+            await self.refresh(interaction)
+            return
+        start = start_of(values, self.tz)
+        try:
+            check_future(start, datetime.now(self.tz))
+        except TimeParseError:  # caught before the form opens, nothing to retype
+            self.error = f"{spelled_out(start)} has already passed. Pick a later time or another day."
+            await self.refresh(interaction)
+            return
+        if self.moving:
+            await self.cog.reschedule(interaction, values.session_id, start, float(values.hours))
+        else:
+            await interaction.response.send_modal(PlanModal(self.cog, values, tz=self.tz))
+
+    async def _on_cancel(self, interaction: discord.Interaction) -> None:
+        done = ui.LayoutView()
+        done.add_item(ui.TextDisplay("Cancelled, nothing was changed." if self.moving
+                                     else "Cancelled, nothing was planned."))
+        await interaction.response.edit_message(view=done, attachments=[])
+        self.stop()
+
+
+def _add_months(first: date, months: int) -> date:
+    month = first.month - 1 + months
+    return date(first.year + month // 12, month % 12 + 1, 1)
+
+
+class PlanModal(ui.Modal):
+    """The form after the date picker: only what can't be wrong (game, duration, reminder, note)."""
+
+    def __init__(self, cog: Any, values: FormValues, tz: ZoneInfo | None = None) -> None:
+        super().__init__(title="Plan an event", timeout=900)
         self.cog = cog
         tz = tz or cog.tz
-        v = values or FormValues()
-        today = today or datetime.now(tz).date()
-        self.game = ui.TextInput(max_length=100, placeholder="e.g. World of Warcraft", default=v.game or None)
-        self.day = ui.Select(options=day_options(today, v.day), placeholder="Pick the day")
-        self.time = ui.Select(options=time_options(v.time))
-        # A form holds at most 5 fields. Dominik's picks: the reminder checkbox took the place of "Max. players"
-        # (still /event slots), and the duration took the place of the note (added with a button after planning,
-        # or /event note). Values set via /event survive "Fix it".
-        self.hours = ui.Select(options=duration_options(v.hours if v.hours in DURATIONS else "2"))
-        self.note_value = v.note
-        self.slots_value = v.slots
-        self.remind = ui.Checkbox(default=v.remind)
+        self.form = values
+        when = spelled_out(start_of(values, tz)) if values.day else "no day picked"
+        # A form holds at most 5 items: the picked date (text), game, duration, reminder, note.
+        self.add_item(ui.TextDisplay(f"📅 **{when}** ({zone_label(tz)})\n"
+                                     "-# Wrong day? Close this form and pick again above."))
+        self.game = ui.TextInput(max_length=100, placeholder="e.g. World of Warcraft", default=values.game or None)
+        self.hours = ui.Select(options=duration_options(values.hours or "2"))
+        self.remind = ui.Checkbox(default=values.remind)
+        self.note = ui.TextInput(required=False, max_length=150, placeholder="e.g. raid, need a healer",
+                                 default=values.note or None)
         self.add_item(ui.Label(text="Game", component=self.game))
-        self.add_item(ui.Label(text="Day", component=self.day))
-        self.add_item(ui.Label(text="Time", description=(f"In your time zone: {zone_label(tz)}" if tz.key != cog.tz.key
-                                            else f"In {zone_label(tz)}. Other zone? Use /timezone"), component=self.time))
         self.add_item(ui.Label(text="Duration", description="About how long it goes", component=self.hours))
         self.add_item(ui.Label(text="🔔 Reminder", description="DM everyone signed up shortly before it starts",
                                component=self.remind))
+        self.add_item(ui.Label(text="Note", description="Optional", component=self.note))
 
     def values(self) -> FormValues:
-        return FormValues(game=self.game.value.strip(), day=(self.day.values or [None])[0],
-                          time=(self.time.values or [DEFAULT_TIME])[0], note=self.note_value,
-                          slots=self.slots_value, remind=bool(self.remind.value),
-                          hours=(self.hours.values or ["2"])[0])
+        v = self.form
+        return FormValues(game=self.game.value.strip(), day=v.day, time=v.time, note=self.note.value.strip(),
+                          slots=v.slots, remind=bool(self.remind.value), hours=(self.hours.values or [v.hours])[0],
+                          session_id=v.session_id)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.cog.plan_from_form(interaction, self.values())
 
 
 class FixItView(ui.View):
-    """Under an error message: reopens the form with everything the member already entered."""
+    """Under an error message: reopens the date picker with everything the member already entered."""
 
-    def __init__(self, cog: Any, values: FormValues) -> None:
+    def __init__(self, cog: Any, values: FormValues, error: str | None = None) -> None:
         super().__init__(timeout=900)
         self.cog = cog
         self.form_values = values
+        self.error = error
 
     @ui.button(label="Fix it", emoji="✏️", style=discord.ButtonStyle.primary)
     async def fix(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        await interaction.response.send_modal(PlanModal(self.cog, self.form_values,
-                                                        tz=await self.cog.user_tz(interaction.user.id)))
+        await self.cog.open_picker(interaction, self.form_values, error=self.error, edit=True)
 
 
 # ---------------------------------------------------------------- time zone, asked once
@@ -191,7 +334,7 @@ class ZonePickView(ui.View):
 
     async def _pick(self, interaction: discord.Interaction, zone: str) -> None:
         await self.cog.bot.db.set_user_timezone(interaction.user.id, zone)
-        await interaction.response.send_modal(PlanModal(self.cog, tz=ZoneInfo(zone)))
+        await self.cog.open_picker(interaction, FormValues(), edit=True)
 
     @ui.button(label="Yes", emoji="✅", style=discord.ButtonStyle.success)
     async def confirm(self, interaction: discord.Interaction, button: ui.Button) -> None:
@@ -221,12 +364,16 @@ class NoteModal(ui.Modal, title="Note for your event"):
 
 
 class AddNoteView(ui.View):
-    """Under the "Planned ..." confirmation: the note left the form to make room for the duration."""
+    """Under the "Planned ..." confirmation: move it to another date or time, and add or edit the note."""
 
     def __init__(self, cog: Any, session_id: int, current: str | None) -> None:
         super().__init__(timeout=900)
         self.cog, self.session_id, self.current = cog, session_id, current
         self.note.label = "Edit the note" if current else "Add a note"
+
+    @ui.button(label="Change date or time", emoji="🗓️", style=discord.ButtonStyle.primary)
+    async def move(self, interaction: discord.Interaction, button: ui.Button) -> None:
+        await self.cog.open_move_form(interaction, self.session_id)
 
     @ui.button(label="Add a note", emoji="📝", style=discord.ButtonStyle.secondary)
     async def note(self, interaction: discord.Interaction, button: ui.Button) -> None:

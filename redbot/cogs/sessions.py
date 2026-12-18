@@ -20,8 +20,9 @@ from ..calendar_image import CalendarEntry, render_calendar_png
 from ..members import display_names
 from ..db import PlannedSession
 from ..server_cards import server_status_line
-from ..planner import CALENDAR_FILE, my_events_picker, render_calendar, render_session_card, view_hash
-from ..plan_form import (AFTER_MIDNIGHT, AddNoteView, FixItView, FormValues, PlanModal, ZonePickView, guess_zone, start_time,
+from ..planner import (CALENDAR_FILE, my_events_picker, render_all_upcoming, render_calendar, render_session_card,
+                       view_hash)
+from ..plan_form import (AddNoteView, DatePicker, FixItView, FormValues, ZonePickView, guess_zone, start_of,
                          zone_question)
 from ..timeparse import TimeParseError, all_zones, check_future, find_zone, parse_when, zone_label
 from ..journal import JournalEvent, JournalView, RangeError, date_range, journal_csv as build_journal_csv
@@ -86,7 +87,23 @@ class Sessions(commands.Cog):
             await interaction.response.send_message(zone_question(guess), view=ZonePickView(self, guess),
                                                     ephemeral=True)
             return
-        await interaction.response.send_modal(PlanModal(self, tz=await self.user_tz(interaction.user.id)))
+        await self.open_picker(interaction, FormValues())
+
+    async def open_picker(self, interaction: discord.Interaction, values: FormValues, error: str | None = None,
+                          edit: bool = False) -> None:
+        """The private date picker (design C). edit=True turns the message the button was on into the picker."""
+        tz = await self.user_tz(interaction.user.id)
+        busy: set = set()
+        if interaction.guild_id is not None:
+            busy = {datetime.fromtimestamp(s.starts_at, tz).date()
+                    for s in await self.bot.db.upcoming_planned(interaction.guild_id, time.time())
+                    if s.id != values.session_id}
+        view = DatePicker(self, values, tz, datetime.now(tz).date(), busy, error)
+        file = await asyncio.to_thread(view.file)
+        if edit:
+            await interaction.response.edit_message(content=None, view=view, attachments=[file])
+        else:
+            await interaction.response.send_message(view=view, file=file, ephemeral=True)
 
     # ------------------------------------------------------------------ /timezone
     @app_commands.command(name="timezone", description="Set your time zone for planning events")
@@ -176,11 +193,9 @@ class Sessions(commands.Cog):
             values = FormValues(game=game, note=note or "", slots=str(slots) if slots else "none", remind=remind,
                                 hours=str(hours or DEFAULT_SESSION_HOURS))
             if isinstance(when, datetime):
-                values.day, values.time = self._form_day_time(when.astimezone(tz))
-            text = ("That time has already passed. Pick a later time or another day." if isinstance(when, datetime)
-                    else str(e))
-            await interaction.response.send_message(f"{text}\nPress **Fix it** to change it.",
-                                                    view=FixItView(self, values), ephemeral=True)
+                local_when = when.astimezone(tz)
+                values.day, values.time = local_when.date().isoformat(), f"{local_when:%H:%M}"
+            await self._offer_fix(interaction, values, str(e))
             return
         await interaction.response.defer(ephemeral=True)
         resolved = await self.bot.resolver.resolve(game)
@@ -199,18 +214,76 @@ class Sessions(commands.Cog):
                          "minutes before it starts." if remind else "")
         await interaction.followup.send(
             f"Planned **{resolved.display_name}** for <t:{int(starts_at)}:F> (<t:{int(starts_at)}:R>). "
-            f"You're signed up. It's in the calendar in <#{channel_id}>." + reminder_note + event_note,
+            f"You're signed up. It's in the calendar in <#{channel_id}>." + reminder_note + event_note
+            + "\n-# Not the day you meant? Press **Change date or time**.",
             view=AddNoteView(self, planned.id, note), ephemeral=True)
+
+    async def _offer_fix(self, interaction: discord.Interaction, values: FormValues, error: str) -> None:
+        """Nothing is saved: the member gets the reason and a button that reopens the date picker filled in."""
+        await interaction.response.send_message(
+            f"⚠️ {error}\n**Nothing was saved.** Press **Fix it** to pick the date and time.",
+            view=FixItView(self, values, error), ephemeral=True)
 
     async def plan_from_form(self, interaction: discord.Interaction, values: FormValues) -> None:
         if not values.day:
-            await interaction.response.send_message("Please pick a day.", view=FixItView(self, values),
-                                                    ephemeral=True)
+            await self._offer_fix(interaction, values, "Please pick a day.")
             return
         slots = None if values.slots == "none" else int(values.slots)
-        tz = await self.user_tz(interaction.user.id)
-        await self.plan(interaction, values.game, start_time(values.day, values.time, tz),
+        await self.plan(interaction, values.game, start_of(values, await self.user_tz(interaction.user.id)),
                         values.note or None, slots, int(values.hours), remind=values.remind)
+
+    # ------------------------------------------------------------------ moving an event
+    async def _movable(self, interaction: discord.Interaction, session_id: int) -> PlannedSession | None:
+        """The event, if it can still be moved by this member; otherwise answers and returns None."""
+        s = await self.bot.db.get_planned(session_id)
+        if s is None or s.guild_id != interaction.guild_id or s.status != "planned" or s.ends_at <= time.time():
+            await interaction.response.send_message("That event doesn't exist any more or is already over.",
+                                                    ephemeral=True)
+            return None
+        if not self._can_cancel(interaction, s):
+            await interaction.response.send_message("Only the organizer or an admin can move this event.",
+                                                    ephemeral=True)
+            return None
+        return s
+
+    async def open_move_form(self, interaction: discord.Interaction, session_id: int) -> None:
+        """ "Change date or time": the date picker, set to the event's current date and time."""
+        s = await self._movable(interaction, session_id)
+        if s is None:
+            return
+        when = datetime.fromtimestamp(s.starts_at, await self.user_tz(interaction.user.id))
+        values = FormValues(game=s.game_name, day=when.date().isoformat(), time=f"{when:%H:%M}", note=s.note or "",
+                            remind=s.remind, hours=f"{(s.ends_at - s.starts_at) / 3600:g}", session_id=s.id)
+        await self.open_picker(interaction, values)
+
+    async def reschedule(self, interaction: discord.Interaction, session_id: int, start: datetime,
+                         hours: float) -> None:
+        s = await self._movable(interaction, session_id)
+        if s is None:
+            return
+        await interaction.response.defer(ephemeral=True)
+        starts_at = start.timestamp()
+        ends_at = starts_at + hours * 3600
+        moved = abs(starts_at - s.starts_at) >= 60
+        # reminded=0: the reminder DM goes out again before the new start.
+        await self.bot.db.update_planned(s.id, starts_at=starts_at, ends_at=ends_at, reminded=0)
+        if moved:
+            await self.bot.db.log_event(s.id, interaction.user.id, "moved", str(int(starts_at)))
+        log.info("%s moved event %s (%s) to %s", interaction.user, s.id, s.game_name, start.isoformat())
+        s = await self.bot.db.get_planned(s.id)
+        await self._move_event(s)
+        await self.sync_calendar(s.guild_id)
+        told = 0
+        if moved:
+            signups = await self.bot.db.signups(s.id)
+            for uid in {*signups.get("going", []), *signups.get("maybe", [])} - {interaction.user.id}:
+                told += await self._dm(uid, f"🗓️ **{s.game_name}** was moved to <t:{int(starts_at)}:F> "
+                                            f"(<t:{int(starts_at)}:R>). You're still signed up.")
+        await interaction.followup.send(
+            f"🗓️ **{discord.utils.escape_markdown(s.game_name)}** is now on <t:{int(starts_at)}:F> "
+            f"(<t:{int(starts_at)}:R>), about {hours:g} hour{'s' if hours != 1 else ''}."
+            + (f" I sent a DM to {told} member{'s' if told != 1 else ''} who signed up." if told else ""),
+            view=AddNoteView(self, s.id, s.note), ephemeral=True)
 
     async def set_note(self, interaction: discord.Interaction, session_id: int, note: str | None) -> None:
         """From the "Add a note" button under the confirmation (organizer only)."""
@@ -227,11 +300,6 @@ class Sessions(commands.Cog):
             f"📝 Note saved: „{discord.utils.escape_markdown(note)}“" if note else "📝 Note removed.", ephemeral=True)
         await self.sync_calendar(s.guild_id)
         await self._update_event_description(await self.bot.db.get_planned(s.id))
-
-    def _form_day_time(self, when: datetime) -> tuple[str, str]:
-        clock = f"{when:%H:%M}"
-        day = when.date() - timedelta(days=1) if clock in AFTER_MIDNIGHT else when.date()
-        return day.isoformat(), clock
 
     @app_commands.command(name="events", description="Show the upcoming planned events (just for you)")
     async def sessions(self, interaction: discord.Interaction) -> None:
@@ -365,6 +433,21 @@ class Sessions(commands.Cog):
             view = my_events_picker(mine, signups, await self.user_tz(interaction.user.id))
         await interaction.response.send_message(text, view=view, ephemeral=True)
 
+    async def show_all_upcoming(self, interaction: discord.Interaction, month: str | None = None,
+                                edit: bool = False) -> None:
+        """ "All upcoming": every planned event, not just the calendar's two weeks, in the member's time zone.
+        month ("2027-06"): only that month (offered when there are more events than fit in one list)."""
+        if interaction.guild_id is None:
+            await interaction.response.send_message("This only works inside a server.", ephemeral=True)
+            return
+        planned = await self.bot.db.upcoming_planned(interaction.guild_id, time.time())
+        signups = {s.id: await self.bot.db.signups(s.id) for s in planned}
+        view = render_all_upcoming(planned, signups, time.time(), await self.user_tz(interaction.user.id), month)
+        if edit:
+            await interaction.response.edit_message(view=view)
+        else:
+            await interaction.response.send_message(view=view, ephemeral=True)
+
     async def handle_session_button(self, interaction: discord.Interaction, action: str, session_id: int) -> None:
         s = await self.bot.db.get_planned(session_id)
         if s is None or s.guild_id != interaction.guild_id:
@@ -387,6 +470,9 @@ class Sessions(commands.Cog):
             await self.bot.db.set_signup(s.id, uid, "maybe")
         elif action == "out":
             await self.bot.db.set_signup(s.id, uid, None)
+        elif action == "move":
+            await self.open_move_form(interaction, s.id)
+            return
         elif action == "cancel":
             if not self._can_cancel(interaction, s):
                 await interaction.response.send_message("Only the organizer or an admin can cancel this.",
@@ -471,6 +557,17 @@ class Sessions(commands.Cog):
             await event.edit(description=self._event_description(s)[:1000])
         except discord.HTTPException:
             log.info("Could not update Discord event %s", s.event_id)
+
+    async def _move_event(self, s: PlannedSession) -> None:
+        guild = self.bot.get_guild(s.guild_id)
+        if not s.event_id or guild is None:
+            return
+        try:
+            event = guild.get_scheduled_event(s.event_id) or await guild.fetch_scheduled_event(s.event_id)
+            await event.edit(start_time=datetime.fromtimestamp(s.starts_at, timezone.utc),
+                             end_time=datetime.fromtimestamp(s.ends_at, timezone.utc))
+        except discord.HTTPException:
+            log.info("Could not move Discord event %s", s.event_id)
 
     async def _cancel_event(self, s: PlannedSession) -> None:
         guild = self.bot.get_guild(s.guild_id)

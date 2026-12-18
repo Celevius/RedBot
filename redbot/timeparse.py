@@ -9,7 +9,7 @@ import re
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-MAX_DAYS_AHEAD = 120
+MAX_DAYS_AHEAD = 400  # Luna 2026-12-18: events months ahead must work (was 120); 400 = same day next year
 
 WEEKDAYS = {
     0: ("monday", "mon", "mo", "montag"),

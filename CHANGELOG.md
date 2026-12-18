@@ -8,6 +8,23 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
 
 ## [Unreleased]
 
+### Added
+- **📋 All upcoming** button on the event calendar (Luna): every planned event, also the ones months ahead that the
+  two-week picture doesn't show, grouped by month with weekday, date and time in your own time zone, just for you.
+  A menu opens any event's card; with more than 25 events a month menu comes first.
+- **🗓️ Change date or time** (organizer and admins): under the "Planned ..." answer and on the event's card. Moving
+  an event updates the calendar and the Discord event, sends the reminder again before the new start, DMs everyone
+  signed up and is recorded in the event journal.
+
+### Changed
+- **Plan an event starts with a date picker** (Luna: the time list started at 10:00, the day list reached only 25
+  days ahead and had no year, so an event 6 months away meant endless scrolling; Dominik picked design C). A private
+  message shows the month as a picture (dots on days that already have events) with menus for the month (next 12),
+  the day, the hour (00-23) and the minutes (:00/:15/:30/:45). Nothing is typed, so nothing can be wrong, and a time
+  that has already passed is caught before the form opens. Then a short form asks for game, duration, reminder and,
+  back again, the **note**.
+- Events can be planned up to **400 days** ahead (was 120), in the form and in `/event`.
+
 ## [0.22.1] - 2026-12-18
 
 ### Fixed
