@@ -208,6 +208,7 @@ class Recap:
     stats: Stats
     new_games: list[NewGame] = field(default_factory=list)
     events: int = 0
+    label: str | None = None  # fixed title, e.g. "Last 7 days" for /stats
 
     @property
     def days(self) -> int:
@@ -220,7 +221,9 @@ class Recap:
 
     @property
     def title(self) -> str:
-        """Short title for the picture: 'December recap', 'Week 51 recap', 'Last 14 days'."""
+        """Short title for the picture: 'December recap', 'Week 51 recap', 'Last 7 days' (from /stats)."""
+        if self.label:
+            return self.label
         if self.whole_month:
             return f"{self.since:%B} recap"
         if self.days == 7 and self.since.weekday() == 0:
@@ -235,7 +238,8 @@ class Recap:
 
     @property
     def range_label(self) -> str:
-        last = self.until - timedelta(days=1)
+        midnight = self.until.hour == self.until.minute == self.until.second == 0
+        last = self.until - timedelta(days=1) if midnight else self.until  # /stats runs up to now
         if self.since.year == last.year:
             return f"{self.since.day} {self.since:%b} – {last.day} {last:%b} {last.year}"
         return f"{self.since.day} {self.since:%b} {self.since.year} – {last.day} {last:%b} {last.year}"

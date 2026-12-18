@@ -53,13 +53,16 @@ class RecapCog(commands.Cog, name="Recap"):
         return self._banners
 
     # ------------------------------------------------------------------ numbers + picture
-    async def make(self, guild_id: int, since: datetime, until: datetime) -> tuple[Recap, dict[int, str], bytes]:
+    async def make(self, guild_id: int, since: datetime, until: datetime,
+                   label: str | None = None) -> tuple[Recap, dict[int, str], bytes]:
+        """The recap's numbers, member names and poster. Also used by /stats (label = its period name)."""
         db = self.bot.db
         s, u = since.timestamp(), until.timestamp()
         entries = await db.play_entries(guild_id, s, u)
         first = await db.first_play_at(guild_id)
         recap = build_recap(entries, await db.games_played_before(guild_id, s), since, until,
                             await db.count_events(guild_id, s, u), history_before=first is not None and first < s)
+        recap.label = label
         wanted = {p.user_id for p in recap.stats.players[:5]} | {n.first_user for n in recap.new_games}
         names = await display_names(self.bot, guild_id, wanted)
         art: dict[str, bytes | None] = {}

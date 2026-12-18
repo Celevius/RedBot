@@ -258,3 +258,24 @@ async def test_admin_has_recap_commands(bot):
     group = next(c for c in admin.redbot.commands if c.name == "recap")
     assert {c.name for c in group.commands} == {"setup", "now", "off"}
     assert not any(c.name == "stats" for c in admin.redbot.commands)
+
+
+async def test_stats_command_shows_the_poster(bot):
+    stats = bot.get_cog("Stats")
+    now = time.time()
+    await bot.db.conn.execute(
+        "INSERT INTO play_log (guild_id, user_id, game_key, game_name, source, started_at, ended_at) "
+        "VALUES (1, 10, 'wow', 'World of Warcraft', 'auto', ?, ?)", (now - 7200, now - 3600))
+    await bot.db.conn.commit()
+    i = MagicMock(guild_id=1, app_permissions=SimpleNamespace(attach_files=True))
+    i.response.defer = AsyncMock()
+    i.followup.send = AsyncMock()
+    await stats.stats.callback(stats, i, "week", None)
+    kwargs = i.followup.send.await_args.kwargs
+    assert kwargs["file"].filename == "recap.png"
+    text = str(kwargs["view"].to_components())
+    assert "attachment://recap.png" in text and "<@10>" in text and "Last 7 days" in text
+
+    i.app_permissions = SimpleNamespace(attach_files=False)  # no picture allowed: the old text card
+    await stats.stats.callback(stats, i, "all", None)
+    assert "file" not in i.followup.send.await_args.kwargs

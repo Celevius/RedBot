@@ -142,8 +142,9 @@ are known; those lines say "from before the journal started".
 ### Stats
 
 `/stats` shows the most-played games (hours and number of players) and the most active members of the last
-7 days, 30 days or all time. `/stats member:@someone` shows one member's games. For a regular post in a channel,
-see the activity recap below.
+7 days, 30 days or all time, as the same poster picture as the activity recap below (if the bot may attach files
+in that channel, otherwise as text). `/stats member:@someone` shows one member's games as a text card. For a
+regular post in a channel, see the activity recap below.
 
 Play time comes from automatic detection only. Manual entries (`/playing`, **Add a game**) say "I'm playing this
 these days" and can stay on the board for days, so they don't count as play time. A single stretch counts

@@ -3,6 +3,7 @@ activity recap (cogs/recap.py). Play time comes from the now-playing board's ent
 
 from __future__ import annotations
 
+import io
 import logging
 import time
 from datetime import datetime, timezone
@@ -13,6 +14,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 
 from ..members import display_names
+from ..recap import RECAP_FILE, render_recap
 from ..stats import aggregate, render_member_stats, render_stats
 
 log = logging.getLogger(__name__)
@@ -53,6 +55,18 @@ class Stats(commands.Cog):
         label, days = PERIODS.get(period, PERIODS["week"])
         until = time.time()
         since = until - days * 86400 if days else 0
+        recap = self.bot.get_cog("Recap")
+        perms = getattr(interaction, "app_permissions", None)
+        if member is None and recap is not None and getattr(perms, "attach_files", False):
+            # Server-wide stats look like the recap post (Dominik 2026-12-18): poster picture + clickable names.
+            tz = self.tz
+            start = since or (await self.bot.db.first_play_at(interaction.guild_id) or until)
+            result, _, png = await recap.make(interaction.guild_id, datetime.fromtimestamp(start, tz),
+                                              datetime.fromtimestamp(until, tz), label=label)
+            view = render_recap(result, True, None)
+            await interaction.followup.send(view=view, file=discord.File(io.BytesIO(png), filename=RECAP_FILE),
+                                            allowed_mentions=discord.AllowedMentions.none())
+            return
         view = await self.build(interaction.guild_id, since, until, label, member)
         await interaction.followup.send(view=view, allowed_mentions=discord.AllowedMentions.none())
 

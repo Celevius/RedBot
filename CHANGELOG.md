@@ -17,6 +17,8 @@ New notes go under **[Unreleased]**. The version number is set automatically whe
   shows a preview or posts it right away, `/redbot recap off` stops it.
 
 ### Changed
+- **`/stats` shows the recap's poster picture** (Dominik) for the last 7 days, 30 days or all time.
+  `/stats member:@someone` stays a text card, and without Attach Files the server stats stay text too.
 - The recap **replaces the weekly stats post**. `/redbot stats weekly` is gone; servers that used it switch to a
   recap in the same channel, every Monday at 10:00, so nothing changes for members until an admin changes it.
 
