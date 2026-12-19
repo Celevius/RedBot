@@ -158,9 +158,9 @@ stores it encrypted, like the game server passwords.
 - Options: `channel:#raids` imports only events posted in that channel (`all_channels:True` undoes it),
   `game:World of Warcraft` gives imported events that game's picture and colour (`game:none` removes it),
   `stop:True` turns the import off and takes upcoming Raid-Helper events off the calendar. Without options the
-  command fetches right away and says how many events it sees, or what went wrong (e.g. a key that Raid-Helper
-  no longer accepts; the bot log says it too, once).
-- The bot's host must be able to reach `raid-helper.dev` over HTTPS.
+  command fetches right away and says how many events it sees, or what went wrong, with Raid-Helper's own
+  reason when it gives one (e.g. a key that Raid-Helper no longer accepts; the bot log says it too, once).
+- RedBot uses Raid-Helper's current API (v4). The bot's host must be able to reach `raid-helper.dev` over HTTPS.
 
 ### Event journal (admins)
 
