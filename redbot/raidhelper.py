@@ -14,6 +14,8 @@ This module has no Discord code: it turns API answers into ImportedEvent objects
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import time
 from dataclasses import dataclass, field
@@ -23,7 +25,15 @@ import aiohttp
 log = logging.getLogger(__name__)
 
 SOURCE = "raidhelper"
-API_URL = "https://raid-helper.dev/api/v3/servers/{guild_id}/events"
+# v4 is the current API (v3 answered 404 on the first real run, 2026-12-19). v3 stays as a fallback.
+# Raid-Helper's docs (Dominik's PDF, 2026-12-19) list only v4. Their development site shows raid-helper.xyz; the
+# official one is raid-helper.dev.
+API_URLS = ("https://raid-helper.dev/api/v4/servers/{guild_id}/events",
+            "https://raid-helper.dev/api/v3/servers/{guild_id}/events")
+# One event with all its data (sign-ups included). Documented as not needing the key.
+EVENT_URL = "https://raid-helper.dev/api/v4/events/{event_id}"
+DETAIL_GAP_SECONDS = 0.6     # Raid-Helper allows about 10 requests per 5 seconds
+MAX_REASON = 200
 # Raid-Helper's own Discord bot account. Its posts and deletions trigger an early refresh.
 RAIDHELPER_BOT_ID = 579155972115660803
 DEFAULT_HOURS = 2            # Raid-Helper events without an end time
@@ -140,39 +150,106 @@ def parse_events(data: dict, channel_id: int | None = None) -> list[ImportedEven
 
 
 async def fetch_events(session: aiohttp.ClientSession, guild_id: int, api_key: str,
-                       channel_id: int | None = None, now: float | None = None) -> list[ImportedEvent]:
+                       channel_id: int | None = None, now: float | None = None,
+                       details: dict | None = None) -> list[ImportedEvent]:
     """Every Raid-Helper event of the server that hasn't long started, with its sign-ups.
-    Raises RaidHelperError when the answer can't be trusted (then nothing may be treated as deleted)."""
+    Raises RaidHelperError when the answer can't be trusted (then nothing may be treated as deleted).
+    details: a dict kept by the caller between calls; caches the sign-ups fetched one event at a time when the list
+    has none (v4's list holds "general data"), keyed by event id and Raid-Helper's lastUpdated."""
     now = now or time.time()
     headers = {"Authorization": api_key, "IncludeSignUps": "true",
                "StartTimeFilter": str(int(now - LOOK_BACK_SECONDS))}
     if channel_id:
         headers["ChannelFilter"] = str(channel_id)
-    events: list[ImportedEvent] = []
+    raw_events: list[dict] = []
+    urls = list(API_URLS)
     page = 1
     while True:
         try:
-            async with session.get(API_URL.format(guild_id=guild_id), headers={**headers, "Page": str(page)},
+            async with session.get(urls[0].format(guild_id=guild_id), headers={**headers, "Page": str(page)},
                                    timeout=aiohttp.ClientTimeout(total=20)) as resp:
-                if resp.status in (401, 403):
-                    raise RaidHelperError(resp.status, "Raid-Helper refused the API key. Get a new one from "
-                                                       "Raid-Helper and set it again.")
-                if resp.status == 429:
-                    raise RaidHelperError(429, "Raid-Helper says we asked too often. I'll try again later.")
-                if resp.status != 200:
-                    raise RaidHelperError(resp.status, f"Raid-Helper answered with error {resp.status}.")
-                data = await resp.json(content_type=None)
-        except RaidHelperError:
-            raise
-        except (aiohttp.ClientError, TimeoutError, ValueError) as e:
+                status = resp.status
+                body = await resp.text()
+        except (aiohttp.ClientError, TimeoutError) as e:
             raise RaidHelperError(0, f"Couldn't reach Raid-Helper ({type(e).__name__}).") from e
+        if status == 404 and page == 1 and len(urls) > 1:
+            log.info("Raid-Helper %s answered 404 (%s), trying %s", urls[0], reason(body), urls[1])
+            urls.pop(0)
+            continue
+        if status in (401, 403):
+            raise RaidHelperError(status, "Raid-Helper refused the API key. Get a new one from Raid-Helper and set "
+                                          "it again." + _said(body))
+        if status == 429:
+            raise RaidHelperError(429, "Raid-Helper says we asked too often. I'll try again later.")
+        if status != 200:
+            raise RaidHelperError(status, f"Raid-Helper answered with error {status}." + _said(body))
+        try:
+            data = json.loads(body)
+        except ValueError as e:
+            raise RaidHelperError(200, "Raid-Helper sent an answer I don't understand." + _said(body)) from e
         if not isinstance(data, dict):
             raise RaidHelperError(200, "Raid-Helper sent an answer I don't understand.")
-        events += parse_events(data, channel_id)
+        raw_events += [r for r in data.get("postedEvents") or [] if isinstance(r, dict)]
         pages = _int(data.get("pages")) or 1
         if page >= pages or page >= MAX_PAGES:
             if page < pages:
                 # Can't see everything: don't let missing events look deleted.
                 raise RaidHelperError(200, f"Raid-Helper has more than {MAX_PAGES} pages of events.")
-            return events
+            break
         page += 1
+    events = parse_events({"postedEvents": raw_events}, channel_id)
+    raw_by_id = {str(_int(r.get("id"))): r for r in raw_events}
+    cache = details if details is not None else {}
+    for event in events:
+        raw = raw_by_id.get(event.id, {})
+        if "signUps" in raw:
+            continue
+        key = (event.id, raw.get("lastUpdated"))
+        if key not in cache:
+            cache[key] = await _fetch_signups(session, event.id, api_key)
+        event.signups = dict(cache[key])
+    wanted = {(e.id, raw_by_id.get(e.id, {}).get("lastUpdated")) for e in events}
+    for key in [k for k in cache if k not in wanted]:
+        del cache[key]   # old versions and events that are gone
+    return events
+
+
+async def _fetch_signups(session: aiohttp.ClientSession, event_id: str, api_key: str) -> dict[int, str]:
+    """Sign-ups of one event, from its full data."""
+    await asyncio.sleep(DETAIL_GAP_SECONDS)
+    try:
+        async with session.get(EVENT_URL.format(event_id=event_id), headers={"Authorization": api_key},
+                               timeout=aiohttp.ClientTimeout(total=20)) as resp:
+            status = resp.status
+            body = await resp.text()
+    except (aiohttp.ClientError, TimeoutError) as e:
+        raise RaidHelperError(0, f"Couldn't reach Raid-Helper ({type(e).__name__}).") from e
+    if status != 200:
+        raise RaidHelperError(status, f"Raid-Helper answered with error {status} for event {event_id}." + _said(body))
+    try:
+        data = json.loads(body)
+    except ValueError as e:
+        raise RaidHelperError(200, "Raid-Helper sent an answer I don't understand." + _said(body)) from e
+    data = data.get("event", data) if isinstance(data, dict) else {}
+    event = parse_event({"title": "x", "startTime": 1, **data, "id": event_id}) if isinstance(data, dict) else None
+    return event.signups if event else {}
+
+
+def reason(body: str) -> str:
+    """What Raid-Helper wrote with an error, short and on one line (its JSON "reason"/"message" if it has one)."""
+    text = (body or "").strip()
+    try:
+        data = json.loads(text)
+        if isinstance(data, dict):
+            text = str(data.get("reason") or data.get("message") or data.get("error") or text)
+    except ValueError:
+        pass
+    text = " ".join(text.split())
+    if text.lstrip().startswith("<"):
+        return ""  # an HTML error page says nothing useful
+    return text if len(text) <= MAX_REASON else text[:MAX_REASON - 1] + "…"
+
+
+def _said(body: str) -> str:
+    text = reason(body)
+    return f" Raid-Helper said: “{text}”" if text else ""

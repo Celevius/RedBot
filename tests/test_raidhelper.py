@@ -1,5 +1,6 @@
 """Raid-Helper import: parsing the API answer, and the sync into the event calendar on a real RedBot."""
 
+import json
 import sqlite3
 import sys
 import time
@@ -62,11 +63,11 @@ def test_channel_filter():
 
 
 class FakeResponse:
-    def __init__(self, status, data=None):
-        self.status, self._data = status, data
+    def __init__(self, status, data=None, text=None):
+        self.status, self._data, self._text = status, data, text
 
-    async def json(self, content_type=None):
-        return self._data
+    async def text(self):
+        return self._text if self._text is not None else json.dumps(self._data)
 
     async def __aenter__(self):
         return self
@@ -91,15 +92,51 @@ async def test_fetch_reads_every_page_with_the_key():
     events = await fetch_events(session, 42, "secret", now=NOW)
     assert [e.id for e in events] == ["1", "2"]
     url, headers = session.calls[0]
-    assert url == "https://raid-helper.dev/api/v3/servers/42/events"
+    assert url == "https://raid-helper.dev/api/v4/servers/42/events"
     assert headers["Authorization"] == "secret" and headers["IncludeSignUps"] == "true"
     assert [h["Page"] for _, h in session.calls] == ["1", "2"]
+
+
+async def test_fetch_uses_v4_and_falls_back_to_v3_on_404():
+    session = FakeSession(FakeResponse(404, {"status": "failed", "reason": "Not found"}),
+                          FakeResponse(200, {"postedEvents": [raw_event("1")]}))
+    events = await fetch_events(session, 42, "secret", now=NOW)
+    assert [e.id for e in events] == ["1"]
+    assert [url for url, _ in session.calls] == ["https://raid-helper.dev/api/v4/servers/42/events",
+                                                 "https://raid-helper.dev/api/v3/servers/42/events"]
+
+
+async def test_error_shows_what_raidhelper_said():
+    session = FakeSession(FakeResponse(404, {"reason": "Server not found"}), FakeResponse(404, text="<html>..."))
+    with pytest.raises(RaidHelperError) as e:
+        await fetch_events(session, 42, "secret", now=NOW)
+    assert e.value.message == "Raid-Helper answered with error 404."   # the HTML page adds nothing
+    session = FakeSession(FakeResponse(404, {"reason": "nope"}), FakeResponse(401, {"reason": "Invalid API key"}))
+    with pytest.raises(RaidHelperError) as e:
+        await fetch_events(session, 42, "secret", now=NOW)
+    assert "“Invalid API key”" in e.value.message
+
+
+async def test_signups_come_from_the_single_event_when_the_list_has_none(monkeypatch):
+    monkeypatch.setattr(raidhelper, "DETAIL_GAP_SECONDS", 0)
+    listed = raw_event("7", lastUpdated=5)
+    del listed["signUps"]
+    detail = FakeResponse(200, {**raw_event("7"), "signUps": [{"userId": "20", "className": "Tank"},
+                                                             {"userId": "21", "className": "Tentative"}]})
+    session = FakeSession(FakeResponse(200, {"postedEvents": [listed]}), detail,
+                          FakeResponse(200, {"postedEvents": [listed]}))
+    cache = {}
+    first = await fetch_events(session, 42, "secret", now=NOW, details=cache)
+    assert first[0].signups == {20: "going", 21: "maybe"}
+    assert session.calls[1][0] == "https://raid-helper.dev/api/v4/events/7"
+    second = await fetch_events(session, 42, "secret", now=NOW, details=cache)   # unchanged: no second detail call
+    assert second[0].signups == first[0].signups and len(session.calls) == 3
 
 
 @pytest.mark.parametrize("status,words", [(401, "refused the API key"), (429, "too often"), (500, "error 500")])
 async def test_fetch_errors_say_what_is_wrong(status, words):
     with pytest.raises(RaidHelperError) as e:
-        await fetch_events(FakeSession(FakeResponse(status)), 42, "bad", now=NOW)
+        await fetch_events(FakeSession(FakeResponse(status, text="")), 42, "bad", now=NOW)
     assert words in e.value.message and e.value.status == status
 
 
@@ -130,7 +167,7 @@ def serve(monkeypatch, *answers):
     """Each call of fetch_events returns the next answer (a list of events, or an exception to raise)."""
     queue = list(answers)
 
-    async def fake(session, guild_id, key, channel_id=None, now=None):
+    async def fake(session, guild_id, key, channel_id=None, now=None, details=None):
         answer = queue.pop(0)
         if isinstance(answer, Exception):
             raise answer
