@@ -8,14 +8,17 @@ version section of CHANGELOG.md, deletes the files, and then tags and releases t
 Usage:
   python scripts/release_info.py version              -> prints the current version, e.g. 0.2.0
   python scripts/release_info.py notes [VERSION]      -> prints that version's CHANGELOG section
-  python scripts/release_info.py pending             -> prints the notes the next release would get
+  python scripts/release_info.py pending             -> prints the notes the next release would get (including
+                                                         lines made from PR titles for code merged without notes)
   python scripts/release_info.py check                -> fails if version files, the CHANGELOG or a file in
                                                          changes/ is inconsistent
   python scripts/release_info.py check-pr BASE_REF    -> like check, and fails if the PR changed the version or
                                                          wrote notes into CHANGELOG.md compared to BASE_REF
-                                                         (e.g. origin/main)
+                                                         (e.g. origin/main), or changed code without adding notes
   python scripts/release_info.py prepare [--bump auto|patch|minor|major] [--date YYYY-MM-DD]
-                                                      -> if changes/ has notes: picks the next version, merges
+                                                      -> if there are notes (changes/ files, or code merged
+                                                         without notes since the last tag): picks the next
+                                                         version, merges
                                                          the notes into CHANGELOG.md under it, deletes the
                                                          files and updates every version file. Prints the new
                                                          version (nothing if there are no notes).
@@ -32,6 +35,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHANGES_DIR = "changes"
+# A pull request that changes any of these must add release notes in changes/ (README/tests/docs alone need none).
+CODE_PATHS = ("redbot/", "scripts/", "Dockerfile", "docker-compose", "requirements", "pyproject.toml")
 # Legacy: notes used to be written under this heading in CHANGELOG.md. They are still released if present,
 # but pull requests may no longer add any (that is what made parallel pull requests collide).
 UNRELEASED = "## [Unreleased]"
@@ -85,7 +90,7 @@ def fragment_files(root: Path = ROOT) -> list[Path]:
     def added_at(f: Path) -> int:
         try:
             out = subprocess.run(["git", "log", "--diff-filter=A", "--format=%ct", "--", str(f.relative_to(root))],
-                                 cwd=root, capture_output=True, text=True, check=True).stdout.split()
+                                 cwd=root, capture_output=True, text=True, encoding="utf-8", check=True).stdout.split()
             return int(out[-1]) if out else 2**62  # not committed yet: last
         except (OSError, subprocess.CalledProcessError, ValueError):
             return 2**62
@@ -136,13 +141,68 @@ def merge_notes(texts: list[str]) -> str:
     return "\n\n".join(f"### {name}\n" + "\n".join(merged[name]) for name in order)
 
 
-def pending_notes(root: Path = ROOT) -> str:
-    """Everything the next release would contain: legacy [Unreleased] notes, then the files in changes/."""
+def is_code(path: str) -> bool:
+    """Files that change what runs on the server (a change to them needs release notes)."""
+    return path.startswith(CODE_PATHS)
+
+
+def _adds_notes(rows: list[list[str]]) -> bool:
+    return any(r[0][:1] in ("A", "M") and r[-1].startswith(f"{CHANGES_DIR}/")
+               and not r[-1].lower().endswith("readme.md") for r in rows) \
+        or any(r[-1] == "CHANGELOG.md" for r in rows)
+
+
+def _name_status(root: Path, *revs: str) -> list[list[str]]:
+    return [line.split("\t") for line in _git(root, "diff", "--name-status", *revs).splitlines() if line.strip()]
+
+
+def auto_notes(root: Path = ROOT) -> str:
+    """Notes for merged code changes that came without release notes, made from their pull request titles.
+
+    Safety net, so a forgotten notes file never needs a second pull request: every pull request merged since
+    the last release tag that changed code but added no file in changes/ gets a line from its title.
+    Returns "" outside a git repository or when there is nothing to add.
+    """
+    try:
+        tag = _git(root, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", "HEAD").strip()
+        log = _git(root, "log", "--first-parent", "--format=%H%x1f%P%x1f%s%x1f%b%x1e", f"{tag}..HEAD")
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+    lines = []
+    for entry in reversed([e.strip("\n") for e in log.split("\x1e") if e.strip()]):
+        sha, parents, subject, body = (entry.split("\x1f") + ["", "", "", ""])[:4]
+        if re.match(r"Release v\d", subject):
+            continue
+        parent = parents.split()[0] if parents.split() else None
+        if not parent:
+            continue
+        rows = _name_status(root, parent, sha)
+        has_code = any(is_code(r[-1]) for r in rows)
+        if _adds_notes(rows) and not has_code:
+            lines = []  # a notes-only follow-up already describes the earlier changes
+            continue
+        if not has_code or _adds_notes(rows):
+            continue
+        merge = re.match(r"Merge pull request #(\d+)", subject)
+        if merge:
+            title = (body.strip().splitlines() or [subject])[0].strip()
+            lines.append(f"- {title} (#{merge.group(1)})")
+        else:
+            lines.append(f"- {subject.strip()}")
+    return "### Changed\n" + "\n".join(lines) if lines else ""
+
+
+def pending_notes(root: Path = ROOT, auto: bool = True) -> str:
+    """Everything the next release would contain: legacy [Unreleased] notes, the files in changes/, and
+    (with auto) lines for merged code changes that came without notes."""
     texts = []
     legacy = unreleased_notes(_read("CHANGELOG.md", root))
     if legacy:
         texts.append(legacy)
     texts += [f.read_text(encoding="utf-8") for f in fragment_files(root)]
+    generated = auto_notes(root) if auto else ""
+    if generated:
+        texts.append(generated)
     return merge_notes(texts)
 
 
@@ -212,11 +272,11 @@ def problems(root: Path = ROOT) -> list[str]:
 
 
 def _git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=True).stdout
 
 
 def pr_problems(base_ref: str, root: Path = ROOT) -> list[str]:
-    found = problems(root)
+    found = problems(root) + missing_notes(base_ref, root)
     base = _git(root, "show", f"{base_ref}:pyproject.toml")
     if version_from_pyproject(base) != version(root):
         found.append(f"This pull request changes the version ({version_from_pyproject(base)} -> {version(root)}). "
@@ -230,19 +290,17 @@ def pr_problems(base_ref: str, root: Path = ROOT) -> list[str]:
     return found
 
 
-def pr_warnings(base_ref: str, root: Path = ROOT) -> list[str]:
-    """Code changed but no new notes: probably forgotten (a README-only change needs none)."""
+def missing_notes(base_ref: str, root: Path = ROOT) -> list[str]:
+    """Code changed but no notes file added: fails the pull request (README/test-only changes need none)."""
     try:
-        changed = _git(root, "diff", "--name-status", f"{base_ref}...HEAD").splitlines()
+        rows = _name_status(root, f"{base_ref}...HEAD")
     except (OSError, subprocess.CalledProcessError):
         return []
-    rows = [line.split("\t") for line in changed if line.strip()]
-    code = [r[-1] for r in rows if r[-1].startswith(("redbot/", "scripts/", "Dockerfile", "docker-compose"))]
-    notes_added = [r[-1] for r in rows if r[0][0] in "AM" and r[-1].startswith(f"{CHANGES_DIR}/")
-                   and not r[-1].lower().endswith("readme.md")]
-    if code and not notes_added:
+    code = [r[-1] for r in rows if is_code(r[-1]) and r[-1] not in ("pyproject.toml",)]
+    if code and not _adds_notes(rows):
         return [f"This pull request changes code ({code[0]}{' ...' if len(code) > 1 else ''}) but adds no release "
-                f"notes. Add a file in {CHANGES_DIR}/ (see changes/README.md), or nothing is released."]
+                f"notes. Add a file in {CHANGES_DIR}/ to THIS pull request (see changes/README.md); "
+                "never a separate pull request just for notes."]
     return []
 
 
@@ -275,8 +333,6 @@ def main(argv: list[str]) -> int:
         if not args:
             print("check-pr needs a base ref, e.g. origin/main", file=sys.stderr)
             return 2
-        for w in pr_warnings(args[0]):
-            print(f"::warning::{w}")
         return _report(pr_problems(args[0]))
     elif cmd == "prepare":
         opts = dict(zip(args[::2], args[1::2]))
