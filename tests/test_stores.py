@@ -73,8 +73,6 @@ def test_normalize_money_and_ids():
     assert stores.ms_id("https://www.xbox.com/de-DE/games/store/deep-rock-galactic/9NHFVWX1V7QJ") == "9NHFVWX1V7QJ"
     assert stores.ms_id("https://www.xbox.com/en-gb/games/store/_/bx3m8l83bbrw?x=1") == "BX3M8L83BBRW"
     assert stores.ms_id("https://store.steampowered.com/app/123456789012/") is None
-    assert stores.battlenet_url("https://eu.shop.battle.net/de-de/product/x") and \
-        stores.battlenet_url("https://store.steampowered.com/app/1/") is None
 
 
 async def test_gog_finds_the_exact_title_and_its_sale():
@@ -116,7 +114,7 @@ def gog(price, amount, cut=0, regular=None, shop="GOG"):
             "amount": amount, "id": "the_slug"}
 
 
-async def test_fetch_compares_steam_gog_microsoft_and_adds_battlenet(db, monkeypatch):
+async def test_fetch_compares_steam_gog_microsoft_store(db, monkeypatch):
     steam = {"DE": {"final": "29,99€", "initial": "", "discount": 0}, "GB": {"final": "£24.99", "discount": 0}}
     monkeypatch.setattr(prices_module, "lookup_steam_price", AsyncMock(side_effect=lambda s, a, c: steam[c]))
     monkeypatch.setattr(stores, "gog_price", AsyncMock(side_effect=lambda s, c, title=None, slug=None: dict(
@@ -124,18 +122,16 @@ async def test_fetch_compares_steam_gog_microsoft_and_adds_battlenet(db, monkeyp
     monkeypatch.setattr(stores, "ms_find", AsyncMock(return_value="9NCBL78CG9N7"))
     monkeypatch.setattr(stores, "ms_price", AsyncMock(return_value=None))
     game = Game("drg", "Deep Rock Galactic", None, "https://store.steampowered.com/app/548430/", False, 0)
-    await db.set_store_link("drg", "Battle.net", "https://eu.shop.battle.net/drg")
     prices, answered = await fetch(object(), db, game, {})
     assert answered and prices["ids"] == {"GOG": "the_slug", "Microsoft Store": "9NCBL78CG9N7"}
     assert [d["shop"] for d in prices["stores"]["DE"]["deals"]] == ["GOG", "Steam"]
-    assert prices["links"] == [{"shop": "Battle.net", "url": "https://eu.shop.battle.net/drg"}]
-    assert compare(prices) and store_count(prices) == 3
+    assert "links" not in prices and compare(prices) and store_count(prices) == 2
     assert price_line(prices) == "💶 **Best price:** **-35% 19,49€ · £16.24** at [GOG](https://gog/x) · Steam 29,99€"
     assert sale_badge(prices) == "-35% at GOG"
     text = all_prices_text("Deep Rock Galactic", prices, time.time())
     assert "[GOG](https://gog/x): **-35%** **19,49€ · £16.24** (was ~~29,99€ · £24.99~~)" in text
     assert "[Steam](https://store.steampowered.com/app/548430/): **29,99€ · £24.99**" in text
-    assert "[Battle.net](https://eu.shop.battle.net/drg): see the price on the store page" in text
+    assert "[Microsoft Store](" not in text  # no price there: not shown (Dominik)
     # The Microsoft id is remembered: no second search.
     await fetch(object(), db, game, prices)
     assert stores.ms_find.await_count == 1
@@ -157,7 +153,7 @@ async def test_admin_can_hide_a_store_and_a_silent_store_keeps_its_old_price(db,
 async def test_only_steam_keeps_the_old_steam_line():
     prices = {"DE": {"final": "29,99€", "discount": 0}, "GB": {"final": "£24.99", "discount": 0},
               "stores": {"DE": {"deals": [{"shop": "Steam", "price": "29,99€", "regular": None, "cut": 0,
-                                           "url": None, "amount": 29.99}]}}, "links": []}
+                                           "url": None, "amount": 29.99}]}}}
     assert price_line(prices) == "💶 Steam: 29,99€ · £24.99" and not compare(prices) and sale_badge(prices) is None
     assert prices_module.amount_of("1.234,50€") == 1234.5 and prices_module.amount_of("£12.49") == 12.49
     assert prices_module.amount_of("29€") == 29.0 and prices_module.amount_of("free") is None

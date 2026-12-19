@@ -1,8 +1,9 @@
 """Game prices on the board cards and Blackboard notes.
 
 - Steam prices come from the Steam store (since 0.27).
-- GOG and Microsoft Store prices are asked directly (stores.py), and Battle.net shows as a link without a price
-  (Dominik 2026-12-19; IsThereAnyDeal, which covers more stores, paused new API keys until 2027).
+- GOG and Microsoft Store prices are asked directly (stores.py) (Dominik 2026-12-19; IsThereAnyDeal, which covers
+  more stores, paused new API keys until 2027). A store without a price is never shown (Dominik), so Battle.net,
+  which has no public price source, isn't listed.
 - Dominik picked design A: one "Best price" line on the card, always shown (not only during sales), and an
   "All prices (N)" button that opens a private list of every store with links.
 
@@ -12,7 +13,7 @@ few currencies, since Discord can't show money in each member's own currency).
 
 Stored shape: {"DE": Steam, "GB": Steam (as games.lookup_steam_price returns them),
                "stores": {"DE": {"deals": [cheapest first, Steam included]}, "GB": ...},
-               "ids": {shop: the store's id of the game}, "links": [{"shop": "Battle.net", "url": ...}]}
+               "ids": {shop: the store's id of the game}}
 """
 
 from __future__ import annotations
@@ -59,19 +60,13 @@ def best_deal(prices: dict) -> dict | None:
     return found[0] if found else None
 
 
-def links(prices: dict) -> list[dict]:
-    """Stores shown as a link without a price (Battle.net)."""
-    found = prices.get("links") if isinstance(prices, dict) else None
-    return [x for x in found or [] if isinstance(x, dict) and x.get("url")]
-
-
 def store_count(prices: dict) -> int:
-    return len({d["shop"] for c in COUNTRIES for d in deals(prices, c)} | {x["shop"] for x in links(prices)})
+    return len({d["shop"] for c in COUNTRIES for d in deals(prices, c)})
 
 
 def compare(prices: dict) -> bool:
     """More than Steam is known, so the card gets the "Best price" line and the "All prices" button."""
-    return any(d["shop"] != STEAM for c in COUNTRIES for d in deals(prices, c)) or bool(links(prices))
+    return any(d["shop"] != STEAM for c in COUNTRIES for d in deals(prices, c))
 
 
 def _same_shop(prices: dict, shop: str, country: str) -> dict | None:
@@ -159,8 +154,8 @@ def price_line(prices: dict, nice: bool = False) -> str | None:
 
 
 def all_prices_text(title: str, prices: dict, checked_at: float | None = None) -> str:
-    """The private list behind "All prices (N)": every store with its link, € and £, cheapest first;
-    Battle.net as a link without a price."""
+    """The private list behind "All prices (N)": every store with its link, € and £, cheapest first.
+    Only stores with a price (Dominik 2026-12-19)."""
     rows: dict[str, dict[str, dict]] = {}
     for country in COUNTRIES:
         for d in deals(prices, country):
@@ -173,12 +168,10 @@ def all_prices_text(title: str, prices: dict, checked_at: float | None = None) -
         was = " · ".join(by_country[c]["regular"] for c in COUNTRIES if c in by_country and by_country[c].get("regular"))
         lines.append(f"{_shop(first)}: " + (f"**-{cut}%** **{now}**" if cut else f"**{now}**")
                      + (f" (was ~~{was}~~)" if cut and was else ""))
-    for x in links(prices):
-        lines.append(f"{_shop(x)}: see the price on the store page")
     if len(lines) == 1:
         lines.append(_steam_line(prices, False) or "No prices known yet. RedBot checks them every few hours.")
     foot = ([f"checked <t:{int(checked_at)}:R>"] if checked_at else []) + \
-        ["official stores only: Steam, GOG, Microsoft Store, Battle.net"]
+        ["official stores only: Steam, GOG, Microsoft Store"]
     return ("\n".join(lines) + "\n-# " + " · ".join(foot))[:MAX_LIST_CHARS]
 
 
@@ -231,8 +224,7 @@ async def _store_price(session, shop: str, country: str, game: Game, ids: dict, 
 
 
 async def fetch(session: Any, db: Database, game: Game, old: dict) -> tuple[dict, bool]:
-    """Fresh prices for one game from Steam (if it's on Steam), GOG and the Microsoft Store, plus the Battle.net
-    link. Returns (prices, answered); when a store doesn't answer its old price is kept and answered is False."""
+    """Fresh prices for one game from Steam (if it's on Steam), GOG and the Microsoft Store. Returns (prices, answered); when a store doesn't answer its old price is kept and answered is False."""
     prices, answered = dict(old), True
     appid = steam_appid(game.store_url)
     if appid is not None:
@@ -280,9 +272,7 @@ async def fetch(session: Any, db: Database, game: Game, old: dict) -> tuple[dict
         found.sort(key=lambda d: (d["amount"], d["shop"] != STEAM, d["shop"]))
         new_stores[country] = {"deals": found}
     prices["stores"], prices["ids"] = new_stores, ids
-    battlenet = admin_links.get(stores.BATTLENET)
-    url = battlenet if battlenet is not None else stores.battlenet_url(game.store_url)
-    prices["links"] = [{"shop": stores.BATTLENET, "url": url}] if url else []
+    prices.pop("links", None)
     return prices, answered
 
 

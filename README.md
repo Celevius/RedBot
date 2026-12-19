@@ -255,8 +255,7 @@ during a sale. RedBot compares **Steam**, **GOG** and the **Microsoft Store** an
 - During a sale the cheapest store's discount is drawn into the picture as a red badge (**-35% at GOG**,
   **-50% on Steam**).
 - **💶 All prices (N)** opens a private list of every store with its price in € and £, the old price during a sale,
-  and a link to each store. **Battle.net** shows there as a link without a price (it has no public price source),
-  taken from the game's Battle.net link (`/redbot board game-link`) or `/redbot prices store-link`.
+  and a link to each store. A store without a price is never shown.
 - Games that are only on Steam keep the plain Steam line (`💶 Steam: 29,99€ · £24.99`, or
   `🏷️ Steam sale: -50% ...` with the old price). Games that aren't on Steam get GOG / Microsoft Store prices too.
 - Only official stores, no key resellers. No API key is needed. GOG and the Microsoft Store are found by the game's
@@ -264,7 +263,7 @@ during a sale. RedBot compares **Steam**, **GOG** and the **Microsoft Store** an
   Admins set the right store page with `/redbot prices store-link`, or hide a store for a game.
 - Prices are checked in the background, two games per board refresh and each game every 6 hours, so the board never
   waits for a store. If a store doesn't answer, the last known price stays and it's tried again in 30 minutes.
-- Why not more stores: Epic, Humble and Fanatical have no public price API (only their own store pages, which may
+- Why not more stores: Battle.net, Epic, Humble and Fanatical have no public price API (only their own store pages, which may
   not be scraped). IsThereAnyDeal, which covers them all, has paused new API keys until 2027.
 
 **Looking for players?** That moved to the [Blackboard](#blackboard) in 0.24 (Dominik): the board shows who
@@ -417,7 +416,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot board refresh` | Manage Server | Rebuild the board right now. |
 | `/redbot board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. It replaces the automatic artwork everywhere the game is shown: board card, game server card, event and release calendar cards, Discord events (also ones already planned) and the recap picture. Use a direct image link (`.png`/`.jpg`/`.webp`). |
 | `/redbot board game-link game [url]` | Manage Server | Set the store link behind a game's name on the cards, e.g. Battle.net for WoW (`https://` only). Kept when the game is looked up again. Leave `url` empty to go back to the automatic (Steam) link. |
-| `/redbot prices store-link game store [url] [hide]` | Manage Server | Fix a store's price for a game: `store` is GOG, Microsoft Store or Battle.net, `url` the game's page in that store (e.g. the right edition), `hide:True` stops showing that store for the game. Without `url` and `hide`: back to automatic. The new price shows right away. |
+| `/redbot prices store-link game store [url] [hide]` | Manage Server | Fix a store's price for a game: `store` is GOG or Microsoft Store, `url` the game's page in that store (e.g. the right edition), `hide:True` stops showing that store for the game. Without `url` and `hide`: back to automatic. The new price shows right away. |
 | `/redbot board remove game [ignore]` | Manage Server | Take a game's card off the board right away, even with people on it (pick it from the list). Everyone is removed from it; members still in the game aren't put back until they play something else. The card returns when someone plays it again or adds it by hand. `ignore:True` also puts it on the ignore list, so playing it never brings it back (adding it by hand still works). |
 | `/redbot board ignore game` | Manage Server | Never pick up this game automatically (e.g. launchers like CurseForge). `/playing` still works for it. |
 | `/redbot board unignore game` | Manage Server | Detect an ignored game automatically again. |

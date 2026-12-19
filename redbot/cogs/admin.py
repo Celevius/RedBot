@@ -138,7 +138,7 @@ class Admin(commands.Cog):
                                 parent=redbot)
 
     @prices.command(name="store-link",
-                    description="Fix or hide a store's price for a game (GOG, Microsoft Store, Battle.net link)")
+                    description="Fix or hide a store's price for a game (GOG, Microsoft Store)")
     @app_commands.describe(
         game="Game name as it appears on the board or blackboard",
         store="Which store",

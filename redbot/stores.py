@@ -6,7 +6,7 @@ Only stores with a usable public price source are asked, no scraping of store pa
 - Microsoft Store: its public catalogue API (displaycatalog.mp.microsoft.com, used by the Xbox/Microsoft store
   pages), found by name through the store's search suggestions, € and £, no key.
 - Battle.net, Epic, Humble, Fanatical, ...: no public price API (Epic's store is behind bot protection, the others
-  have only internal search). Battle.net shows as a link without a price (Dominik 2026-12-19).
+  have only internal search), so they aren't shown: Dominik wants no store without a price (2026-12-19).
 
 Neither API is documented, so they can change without warning. Every lookup is wrapped so a broken store only
 drops that store's price and never a card; the logs say which store failed.
@@ -34,8 +34,7 @@ LOCALE = {"DE": "de-de", "GB": "en-gb"}
 
 GOG = "GOG"
 MICROSOFT = "Microsoft Store"
-BATTLENET = "Battle.net"
-SHOPS = (GOG, MICROSOFT, BATTLENET)
+SHOPS = (GOG, MICROSOFT)
 
 GOG_CATALOG = "https://catalog.gog.com/v1/catalog"
 MS_SEARCH = "https://www.microsoft.com/msstoreapiprod/api/autosuggest"
@@ -78,12 +77,6 @@ def deal(shop: str, amount, regular, currency: str | None, url: str | None) -> d
     cut = round((1 - value / before) * 100) if before > value >= 0 else 0
     return {"shop": shop, "price": now, "regular": money(before, currency) if cut else None, "cut": cut,
             "url": url, "amount": value}
-
-
-def battlenet_url(url: str | None) -> str | None:
-    host = (urlparse(url).hostname or "") if url else ""
-    return url if host == "blizzard.com" or host.endswith((".blizzard.com", ".battle.net")) or \
-        host == "battle.net" else None
 
 
 async def _get(session: aiohttp.ClientSession, url: str, params: dict) -> object | None:

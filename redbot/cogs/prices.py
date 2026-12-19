@@ -13,7 +13,7 @@ from ..prices import all_prices_text, fetch, price_line
 
 log = logging.getLogger(__name__)
 
-SHOP_CHOICES = stores.SHOPS   # GOG, Microsoft Store, Battle.net (Steam's link is /redbot board game-link)
+SHOP_CHOICES = stores.SHOPS   # GOG, Microsoft Store (Steam's link is /redbot board game-link)
 
 
 class Prices(commands.Cog):
@@ -34,8 +34,7 @@ class Prices(commands.Cog):
 
     async def store_link(self, interaction: discord.Interaction, game: str, shop: str, url: str | None,
                          hide: bool) -> None:
-        """/redbot prices store-link: fix a store's link for a game (wrong edition found by name, or a Battle.net
-        link), hide a store for the game, or go back to automatic (no url, no hide)."""
+        """/redbot prices store-link: fix a store's link for a game (wrong edition found by name), hide a store for the game, or go back to automatic (no url, no hide)."""
         if shop not in SHOP_CHOICES:
             await interaction.response.send_message(f"Pick one of: {', '.join(SHOP_CHOICES)}.", ephemeral=True)
             return
