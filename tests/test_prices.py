@@ -12,7 +12,7 @@ from redbot import prices as prices_module
 from redbot.banner_image import HEIGHT, STRIP_HEIGHT, WIDTH, compose, strip, with_badge
 from redbot.blackboard import sale_badge
 from redbot.db import Database, Game
-from redbot.prices import SteamPrices, sale_discount, sale_line
+from redbot.prices import SteamPrices, price_line, sale_discount, sale_line
 
 SALE = {"DE": {"final": "14,99€", "initial": "29,99€", "discount": 50},
         "GB": {"final": "£12.49", "initial": "£24.99", "discount": 50}}
@@ -55,10 +55,12 @@ async def test_refresh_looks_up_a_few_games_and_remembers(db, monkeypatch):
     monkeypatch.setattr(prices_module, "lookup_steam_price", lookup)
     p = SteamPrices(db, SimpleNamespace(http_session=object()))
     games = [game(1, steam=False), game(2), game(3), game(4), None]
-    assert await p.refresh_due(games) == {"g2", "g3"}  # two per round, games without Steam skipped
-    assert lookup.await_count == 4  # € and £ for each
-    assert await p.cached("g2") == SALE and await p.cached("g4") == {}
-    assert await p.refresh_due(games) == {"g4"}
+    # Two per round. Games not on Steam are looked up too (GOG / Microsoft Store by name), but find nothing here.
+    assert await p.refresh_due(games) == {"g1", "g2"}
+    assert lookup.await_count == 2  # € and £ for the Steam game
+    assert {c: (await p.cached("g2"))[c] for c in ("DE", "GB")} == SALE and await p.cached("g4") == {}
+    assert price_line(await p.cached("g1")) is None
+    assert await p.refresh_due(games) == {"g3", "g4"}
     lookup.reset_mock()
     assert await p.refresh_due(games) == set() and lookup.await_count == 0  # all fresh for 6 hours
 
@@ -67,9 +69,9 @@ async def test_steam_not_answering_keeps_the_old_price_and_retries_sooner(db, mo
     await db.save_prices("g2", SALE, time.time() - 7 * 3600)
     monkeypatch.setattr(prices_module, "lookup_steam_price", AsyncMock(return_value=None))
     p = SteamPrices(db, SimpleNamespace(http_session=object()))
-    assert await p.refresh_due([game(2)]) == set()
+    await p.refresh_due([game(2)])
     kept, checked = await db.get_prices("g2")
-    assert kept == SALE
+    assert {c: kept[c] for c in ("DE", "GB")} == SALE
     assert time.time() - checked == pytest.approx(prices_module.REFRESH - prices_module.RETRY, abs=5)
 
 

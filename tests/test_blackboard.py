@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 import discord
 import pytest
 
+from redbot import prices as prices_module
 from redbot.blackboard import NoteValues, PinModal, parse_players, price_line, render_footer, render_note
 from redbot.db import BlackboardNote, Game
 from redbot.plan_form import FormValues
@@ -155,7 +156,7 @@ def bb(bot, monkeypatch):  # noqa: F811
     bot.http_session = MagicMock()
     prices = {"DE": {"final": "14,99€", "initial": "29,99€", "discount": 50},
               "GB": {"final": "£12.49", "initial": "£24.99", "discount": 50}}
-    monkeypatch.setattr(sys.modules[type(cog).__module__], "lookup_steam_price",
+    monkeypatch.setattr(prices_module, "lookup_steam_price",
                         AsyncMock(side_effect=lambda session, appid, country: prices[country]))
     cog.channel = channel
     return cog

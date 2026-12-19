@@ -30,6 +30,7 @@ from typing import Any
 import discord
 from discord import ui
 
+from .prices import PricesButton
 from .db import Game, RecentPlay, Session
 
 log = logging.getLogger(__name__)
@@ -252,14 +253,15 @@ class AddGameModal(ui.Modal, title="What are you playing?"):
 
 
 def render_card(game: Game | None, players: list[Session], recent: list[RecentPlay] | None = None,
-                server_line: str | None = None, banner: str | None = None, sale: str | None = None,
-                sale_label: str | None = None) -> ui.LayoutView:
+                server_line: str | None = None, banner: str | None = None, price: str | None = None,
+                prices_count: int = 0) -> ui.LayoutView:
     """Big card: header, game picture, short player lines, buttons (design B).
     banner: file name of the same-size picture attached to the message (banner_image.py), so all cards are equally
     wide. Without it (e.g. no Attach Files permission) the game's wide artwork, else its icon top right.
     server_line: status of the community's game server for this game (/redbot servers), if there is one.
-    sale / sale_label: while the game is on sale on Steam (Dominik picked design 2): the price line under the names
-    and the label of a red button to the store page; the badge is drawn into the picture (board.py)."""
+    price: the price line under the names, always shown (prices.price_line; Dominik 2026-12-19). The sale badge is
+    drawn into the picture (board.py).
+    prices_count: stores known besides Steam -> a "💶 All prices (N)" button with the private list of every store."""
     recent = recent or []
     first = players[0] if players else recent[0]
     title = game.display_name if game else first.game_name
@@ -293,16 +295,14 @@ def render_card(game: Game | None, players: list[Session], recent: list[RecentPl
     text = player_text(players, recent)
     if server_line:
         text = f"{server_line}\n{text}" if text else server_line
-    if sale:
-        text = f"{text}\n{sale}" if text else sale
+    if price:
+        text = f"{text}\n{price}" if text else price
     container.add_item(ui.TextDisplay(text))
     container.add_item(ui.Separator())
     count = player_count(players, recent)
     buttons = [BoardButton("join", key), BoardButton("all", key, f"All players ({count})"), BoardButton("leave", key)]
-    if sale_label and game and game.store_url:
-        # Discord draws link buttons grey with an arrow and doesn't allow a colour; the 🏷️ and the red badge in the
-        # picture carry the "sale" signal.
-        buttons.append(ui.Button(label=sale_label, emoji="🏷️", url=game.store_url))
+    if prices_count:
+        buttons.append(PricesButton(key, prices_count))
     container.add_item(ui.ActionRow(*buttons))
 
     view = ui.LayoutView(timeout=None)
