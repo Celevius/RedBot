@@ -55,6 +55,7 @@ class RaidHelper(commands.Cog):
         self._paused_until: dict[int, float] = {}
         self._soon: dict[int, asyncio.Task] = {}
         self._warned: dict[int, str] = {}
+        self._details: dict[int, dict] = {}   # per server: sign-ups fetched one event at a time (raidhelper.py)
 
     async def cog_load(self) -> None:
         self.loop.start()
@@ -107,6 +108,7 @@ class RaidHelper(commands.Cog):
                 await fetch_events(self.bot.http_session, gid, api_key,
                                    await db.get_setting(gid, "raidhelper_channel_id"))
             except RaidHelperError as e:
+                log.warning("Raid-Helper key check for server %s failed: %s", gid, e.message)
                 await interaction.followup.send(
                     f"⚠️ {e.message}\nThe key was **not** saved." + _key_help(), ephemeral=True)
                 return
@@ -145,7 +147,8 @@ class RaidHelper(commands.Cog):
             self._last_fetch[guild_id] = now
             try:
                 events = await fetch_events(self.bot.http_session, guild_id, key,
-                                            await self.bot.db.get_setting(guild_id, "raidhelper_channel_id"), now)
+                                            await self.bot.db.get_setting(guild_id, "raidhelper_channel_id"), now,
+                                            details=self._details.setdefault(guild_id, {}))
             except RaidHelperError as e:
                 if e.status == 429:
                     self._paused_until[guild_id] = now + PAUSE_AFTER_LIMIT
