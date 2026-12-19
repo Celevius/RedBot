@@ -31,14 +31,14 @@ import discord
 from discord import ui
 
 from .db import BlackboardNote, Game
-from .nice import COLOR_NICE, nice_price
+from .nice import COLOR_NICE
+from .prices import PricesButton, compare, price_line, sale_badge, store_count  # noqa: F401 (sale_badge: re-export)
 
 COLOR_OPEN = 0x5865F2    # still looking for players
 COLOR_READY = 0x3DDC84   # enough players to plan it
 COLOR_FOOTER = 0xFF4B55
 NOTE_DAYS = 21           # a note leaves the blackboard this long after it was pinned, unless it's planned before
 MAX_PLAYERS = 50         # the most players a note can ask for (2 .. MAX_PLAYERS, or empty = any number)
-PRICE_COUNTRIES = ("DE", "GB")  # Dominik 2026-12-18: the shared card shows a few currencies (€ and £)
 
 
 def _esc(text: str) -> str:
@@ -75,34 +75,6 @@ def players_line(joined: int, wanted: int) -> str:
     return f"{dots} {joined} of {wanted} · {wanted - joined} more wanted"
 
 
-def price_line(prices: dict, nice: bool = False) -> str | None:
-    """'🏷️ Steam: -50% 14,99€ · £12.49 (was 29,99€ · £24.99)', '💶 Steam: 19,99€ · £15.99', 'Free to play'.
-    None when the game isn't on Steam or Steam had no answer yet.
-    nice: the 69 easter eggs are on; -69% or a price ending in 69 cents gets a "nice price" tag."""
-    found = [prices[c] for c in PRICE_COUNTRIES if isinstance(prices.get(c), dict)]
-    if not found:
-        return None
-    if any(p.get("free") for p in found):
-        return "🆓 Free to play on Steam"
-    priced = [p for p in found if p.get("final")]
-    if not priced:
-        return "-# 💶 Steam: no price yet"
-    now = " · ".join(p["final"] for p in priced)
-    discount = max(p.get("discount", 0) for p in priced)
-    if discount:
-        was = " · ".join(p["initial"] for p in priced if p.get("initial"))
-        tag = " · *nice price*" if nice and nice_price(discount, [p["final"] for p in priced]) else ""
-        return f"🏷️ **Steam sale: -{discount}%** **{now}**" + (f" (was ~~{was}~~)" if was else "") + tag
-    return f"💶 Steam: {now}" + (" · *nice price*" if nice and nice_price(0, [p["final"] for p in priced]) else "")
-
-
-def sale_badge(prices: dict) -> str | None:
-    """'-50%' while the game is on sale on Steam (for the picture strip), else None."""
-    discounts = [p.get("discount", 0) for c in PRICE_COUNTRIES if isinstance(p := prices.get(c), dict)]
-    best = max(discounts, default=0)
-    return f"-{best}%" if best else None
-
-
 def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: float | None = None,
                 nice: bool = False, number_69: bool = False, banner: str | None = None) -> ui.LayoutView:
     """One note in the blackboard channel, with its buttons. nice: the 69 easter eggs are on (nice.py);
@@ -128,7 +100,7 @@ def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: fl
     lines = [f"🗓️ **When:** {_esc(n.time_frame)}" if n.time_frame else "🗓️ **When:** open, let's find a time",
              f"👥 **Players:** {players_line(len(joined), n.players)}",
              "✋ **In:** " + (" ".join(f"<@{uid}>" for uid in joined) or "nobody yet")]
-    price = price_line(n.prices, nice)
+    price = price_line(n.prices, nice)   # always shown (Dominik 2026-12-19)
     if price:
         lines.append(price)
     if n.note:
@@ -137,8 +109,11 @@ def render_note(n: BlackboardNote, game: Game | None, joined: list[int], now: fl
         lines.append("-# 🏅 Note #69 on this blackboard. nice.")
     container.add_item(ui.TextDisplay("\n".join(lines)))
     container.add_item(ui.Separator())
-    container.add_item(ui.ActionRow(NoteButton("join", n.id), NoteButton("plan", n.id, ready),
-                                    NoteButton("leave", n.id), NoteButton("remove", n.id)))
+    buttons = [NoteButton("join", n.id), NoteButton("plan", n.id, ready), NoteButton("leave", n.id),
+               NoteButton("remove", n.id)]
+    if compare(n.prices):  # more stores than Steam known: the private list of every store (design A)
+        buttons.append(PricesButton(n.game_key, store_count(n.prices)))
+    container.add_item(ui.ActionRow(*buttons))
     left = max(0, n.expires_at - now)
     container.add_item(ui.TextDisplay(
         f"-# Comes off the blackboard <t:{int(n.expires_at)}:R> unless it's planned" if left > 0

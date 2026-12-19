@@ -282,28 +282,45 @@ SALE = {"DE": {"final": "14,99€", "initial": "29,99€", "discount": 50},
         "GB": {"final": "£12.49", "initial": "£24.99", "discount": 50}}
 
 
-async def test_game_on_sale_gets_badge_line_and_store_button(board):
-    """Dominik picked sale design 2: red badge in the picture, the price line and a button to the Steam page."""
+async def test_steam_price_always_shows_and_sale_gets_badge(board):
+    """Dominik 2026-12-19: the price is always on the card, not only during a sale; a sale adds the red badge."""
     await busy_server(board.db)
-    await board.db.save_prices("deep-rock-galactic", SALE, time.time())  # fresh: no Steam lookup needed
-    await board.db.save_prices("valheim", SALE, time.time())  # not a Steam game here: no advert
+    await board.db.save_prices("deep-rock-galactic", SALE, time.time())  # fresh: no store lookup needed
     assert await board.manager.sync(GUILD) == "ok"
-    cards = {m["view"].to_components()[0]["components"][0]["content"].split("## ")[-1]: m
-             for m in board.channel.board() if "board:leave:" in text_of(m)}
-    drg = next(m for k, m in cards.items() if "Deep Rock Galactic" in k)
+    drg = next(m for m in board.channel.board() if "Deep Rock Galactic" in text_of(m) and "board:leave:" in text_of(m))
     text = text_of(drg)
-    assert "-50% on Steam:** **14,99€ · £12.49** (was ~~29,99€ · £24.99~~)" in text
-    link = [c for c in drg["view"].to_components()[0]["components"][-1]["components"] if c.get("url")]
-    assert link and link[0]["url"] == "https://store.steampowered.com/app/1/" and "-50% on Steam" in link[0]["label"]
+    assert "Steam sale: -50%** **14,99€ · £12.49** (was ~~29,99€ · £24.99~~)" in text
+    assert "prices:" not in text  # only Steam known: nothing to compare, no "All prices" button
     name, png = drg["files"][0]
     assert Image.open(io.BytesIO(png)).size == (WIDTH, HEIGHT) and f"attachment://{name}" in text
     plain = banner_image.compose(ART["https://steam/wide.jpg"], "Deep Rock Galactic")
     assert png == banner_image.with_badge(plain, "-50%")
     assert discord_problems(drg["view"], drg["file_objects"]) == []
-    valheim = text_of(next(m for k, m in cards.items() if "Valheim" in k))
-    assert "on Steam" not in valheim
-    # The sale ends: badge, line and button go away with the next refresh.
+    # The sale ends: the badge goes, the price stays.
     await board.db.save_prices("deep-rock-galactic", {"DE": {"final": "29,99€", "discount": 0}}, time.time())
     await board.manager.sync(GUILD)
     drg = next(m for m in board.channel.board() if "Deep Rock Galactic" in text_of(m) and "board:leave:" in text_of(m))
-    assert "on Steam" not in text_of(drg) and drg["files"][0][1] == plain
+    assert "💶 Steam: 29,99€" in text_of(drg) and drg["files"][0][1] == plain
+
+
+async def test_cheaper_store_gets_best_price_line_badge_and_all_prices_button(board):
+    """Design A (Dominik 2026-12-19): best price with store link, Steam for comparison, "All prices (N)" button."""
+    await busy_server(board.db)
+    gog = {"shop": "GOG", "price": "19,49€", "regular": "29,99€", "cut": 35, "url": "https://www.gog.com/en/game/drg",
+           "amount": 19.49}
+    steam = {"shop": "Steam", "price": "29,99€", "regular": None, "cut": 0,
+             "url": "https://store.steampowered.com/app/1/", "amount": 29.99}
+    prices = {"DE": {"final": "29,99€", "discount": 0}, "GB": {"final": "£24.99", "discount": 0},
+              "stores": {"DE": {"deals": [gog, steam]},
+                         "GB": {"deals": [dict(gog, price="£16.24", regular="£24.99", amount=16.24)]}}}
+    await board.db.save_prices("deep-rock-galactic", prices, time.time())
+    assert await board.manager.sync(GUILD) == "ok"
+    drg = next(m for m in board.channel.board() if "Deep Rock Galactic" in text_of(m) and "board:leave:" in text_of(m))
+    text = text_of(drg)
+    assert "💶 **Best price:** **-35% 19,49€ · £16.24** at [GOG](https://www.gog.com/en/game/drg) · Steam 29,99€" \
+        in text
+    buttons = drg["view"].to_components()[0]["components"][-1]["components"]
+    assert any(b.get("custom_id") == "prices:deep-rock-galactic" and b["label"] == "All prices (2)" for b in buttons)
+    plain = banner_image.compose(ART["https://steam/wide.jpg"], "Deep Rock Galactic")
+    assert drg["files"][0][1] == banner_image.with_badge(plain, "-35% at GOG")
+    assert discord_problems(drg["view"], drg["file_objects"]) == []

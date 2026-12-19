@@ -14,6 +14,7 @@ from discord.ext import commands
 
 from .. import nice
 from ..db import DEFAULT_RETENTION_DAYS, MAX_RETENTION_DAYS
+from ..stores import SHOPS
 from ..private_replies import DEFAULT_MINUTES, MAX_MINUTES, meta_key
 from ..recap import MAX_LOOKBACK_DAYS, MAX_MONTH_DAY, WEEKDAYS
 from .playing import Playing, TextChannelOption
@@ -130,6 +131,26 @@ class Admin(commands.Cog):
 
     @sessions_raidhelper.autocomplete("game")
     async def _raidhelper_game_autocomplete(self, interaction: discord.Interaction, current: str):
+        return await self._playing().game_autocomplete(interaction, current)
+
+    # ------------------------------------------------------------------ /redbot prices ...
+    prices = app_commands.Group(name="prices", description="Game prices on the board and the blackboard",
+                                parent=redbot)
+
+    @prices.command(name="store-link",
+                    description="Fix or hide a store's price for a game (GOG, Microsoft Store)")
+    @app_commands.describe(
+        game="Game name as it appears on the board or blackboard",
+        store="Which store",
+        url="Link to the game's page in that store. Leave empty (and hide off) to go back to automatic",
+        hide="Don't show this store for this game")
+    @app_commands.choices(store=[app_commands.Choice(name=s, value=s) for s in SHOPS])
+    async def prices_store_link(self, interaction: discord.Interaction, game: app_commands.Range[str, 1, 100],
+                                store: app_commands.Choice[str], url: str | None = None, hide: bool = False) -> None:
+        await self.bot.get_cog("Prices").store_link(interaction, game, store.value, url, hide)
+
+    @prices_store_link.autocomplete("game")
+    async def _prices_game_autocomplete(self, interaction: discord.Interaction, current: str):
         return await self._playing().game_autocomplete(interaction, current)
 
     # ------------------------------------------------------------------ /redbot recap ...

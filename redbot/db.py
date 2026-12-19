@@ -240,11 +240,19 @@ CREATE TABLE IF NOT EXISTS nice_awards (
     PRIMARY KEY (guild_id, user_id, award_key)
 );
 
--- Steam prices of board games for the sale adverts (prices.py): JSON {country: {"final", "initial", "discount"}}.
+-- Prices of board games (prices.py): JSON {country: Steam price, "stores": other stores, "ids", "links"}.
 CREATE TABLE IF NOT EXISTS steam_prices (
     game_key   TEXT PRIMARY KEY,
     prices     TEXT NOT NULL,
     checked_at REAL NOT NULL
+);
+
+-- Store links an admin set or hid per game (/redbot prices store-link). url '' = don't show that store.
+CREATE TABLE IF NOT EXISTS store_links (
+    game_key TEXT NOT NULL,
+    shop     TEXT NOT NULL,
+    url      TEXT NOT NULL,
+    PRIMARY KEY (game_key, shop)
 );
 
 CREATE TABLE IF NOT EXISTS board_messages (
@@ -1430,6 +1438,27 @@ class Database:
             "INSERT INTO steam_prices (game_key, prices, checked_at) VALUES (?, ?, ?) ON CONFLICT(game_key) DO "
             "UPDATE SET prices = excluded.prices, checked_at = excluded.checked_at",
             (game_key, json.dumps(prices), checked_at))
+        await self.conn.commit()
+
+    async def expire_prices(self, game_key: str) -> None:
+        """Check the game's prices again soon (e.g. after an admin changed a store link)."""
+        await self.conn.execute("UPDATE steam_prices SET checked_at = 0 WHERE game_key = ?", (game_key,))
+        await self.conn.execute("UPDATE blackboard_notes SET prices_checked_at = 0 WHERE game_key = ?", (game_key,))
+        await self.conn.commit()
+
+    async def store_links(self, game_key: str) -> dict[str, str]:
+        """{shop: url} set by admins; url '' means the store is hidden for this game."""
+        async with self.conn.execute("SELECT shop, url FROM store_links WHERE game_key = ?", (game_key,)) as cur:
+            return {r[0]: r[1] for r in await cur.fetchall()}
+
+    async def set_store_link(self, game_key: str, shop: str, url: str | None) -> None:
+        """url None: back to automatic; '' hides the store; else the link to use."""
+        if url is None:
+            await self.conn.execute("DELETE FROM store_links WHERE game_key = ? AND shop = ?", (game_key, shop))
+        else:
+            await self.conn.execute(
+                "INSERT INTO store_links (game_key, shop, url) VALUES (?, ?, ?) ON CONFLICT(game_key, shop) DO "
+                "UPDATE SET url = excluded.url", (game_key, shop, url))
         await self.conn.commit()
 
 

@@ -236,7 +236,7 @@ channels: the only joke word is "nice." plus a gold 69 medal, and nobody is ping
 - **/stats:** any time that reads 69 gets "(nice)", the server-wide `/stats` poster shows the gold card for exact
   hits, and `/stats member:` shows how many nice awards the member has collected.
 - **Event calendar:** 6 September (6.9.) is Nice Day, a gold row marked "nice.".
-- **Blackboard:** a Steam sale of exactly -69 % or a price ending in 69 cents gets a "nice price" tag. The 69th
+- **Board and Blackboard:** a sale of exactly -69 % or a price ending in 69 cents gets a "nice price" tag. The 69th
   note ever pinned on the server gets a gold frame ("Note #69 on this blackboard. nice."). Removed notes count too.
 - **Events:** the server's 69th planned event gets a gold frame on its event card ("#69, NICE.").
 - **Game servers:** a server card with exactly 6 / 9 players gets a gold frame and "nice." after the players bar.
@@ -247,12 +247,24 @@ channels: the only joke word is "nice." plus a gold 69 medal, and nobody is ping
 
 Admins switch all of it off (or on again) with `/redbot easter-eggs on:False`. It's on by default.
 
-**Steam sales** (Dominik picked design 2): while a board game is on sale on Steam, its card gets a red
-**"-50%"** badge (like the Blackboard notes) in the picture, a line under the names with the sale price in € and £ and the old price
-(`🏷️ -50% on Steam: 14,99€ · £12.49 (was 29,99€ · £24.99)`), and a **🏷️ -50% on Steam** button that opens the store
-page (Discord draws link buttons grey, so the red is in the picture). Prices are checked in the background, two games
-per board refresh and each game every 6 hours, so the board never waits for Steam. Games that aren't on Steam get
-no advert.
+**Prices** (Dominik picked design A): every board card shows the game's price, all the time, not only
+during a sale. RedBot compares **Steam**, **GOG** and the **Microsoft Store** and shows the cheapest in € and £:
+
+`💶 Best price: -35% 19,49€ · £16.24 at GOG · Steam 29,99€` (the store name links to the store page)
+
+- During a sale the cheapest store's discount is drawn into the picture as a red badge (**-35% at GOG**,
+  **-50% on Steam**).
+- **💶 All prices (N)** opens a private list of every store with its price in € and £, the old price during a sale,
+  and a link to each store. A store without a price is never shown.
+- Games that are only on Steam keep the plain Steam line (`💶 Steam: 29,99€ · £24.99`, or
+  `🏷️ Steam sale: -50% ...` with the old price). Games that aren't on Steam get GOG / Microsoft Store prices too.
+- Only official stores, no key resellers. No API key is needed. GOG and the Microsoft Store are found by the game's
+  exact name; an edition with another name ("... Remastered", "... 2026 Edition") is not matched automatically.
+  Admins set the right store page with `/redbot prices store-link`, or hide a store for a game.
+- Prices are checked in the background, two games per board refresh and each game every 6 hours, so the board never
+  waits for a store. If a store doesn't answer, the last known price stays and it's tried again in 30 minutes.
+- Why not more stores: Battle.net, Epic, Humble and Fanatical have no public price API (only their own store pages, which may
+  not be scraped). IsThereAnyDeal, which covers them all, has paused new API keys until 2027.
 
 **Looking for players?** That moved to the [Blackboard](#blackboard) in 0.24 (Dominik): the board shows who
 plays what, the Blackboard who *wants* to play what. Cards no longer have an LFG button or "looking for players"
@@ -271,10 +283,12 @@ lines.
 - A note shows the game with a **flat picture strip** (the board's game picture cut to 1200x300, so every note is
   exactly as wide as the others and stays short; Dominik picked this design; needs **Attach Files**, else the
   picture shows small on the right) and its store link, when, who pinned it, **🟢🟢⚪⚪ 2 of 4** with everyone
-  who's in, the note, and for Steam games the **Steam price in € and £**, with the discount and old price during a
-  sale (checked every 6 hours, no API key needed). It turns green with **READY TO PLAN** once enough people are in. Without a number it shows "3 in · any
+  who's in, the note, and the **price** like on the board: the best price of Steam, GOG and the Microsoft Store in
+  € and £ (or the Steam price when only Steam has it), with the discount and old price during a sale (checked every
+  6 hours, no API key needed). It turns green with **READY TO PLAN** once enough people are in. Without a number it shows "3 in · any
   number welcome" and can be planned any time.
-- Buttons: **✋ I'm in**, **📅 Plan event**, **Leave**, **🗑️ Remove** (whoever pinned it and admins).
+- Buttons: **✋ I'm in**, **📅 Plan event**, **Leave**, **🗑️ Remove** (whoever pinned it and admins), and
+  **💶 All prices (N)** when more stores than Steam are known.
   When someone presses **✋ I'm in**, whoever pinned the note gets a DM with their (clickable) name and a link to
   the note, so they can get talking.
 - **📅 Plan event** (anyone who's in) opens the usual event date picker with the game and note filled in. When the
@@ -402,6 +416,7 @@ it's lost, hosts have to enter their passwords again (the bot tells them so).
 | `/redbot board refresh` | Manage Server | Rebuild the board right now. |
 | `/redbot board game-icon game image_url` | Manage Server | Set the picture for a game if the automatic one is wrong or missing. It replaces the automatic artwork everywhere the game is shown: board card, game server card, event and release calendar cards, Discord events (also ones already planned) and the recap picture. Use a direct image link (`.png`/`.jpg`/`.webp`). |
 | `/redbot board game-link game [url]` | Manage Server | Set the store link behind a game's name on the cards, e.g. Battle.net for WoW (`https://` only). Kept when the game is looked up again. Leave `url` empty to go back to the automatic (Steam) link. |
+| `/redbot prices store-link game store [url] [hide]` | Manage Server | Fix a store's price for a game: `store` is GOG or Microsoft Store, `url` the game's page in that store (e.g. the right edition), `hide:True` stops showing that store for the game. Without `url` and `hide`: back to automatic. The new price shows right away. |
 | `/redbot board remove game [ignore]` | Manage Server | Take a game's card off the board right away, even with people on it (pick it from the list). Everyone is removed from it; members still in the game aren't put back until they play something else. The card returns when someone plays it again or adds it by hand. `ignore:True` also puts it on the ignore list, so playing it never brings it back (adding it by hand still works). |
 | `/redbot board ignore game` | Manage Server | Never pick up this game automatically (e.g. launchers like CurseForge). `/playing` still works for it. |
 | `/redbot board unignore game` | Manage Server | Detect an ignored game automatically again. |
@@ -528,7 +543,7 @@ python -m redbot
 ```
 
 The bot has to run 24/7. It needs very little: about 100 MB RAM, no open ports (it only connects out to Discord,
-Steam and the Discord CDN), and no database server.
+Steam, GOG, the Microsoft Store and the Discord CDN), and no database server.
 
 ### 3. Set up the board
 
@@ -896,8 +911,10 @@ and syncing), `redbot/games.py` (game names and Steam lookup), `redbot/db.py` (S
 Nice awards, nice price, Nice Day; medal picture in `redbot/assets/nice-medal.png`), `redbot/members.py` (member name lookup),
 `redbot/cogs/wishlist.py` + `redbot/wishlist.py` + `redbot/wishdates.py` + `redbot/wishlist_image.py` (release
 calendar, called wishlist in the code: message and card, date parsing, timeline picture),
-`redbot/cogs/blackboard.py` + `redbot/blackboard.py` (Blackboard notes, Steam prices, Plan event),
-`redbot/prices.py` (Steam prices for the board's sale adverts).
+`redbot/cogs/blackboard.py` + `redbot/blackboard.py` (Blackboard notes, prices, Plan event),
+`redbot/prices.py` (prices on board cards and Blackboard notes, the All prices list),
+`redbot/stores.py` (GOG and Microsoft Store price lookups), `redbot/cogs/prices.py` (All prices button,
+`/redbot prices store-link`).
 `redbot/backup.py` + `redbot/cogs/backup.py` (daily database backups, `/redbot backup`, `python -m redbot.backup`).
 `tests/test_integration.py` runs the features together on a real bot; features must only use each other's public
 functions.

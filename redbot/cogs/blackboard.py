@@ -14,19 +14,20 @@ import discord
 from discord.ext import commands, tasks
 
 from .. import nice
-from ..blackboard import (NOTE_DAYS, PRICE_COUNTRIES, NoteValues, PinModal, RemoveNoteView, count_text,
+from ..blackboard import (NOTE_DAYS, NoteValues, PinModal, RemoveNoteView, count_text,
                           is_ready, parse_players, render_footer, render_note, sale_badge)
 from ..banner_image import Banners, file_name, strip
 from ..board import NO_PING, RESOLVE_MENTIONS, card_game, card_picture, get_text_channel
 from ..db import BlackboardNote, PlannedSession
-from ..games import lookup_steam_price, steam_appid
 from ..plan_form import FormValues
+from ..prices import fetch
 from .sessions import CALENDAR_PERMISSIONS, check_channel
 
 log = logging.getLogger(__name__)
 
 LOOP_SECONDS = 30 * 60
-PRICE_REFRESH = 6 * 3600   # Steam prices are checked again this often (sales start and end)
+PRICE_REFRESH = 6 * 3600   # prices are checked again this often (sales start and end)
+PRICE_RETRY = 30 * 60     # after a store didn't answer
 PRICES_PER_LOOP = 10       # notes whose prices are checked per loop, to stay friendly with the store API
 
 
@@ -320,20 +321,23 @@ class Blackboard(commands.Cog):
             "You're not on any note yet. Press **✋ I'm in** on one, or **📌 Pin a note**."
         await interaction.response.send_message(text[:2000], ephemeral=True)
 
-    # ------------------------------------------------------------------ Steam prices
+    # ------------------------------------------------------------------ prices
     async def _update_prices(self, n: BlackboardNote) -> bool:
-        """Fetch the note's Steam prices (€ and £). True if they changed."""
+        """Fetch the note's prices (Steam, GOG, Microsoft Store, Battle.net link; prices.py). True if they changed.
+        Also kept for the board's "All prices" list, which reads the shared price table."""
         game = await self.bot.db.get_game(n.game_key)
-        appid = steam_appid(game.store_url if game else None)
-        if appid is None:
-            await self.bot.db.update_note(n.id, prices_checked_at=time.time())
+        now = time.time()
+        if game is None:
+            await self.bot.db.update_note(n.id, prices_checked_at=now)
             return False
-        prices = dict(n.prices)
-        for country in PRICE_COUNTRIES:
-            found = await lookup_steam_price(self.bot.http_session, appid, country)
-            if found is not None:  # no answer: keep what we had
-                prices[country] = found
-        await self.bot.db.update_note(n.id, prices=prices, prices_checked_at=time.time())
+        shared = await self.bot.db.get_prices(n.game_key)
+        if shared and shared[0] and now - shared[1] < PRICE_REFRESH:  # the board (or another note) just checked
+            prices, checked = shared
+        else:
+            prices, answered = await fetch(self.bot.http_session, self.bot.db, game, n.prices)
+            checked = now if answered else now - PRICE_REFRESH + PRICE_RETRY
+            await self.bot.db.save_prices(n.game_key, prices, checked)
+        await self.bot.db.update_note(n.id, prices=prices, prices_checked_at=checked)
         return prices != n.prices
 
     # ------------------------------------------------------------------ background + settings

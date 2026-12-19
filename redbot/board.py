@@ -18,7 +18,8 @@ from .cards import card_hash, render_also_played, render_card, render_empty, ren
 from .db import Database, Game, RecentPlay, Session
 from .health import Health
 from .banner_image import Banners, file_name as banner_file_name, with_badge
-from .prices import SteamPrices, sale_discount, sale_line
+from . import nice
+from .prices import SteamPrices, compare, price_line, sale_badge, store_count
 from .images import ImageCheck
 from .games import DiscordCatalog, GameInfo, clean_name, game_key, lookup_discord_app, lookup_steam
 
@@ -328,24 +329,26 @@ class BoardManager:
         attach = me is None or not isinstance(me, discord.Member) or channel.permissions_for(me).attach_files
         wanted: "OrderedDict[str, tuple[discord.ui.LayoutView, discord.File | None]]" = OrderedDict()
         cards = [(g, await self._card_game(g.key)) for g in shown]
-        # Steam sale adverts (Dominik picked design 2): a few prices are refreshed per round, never blocking long.
+        # Prices (Dominik 2026-12-19, design A): the price line is always shown, the badge only during a sale.
+        # A few games' prices are refreshed per round, so the board never waits long for the stores.
         await self.prices.refresh_due([game for _, game in cards])
+        nice_on = await nice.enabled(self.db, guild_id)
         for g, game in cards:
             name = file = None
-            prices = await self.prices.cached(g.key)
-            discount = sale_discount(prices) if game and game.store_url else 0
+            prices = await self.prices.cached(g.key) if game else {}
+            badge = sale_badge(prices)
             if attach:
                 # Same-size picture for every card, so all cards are equally wide (Dominik, design B).
                 title = game.display_name if game else g.name
                 name, png = await self._banner_maker().get(card_picture(game), title)
-                if discount:
-                    png = await asyncio.to_thread(with_badge, png, f"-{discount}%")
+                if badge:
+                    png = await asyncio.to_thread(with_badge, png, badge)
                     name = banner_file_name(png)
                 file = (name, png)
             wanted[g.key] = (render_card(game, g.live, g.recent, banner=name,
                                          server_line=server_status_line(self.client, guild_id, g.key),
-                                         sale=sale_line(prices) if discount else None,
-                                         sale_label=f"-{discount}% on Steam" if discount else None), file)
+                                         price=price_line(prices, nice_on),
+                                         prices_count=store_count(prices) if compare(prices) else 0), file)
         if not wanted:
             wanted[EMPTY_KEY] = (render_empty(days), None)
         top = render_also_played([(g.key, g.name, len(g.live) + len(g.recent),
