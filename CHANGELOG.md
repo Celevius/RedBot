@@ -6,6 +6,13 @@ and each release is tagged in git as `vX.Y.Z`.
 Pull requests don't edit this file: each one adds its notes as a small file in [changes/](changes/README.md),
 and the release merges them in here when it sets the version number (see "Releases" in the README).
 
+## [0.28.2] - 2026-12-19
+
+### Changed
+- **Release notes always come with the code** (Dominik): the Tests check now fails a pull request that changes code
+  without adding a notes file in `changes/`, so notes are never added in a separate pull request. If code is merged
+  without notes anyway, the release still goes out, with a line made from the pull request's title.
+
 ## [0.28.1] - 2026-12-19
 
 ### Fixed
