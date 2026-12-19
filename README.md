@@ -923,14 +923,17 @@ so they don't get merge conflicts over release notes.
 
 1. In your pull request, add your release notes as a **new file** in [changes/](changes/README.md), named after
    your change (e.g. `changes/steam-sale-adverts.md`), with a `### Added`, `### Changed`, `### Fixed` or
-   `### Removed` section. README-only changes need no file.
+   `### Removed` section, **in the same pull request as the code** (never a separate one just for notes).
+   README-, test- or docs-only changes need no file.
 2. Merge it to `main`.
 
 The **Release** workflow then merges every file in `changes/` into one new `## [x.y.z] - date` section of
 [CHANGELOG.md](CHANGELOG.md) (minor if something was *Added* or *Removed*, otherwise patch) and deletes the files,
 updates `pyproject.toml`, `redbot/__init__.py` and the version at the top of this README, commits that to `main` as
 "Release vX.Y.Z", and creates the tag and a GitHub release with those notes. There is still one changelog and one
-GitHub release per version. Merges with no files in `changes/` release nothing.
+GitHub release per version. Code merged without a notes file is released anyway, with a `### Changed` line
+made from the pull request title, so a forgotten note never needs a second pull request. Merges that change only
+the README, tests or docs release nothing.
 To force a bigger step (e.g. 1.0.0), run the Release workflow by hand in the Actions tab and choose the bump.
 `python scripts/release_info.py pending` shows what the next release would contain.
 
@@ -938,7 +941,7 @@ The **Release** workflow runs all tests first and releases nothing if they fail.
 
 The **Tests** workflow runs `pytest` on Linux and Windows and parses the PowerShell scripts on every PR. It fails if
 a PR changes the version, writes notes into `CHANGELOG.md`, has a malformed file in `changes/`, or the version files
-disagree, and warns when a PR changes code without adding notes (`python scripts/release_info.py check-pr
+disagree, or when a PR changes code without adding notes (`python scripts/release_info.py check-pr
 origin/main`). Pull `main` before you start new work, since the release commit changes it after every merge.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full checklist for a pull request.

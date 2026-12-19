@@ -25,9 +25,12 @@ There is still one changelog and one GitHub release per version.
 
 - *Added* or *Removed* makes the next release a minor version (0.27.0), anything else a patch (0.26.1).
 - Don't put anything before the first `###` heading, and no `#` / `##` headings.
-- Need to fix a note before the release? Edit your file in a follow-up pull request. After the release, the notes
-  live in `CHANGELOG.md`.
-- README-only changes need no file. Then nothing is released.
+- **The notes file goes in the same pull request as the code.** Never open a separate pull request just for notes:
+  the Tests check fails a pull request that changes code (`redbot/`, `scripts/`, Docker files, dependencies)
+  without adding a file here.
+- If code still gets merged without notes, it is released anyway: the Release workflow writes a `### Changed` line
+  from the pull request's title. No follow-up pull request is needed.
+- README-, test- or docs-only changes need no file. Then nothing is released.
 
 `python scripts/release_info.py pending` shows the notes the next release would get, and
 `python scripts/release_info.py check` checks the files in this folder.

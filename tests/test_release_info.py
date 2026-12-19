@@ -100,3 +100,65 @@ def test_bad_fragments_are_reported(repo, body, problem):
 def test_fragments_in_this_repository_are_valid():
     for f in release_info.fragment_files():
         assert release_info.parse_notes(f.read_text(encoding="utf-8"))[1] == [], f.name
+
+
+def git(root, *args):
+    import subprocess
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=root, check=True,
+                          capture_output=True, text=True).stdout
+
+
+@pytest.fixture
+def git_repo(repo):
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "Release v0.1.0")
+    git(repo, "tag", "v0.1.0")
+    return repo
+
+
+def merge_pr(root, number, title, files):
+    git(root, "checkout", "-q", "-b", f"pr{number}")
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "work")
+    git(root, "checkout", "-q", "main")
+    git(root, "merge", "-q", "--no-ff", f"pr{number}", "-m",
+        f"Merge pull request #{number} from someone/pr{number}\n\n{title}")
+
+
+def test_code_merged_without_notes_is_still_released(git_repo):
+    merge_pr(git_repo, 81, "Fix the Raid-Helper import", {"redbot/raid.py": "x = 1\n"})
+    merge_pr(git_repo, 83, "README typo", {"README.md": "typo fixed\n"})
+    merge_pr(git_repo, 84, "Add a feature", {"redbot/f.py": "y = 1\n", "changes/f.md": "### Added\n- Feature.\n"})
+    assert release_info.auto_notes(git_repo) == "### Changed\n- Fix the Raid-Helper import (#81)"
+    new = release_info.prepare("auto", "2027-01-02", root=git_repo)
+    assert release_info.notes(new, git_repo) == (
+        "### Added\n- Feature.\n\n### Changed\n- Fix the Raid-Helper import (#81)")
+
+
+def test_notes_only_follow_up_replaces_the_generated_line(git_repo):
+    merge_pr(git_repo, 81, "Fix the Raid-Helper import", {"redbot/raid.py": "x = 1\n"})
+    merge_pr(git_repo, 82, "Notes for 81", {"changes/raid.md": "### Fixed\n- Raid-Helper.\n"})
+    assert release_info.auto_notes(git_repo) == ""
+
+
+def test_readme_only_merge_releases_nothing(git_repo):
+    merge_pr(git_repo, 83, "README typo", {"README.md": "typo fixed\n"})
+    assert release_info.prepare(root=git_repo) is None
+
+
+def test_pr_changing_code_without_notes_fails(git_repo):
+    git(git_repo, "checkout", "-q", "-b", "feature")
+    (git_repo / "redbot" / "x.py").write_text("x = 1\n", encoding="utf-8")
+    git(git_repo, "add", "-A")
+    git(git_repo, "commit", "-qm", "code")
+    assert any("adds no release notes" in p for p in release_info.pr_problems("main", git_repo))
+    release_info_notes = git_repo / "changes" / "x.md"
+    release_info_notes.parent.mkdir(exist_ok=True)
+    release_info_notes.write_text("### Fixed\n- X.\n", encoding="utf-8")
+    git(git_repo, "add", "-A")
+    git(git_repo, "commit", "-qm", "notes")
+    assert release_info.pr_problems("main", git_repo) == []
