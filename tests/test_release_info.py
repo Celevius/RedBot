@@ -105,7 +105,7 @@ def test_fragments_in_this_repository_are_valid():
 def git(root, *args):
     import subprocess
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=root, check=True,
-                          capture_output=True, text=True).stdout
+                          capture_output=True, text=True, encoding="utf-8").stdout
 
 
 @pytest.fixture

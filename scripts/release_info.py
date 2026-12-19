@@ -90,7 +90,7 @@ def fragment_files(root: Path = ROOT) -> list[Path]:
     def added_at(f: Path) -> int:
         try:
             out = subprocess.run(["git", "log", "--diff-filter=A", "--format=%ct", "--", str(f.relative_to(root))],
-                                 cwd=root, capture_output=True, text=True, check=True).stdout.split()
+                                 cwd=root, capture_output=True, text=True, encoding="utf-8", check=True).stdout.split()
             return int(out[-1]) if out else 2**62  # not committed yet: last
         except (OSError, subprocess.CalledProcessError, ValueError):
             return 2**62
@@ -272,7 +272,7 @@ def problems(root: Path = ROOT) -> list[str]:
 
 
 def _git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=True).stdout
 
 
 def pr_problems(base_ref: str, root: Path = ROOT) -> list[str]:
