@@ -7,6 +7,35 @@ right now and who wants to play something together (the **Blackboard**), so it's
 
 Current version: **0.29.0** (see [CHANGELOG.md](CHANGELOG.md)).
 
+## TL;DR
+
+**For members:** RedBot fills a few channels that only the bot posts in. Press the buttons there; almost no
+commands needed.
+
+| Channel | What you see | What you do |
+| --- | --- | --- |
+| **Board** | One card per game played in the last 7 days, with who plays it now and who played it recently. Detected from Discord's "Playing ..." status. | **➕ Add a game** (also console/mobile games), **🎮 Join**, **Leave**. |
+| **Events** | A calendar of the next two weeks and who's coming. | `/event game:WoW when:Friday 20:00`, then sign up as Going / Maybe. |
+| **Blackboard** | "I'd like to play X, who's in?" notes with the game's price. | **📌 Pin a note**, **✋ I'm in**, **📅 Plan event** once enough are in. |
+| **Release calendar** | Games members are waiting for, with their dates and who will buy them. | **➕ Add a game**, **🛒 I'll buy it**, **⭐ Interested**. |
+| **Servers** | The community's game servers, online or not, with player counts. | **🔑 Show login** (only for the role the host picked); hosts press **➕ Add a server**. |
+
+Plus `/stats` for the most played games and most active members, and a regular **activity recap** post.
+Nobody gets pinged by the board, calendar or lists.
+
+**For admins:** every admin command starts with `/redbot` (only visible with **Manage Server**).
+
+1. Create the bot in the Discord Developer Portal and invite it ([Setup step 1](#1-create-the-bot-in-discord)).
+2. Run it: on Windows Server with Docker, `git clone`, put `DISCORD_TOKEN` into `.env`, run
+   `scripts\windows\docker-deploy.ps1` ([Setup step 2](#2-run-it)).
+3. Point each feature at its channel, e.g. `/redbot board channel #now-playing`,
+   `/redbot events channel #events` ([Setup steps 3 to 6](#3-set-up-the-board)).
+4. **Update by hand:** `git pull`, then run `docker-deploy.ps1` again. The data and `.env` are kept, the database
+   is backed up every day ([Backups](#backups)), and a bad update can be rolled back
+   ([Rolling back](#rolling-back-an-update-windows-with-docker)).
+
+The rest of this README has the details for each feature, every command, and troubleshooting.
+
 ## What it does
 
 A **board channel** shows one big card per game that members of the server have played **in the last 7 days**
