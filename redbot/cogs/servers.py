@@ -158,7 +158,7 @@ class Servers(commands.Cog):
 
     # ------------------------------------------------------------------ the servers channel
     async def sync_channel(self, guild_id: int) -> None:
-        """Header + one card per server, edited in place (silently). Never raises."""
+        """Header + one card per server, edited in place (edits never notify). Never raises."""
         lock = self._locks.setdefault(guild_id, asyncio.Lock())
         async with lock:
             try:
@@ -179,7 +179,9 @@ class Servers(commands.Cog):
                 return message_id
             except discord.NotFound:
                 pass
-        msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=True)
+        # Not silent (Dominik 2026-12-21): members get a notification when the cards are first posted (or a deleted
+        # one is posted again). Later changes are edits, which never notify.
+        msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=False)
         return msg.id
 
     async def _sync_channel(self, guild_id: int) -> None:

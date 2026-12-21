@@ -373,7 +373,9 @@ A game leaves the release calendar by itself **30 days after its last date has p
 For games that members host themselves (Valheim, Minecraft, ARK, ...), a **servers channel** lists one card per
 server, edited in place like the board. The cards are sorted by **last played**: servers nobody has played on yet at
 the top, the one played most recently further down, and servers with players right now at the very bottom (next to
-the newest chat messages). Reordering only edits the existing messages, so nobody gets a notification:
+the newest chat messages). A card is **posted normally (not silently)** when it first appears, e.g. a new server
+or a new servers channel, so members get a notification for it. Status changes and reordering only edit the
+existing messages, so they notify nobody. Each card shows:
 
 - a big **🟢 ONLINE / 🔴 OFFLINE** badge, the game with its wide artwork, a **players bar**
   (`🟩🟩🟩⬛⬛⬛⬛⬛⬛⬛ 3 / 10 players`), the server's name, who hosts it, and **🕒 online since / offline since** (e.g. "2 hours ago").

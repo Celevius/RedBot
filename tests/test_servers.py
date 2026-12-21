@@ -272,6 +272,7 @@ async def test_saving_the_form_checks_and_posts(bot, monkeypatch):
     assert (server.check_address, server.check_port) == ("val.example.org", 2456) and not server.allow_private
     assert server.password != b"pw" and cog.vault.decrypt(server.password) == "pw"
     assert server.message_id == 1001 and channel.send.await_count == 2  # header + card
+    assert channel.send.await_args.kwargs["silent"] is False  # Dominik: new server cards notify
     assert "online" in interaction.followup.send.await_args.args[0]
     assert server_status_line(bot, 1, "valheim", players=False) == "🟢 Server online"
     await cog.check_all()
