@@ -199,6 +199,7 @@ async def test_due_recap_is_posted_once_and_deleted_later(bot, monkeypatch):
     assert channel.send.await_count == 1
     kwargs = channel.send.await_args.kwargs
     assert kwargs["file"].filename == "recap.png" and not kwargs["allowed_mentions"].users
+    assert kwargs["silent"] is False  # Dominik: members get a notification for a new recap
     assert "<@10>" in str(kwargs["view"].to_components())
     msg.edit.assert_awaited()  # names made clickable
 

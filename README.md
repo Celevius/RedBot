@@ -245,6 +245,9 @@ a private preview of the last days; `post:True` posts it in the recap channel ri
 - If the bot was offline when a recap was due, it posts the newest missed one when it's back (only one).
 - "New" games are games nobody on the server played before. The first recap after the bot started counting play
   time shows no new games, because every game would look new.
+- The recap is posted **normally (not silently)**, so members get a notification for it like for any new message
+  in that channel. It still @mentions nobody: names are clickable but don't ping, so whether a member gets a push
+  notification depends on their notification setting for that channel (*All Messages* vs *Only @mentions*).
 - The bot needs **Attach Files** in the channel for the picture; without it the recap is posted as text.
 - The recap replaces the old weekly stats post: servers that had `/redbot stats weekly` switch over automatically
   (same channel, every Monday at 10:00, kept).
