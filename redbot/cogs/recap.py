@@ -104,8 +104,10 @@ class RecapCog(commands.Cog, name="Recap"):
         if not can_attach:
             log.warning("Recap in server %s: no Attach Files permission in #%s, posting text only", guild_id,
                         channel.name)
-        # Post without pings, then edit with user mentions allowed so the names become clickable.
-        msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=True, **files)
+        # Post without pings, then edit with user mentions allowed so the names become clickable. Not silent:
+        # Dominik wants members notified of a new recap (still no @pings, so it follows each member's channel
+        # notification setting).
+        msg = await channel.send(view=view, allowed_mentions=NO_PING, silent=False, **files)
         if delete_at:
             await self.bot.db.add_recap_post(guild_id, channel.id, msg.id, delete_at)
         if recap.awards:  # given now, so the next recap doesn't repeat them
