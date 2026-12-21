@@ -6,6 +6,15 @@ and each release is tagged in git as `vX.Y.Z`.
 Pull requests don't edit this file: each one adds its notes as a small file in [changes/](changes/README.md),
 and the release merges them in here when it sets the version number (see "Releases" in the README).
 
+## [0.29.1] - 2026-12-21
+
+### Changed
+- **The activity recap is no longer a silent post**: members get a notification for a new recap like for any other
+  message in the channel. It still pings nobody (names stay clickable without @mentions).
+- **New game server cards are no longer silent posts**: when a server card (or the servers channel header) is
+  posted for the first time, members get a notification. Status changes and reordering are still edits and notify
+  nobody.
+
 ## [0.29.0] - 2026-12-19
 
 ### Added
